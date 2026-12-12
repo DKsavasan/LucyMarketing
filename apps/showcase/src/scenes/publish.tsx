@@ -21,9 +21,11 @@ function useDaily(): (p: Platform) => number {
   return (p) => split?.[p] ?? lanes.find((l) => l.platform === p)!.daily;
 }
 
-/** Milliseconds after the click. `live` is when the ad lands. Snapchat's good ad leaves before the other is turned down, so the reason has room. */
-const TIMES: Record<Platform, { made: number; live: number }> = { meta: { made: 1500, live: 6200 }, x: { made: 2100, live: 8000 }, reddit: { made: 1800, live: 10400 }, tiktok: { made: 2800, live: 14600 }, snapchat: { made: 2400, live: 7300 } };
-const TURNED_DOWN = 9000, LAST_FIX = 15400, FIXING = 2000, END = 18000, TRAVEL = 820;
+/** Milliseconds after the click. `live` is when the ad lands. Four platforms land one after another, then everything is still while the reason is read. */
+const TIMES: Record<Platform, { made: number; live: number }> = { meta: { made: 450, live: 1250 }, tiktok: { made: 600, live: 1550 }, snapchat: { made: 550, live: 1400 }, reddit: { made: 500, live: 2000 }, x: { made: 650, live: 2350 } };
+const TURNED_DOWN = 2500, LAST_FIX = 5000, FIXING = 900, END = 7000, TRAVEL = 560;
+/** Hands-free shows the first part of the reason, so there is time to read it */
+const SHORT_REASON = "The price needs to match the page.", SHORT_FIX = "Lucy changed the link.";
 
 const longDay = (d: string) => formatDay(d, { weekday: "long", day: "numeric", month: "long" }, "en-GB").replace(",", "");
 const shareWidth = (list: Ad[]) => list.reduce((n, a) => n + FRAME_SHAPES[a.aspect].w, 0);
@@ -38,21 +40,25 @@ function morph(update: () => void, flood = false) {
   doc.startViewTransition(() => flushSync(update));
 }
 const CSS = `
-::view-transition-group(*) { animation-duration: 820ms; animation-timing-function: cubic-bezier(.45,0,.12,1); }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: 380ms; }
+::view-transition-group(*) { animation-duration: 620ms; animation-timing-function: cubic-bezier(.45,0,.12,1); }
+::view-transition { background: var(--ground); }
+::view-transition-old(root) { animation: publish-out 110ms linear both; }
+::view-transition-new(root) { animation: publish-in 240ms 120ms linear both; }
+@keyframes publish-out { to { opacity: 0 } }
+@keyframes publish-in { from { opacity: 0 } }
 ::view-transition-group(live-side), ::view-transition-old(live-side) { animation: none; }
 ::view-transition-old(live-side) { opacity: 0; }
-::view-transition-new(live-side) { animation: publish-flood 820ms cubic-bezier(.6,0,.1,1) both; }
+::view-transition-new(live-side) { animation: publish-flood 620ms cubic-bezier(.6,0,.1,1) both; }
 ::view-transition-new(live-side):only-child { animation: publish-side 620ms cubic-bezier(.3,.7,.1,1) both; }
 [data-flood]::view-transition-old(root) { animation: none; }
-[data-flood]::view-transition-new(root) { animation: publish-swap 1ms 820ms both; }
+[data-flood]::view-transition-new(root) { animation: publish-swap 1ms 620ms both; }
 @keyframes publish-flood { from { clip-path: inset(0 0 0 83%) } to { clip-path: inset(0) } }
 @keyframes publish-side { from { clip-path: inset(0 0 0 100%) } to { clip-path: inset(0) } }
 @keyframes publish-swap { from { opacity: 0 } to { opacity: 1 } }
 @keyframes publish-land { 0% { transform: translateY(0) } 34% { transform: translateY(-13px) } 100% { transform: none } }
 @keyframes publish-rise { from { transform: translateY(46%); opacity: 0 } to { transform: none; opacity: 1 } }
 .publish-land { animation: publish-land 560ms var(--ease-settle) both }
-.publish-rise { animation: publish-rise 620ms cubic-bezier(.2,.7,.2,1) both }
+.publish-rise { animation: publish-rise 480ms cubic-bezier(.2,.7,.2,1) both }
 @media (prefers-reduced-motion: reduce) { .publish-land, .publish-rise { animation: none } }`;
 
 /** One ad in its true shape. Grey until it is live. The place stays calm when a picture is missing. */
@@ -90,17 +96,17 @@ const Crumbs = () => <nav aria-label="Breadcrumb" className="type-note flex flex
 
 // ── The check ────────────────────────────────────────────────
 function Check({ onPublish }: { onPublish: () => void }) {
-  const beat = useBeats([200, 500, 700, 900, 1100, 1300]);
+  const { auto } = useStage();
   const button = useRef<HTMLButtonElement>(null);
-  useAutoClick(button, beat >= 6, 1700);
+  useAutoClick(button, true, 960);
   const daily = useDaily(), total = lanes.reduce((n, l) => n + daily(l.platform), 0), count = lanes.reduce((n, l) => n + l.ads.length, 0);
   return (
     <div className="flex min-h-[calc(100dvh-80px)] flex-col">
       <Crumbs />
-      <h1 className="type-verdict mt-2.5">{count} ads are ready to go out</h1>
+      <h1 className="type-verdict mt-2.5">{count} ads are ready</h1>
       <p className="mt-2.5 text-lg text-ink-2">{plan.name}. Starts {longDay(plan.starts)} and runs for {plan.days} days.</p>
 
-      <div className="relative mt-[5.3dvh] grid grid-cols-1 gap-x-7 gap-y-9 [--H:150px] md:[--H:clamp(116px,min(13.2vw,40dvh-170px),216px)] md:grid-cols-[1.212fr_1.125fr_1.125fr_.86fr_.9fr]">
+      <div className={cn("relative grid grid-cols-1 gap-x-7 gap-y-9 [--H:150px] md:[--H:clamp(116px,min(13.2vw,40dvh-170px),216px)] md:grid-cols-[1.212fr_1.125fr_1.125fr_.86fr_.9fr]", auto ? "mt-[12dvh]" : "mt-[5.3dvh]")}>
         {lanes.map((lane, i) => (
           <section key={lane.platform} aria-label={PLATFORM_NAMES[lane.platform]} className="min-w-0">
             <div className="relative z-10 flex items-end md:h-[var(--H)]" style={{ gap: GAP }}>{lane.ads.map((ad) => <Picture key={ad.id} ad={ad} />)}</div>
@@ -108,8 +114,8 @@ function Check({ onPublish }: { onPublish: () => void }) {
               <p className="flex items-center gap-2.5"><PlatformMark platform={lane.platform} size={24} decorative /><span className="type-subheading">{PLATFORM_NAMES[lane.platform]}</span></p>
               <p className="mt-3 whitespace-nowrap"><span className="type-figure tabular text-3xl">£{daily(lane.platform)}</span><span className="text-ink-2"> a day</span></p>
               <p className="type-note mt-1.5 truncate text-ink-2">On {accounts[lane.platform]}</p>
-              {i === 0 && <h2 className={cn("type-heading mt-[4.4dvh] whitespace-nowrap transition-opacity duration-220 max-md:hidden", beat >= 1 ? "opacity-100" : "opacity-0")}>Lucy made every ad fit its platform</h2>}
-              <p className={cn("mt-4 flex items-start gap-2.5 transition-opacity duration-220", i > 0 && "md:mt-[calc(4.4dvh+40px)]", beat >= i + 2 ? "opacity-100" : "opacity-0")}><ToneShape tone="good" className="mt-[6px]" /><span>{platformFixes[lane.platform]}</span></p>
+              {i === 0 && !auto && <h2 className="type-heading mt-[4.4dvh] whitespace-nowrap max-md:hidden">Lucy made every ad fit its platform</h2>}
+              {!auto && <p className={cn("mt-4 flex items-start gap-2.5", i > 0 && "md:mt-[calc(4.4dvh+40px)]")}><ToneShape tone="good" className="mt-[6px]" /><span>{platformFixes[lane.platform]}</span></p>}
             </div>
           </section>
         ))}
@@ -129,7 +135,7 @@ function Check({ onPublish }: { onPublish: () => void }) {
 }
 
 // ── The launch ───────────────────────────────────────────────
-const REVIEW = 0.33;
+const REVIEW = 0.4;
 
 function Launch({ onDone }: { onDone: () => void }) {
   const { speed } = useStage();
@@ -137,12 +143,12 @@ function Launch({ onDone }: { onDone: () => void }) {
   const [request, setRequest] = useState<Platform | null>(null);
   // The clock waits with the last ad until someone presses Fix
   const ms = useElapsed(true, fixAt === null ? LAST_FIX : END);
-  const landed = ms >= END, rest = useElapsed(landed, 800) >= 800;
+  const landed = ms >= END, rest = useElapsed(landed, 750) >= 750;
   const fixed = fixAt !== null && ms >= fixAt + FIXING;
   const left = useRef(false);
   useEffect(() => { if (rest && !request && !left.current) { left.current = true; onDone(); } }, [rest, request, onDone]);
 
-  const landsAt = (ad: Ad, i: number) => (ad.id === rejection.adId ? (fixed ? END : Infinity) : TIMES[ad.platform].live + i * 260);
+  const landsAt = (ad: Ad, i: number) => (ad.id === rejection.adId ? (fixed ? END : Infinity) : TIMES[ad.platform].live + i * 150);
   const liveCount = lanes.filter((l) => l.ads.every((a, i) => ms >= landsAt(a, i))).length;
   const move = `${TRAVEL / speed}ms cubic-bezier(.5,0,.15,1)`;
 
@@ -171,13 +177,13 @@ function Launch({ onDone }: { onDone: () => void }) {
 }
 
 function LaneRow({ lane, ms, landsAt, fixAt, fixed, move, onFix, onRequest }: { lane: Lane; ms: number; landsAt: (a: Ad, i: number) => number; fixAt: number | null; fixed: boolean; move: string; onFix: () => void; onRequest: () => void }) {
-  const { platform } = lane, { made } = TIMES[platform], name = PLATFORM_NAMES[platform];
+  const { auto } = useStage(), { platform } = lane, { made } = TIMES[platform], name = PLATFORM_NAMES[platform];
   const down = platform === "snapchat" && ms >= TURNED_DOWN && !fixed, live = lane.ads.map((a, i) => ms >= landsAt(a, i)), allLive = live.every(Boolean), someLive = live.some(Boolean);
   const started = lane.ads.map((a, i) => ms >= landsAt(a, i) - TRAVEL), created = ms >= made;
   const reviewLeft = `(100% - var(--col)) * ${REVIEW}`;
   const color = platformColor(platform), compact = useIsMobile(), daily = useDaily();
   const fix = useRef<HTMLButtonElement>(null);
-  useAutoClick(fix, down && fixAt === null, 1500);
+  useAutoClick(fix, down && fixAt === null, 880);
 
   const status: ReactNode = allLive ? <><ToneShape tone="good" />Live, £{daily(platform)} a day</>
     : down && fixAt === null ? <><ToneShape tone="bad" /><span className="text-bad-ink">1 ad turned down</span></>
@@ -206,9 +212,9 @@ function LaneRow({ lane, ms, landsAt, fixAt, fixed, move, onFix, onRequest }: { 
             </span>
           );
         })}
-        {platform === "snapchat" && ms >= TURNED_DOWN && !allLive && (
-          <div key={fixed ? "fixed" : "reason"} className="animate-fade-in absolute inset-y-0 flex flex-col items-start justify-center" style={{ left: `calc(${reviewLeft} + var(--H) * .5625 + ${compact ? 10 : 24}px)`, right: "calc(var(--col) + 12px)" }}>
-            <p className="max-w-[38ch] max-md:type-note md:text-[17px] md:font-[560] md:leading-[1.3]">{fixed ? rejection.fix : rejection.reason}</p>
+        {platform === "snapchat" && ms >= TURNED_DOWN && (!allLive || !compact) && (
+          <div key={fixed ? "fixed" : "reason"} className="animate-fade-in absolute inset-y-0 flex flex-col items-start justify-center" style={compact ? { left: `calc(${reviewLeft} + var(--H) * .5625 + 10px)`, right: "calc(var(--col) + 12px)" } : { left: 0, width: `calc(${reviewLeft} - 28px)` }}>
+            <p className="text-balance max-md:type-note md:text-[22px] md:font-[620] md:leading-[1.2]">{fixed ? SHORT_FIX : auto ? SHORT_REASON : rejection.reason}</p>
             {!fixed && <Button ref={fix} size={compact ? "sm" : "md"} variant="primary" className="mt-3 max-md:mt-1" loading={fixAt !== null} loadingLabel="Fixing the link" onClick={onFix}>Fix and send again</Button>}
           </div>
         )}
@@ -220,9 +226,9 @@ function LaneRow({ lane, ms, landsAt, fixAt, fixed, move, onFix, onRequest }: { 
 // ── The finish ───────────────────────────────────────────────
 function Done() {
   const { next } = useStage();
-  const beat = useBeats([600, 780, 960, 1400]);
+  const beat = useBeats([60, 140, 220]);
   const button = useRef<HTMLButtonElement>(null);
-  useAutoClick(button, beat >= 4, 2200);
+  useAutoClick(button, beat >= 3, 2300);
   const yellow = brand.colors[0]!.hex;
   return (
     <section className="relative -mx-4 -mb-6 -mt-5 flex min-h-dvh flex-col overflow-hidden bg-accent text-on-accent [--H:96px] md:-mx-8 md:-mb-10 md:-mt-7 md:[--H:clamp(96px,min(15.2vw,30dvh-54px),216px)] xl:-mx-10" style={{ viewTransitionName: "live-side" } as CSSProperties}>

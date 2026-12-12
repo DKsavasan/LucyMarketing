@@ -11,10 +11,49 @@ const desk = products.find((p) => p.id === "kallax-desk")!;
 const ease = (t: number) => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 
 export default function Plan() {
+  const { auto } = useStage();
+  return <AppFrame>{auto ? <HandsFree /> : <ByHand />}</AppFrame>;
+}
+
+function ByHand() {
   // A click anywhere skips the thinking
   const beat = useBeats(THINK), [skip, setSkip] = useState(false);
-  return <AppFrame>{beat < THINK.length && !skip ? <div onClick={() => setSkip(true)}><Thinking step={beat - 1} /></div> : <Board />}</AppFrame>;
+  return beat < THINK.length && !skip ? <div onClick={() => setSkip(true)}><Thinking step={beat - 1} /></div> : <Board />;
 }
+
+/** The plan when the demo plays by itself: three things to read, one after the other. The sentence, the money, one reason. */
+function HandsFree() {
+  const { next } = useStage(), make = useRef<HTMLButtonElement>(null);
+  const beat = useBeats([3900, 6900]), ms = useElapsed(beat >= 1, 1300), open = ease((ms - 100) / 1200), segments = splitAt(9000, 0, 1, 1);
+  useAutoClick(make, beat >= 2, 2250);
+  return (
+    <div className="flex min-h-[calc(100dvh-72px)] flex-col">
+      <div className="grid flex-1 gap-x-12 lg:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0">
+      <h1 className="type-verdict animate-settle text-[clamp(30px,3.7vw,56px)] leading-[1.12] [text-wrap:pretty]">
+        Lucy’s plan: sell the <Said>{desk.price} KALLAX desk</Said> to <Said>students in {plan.place}</Said>
+      </h1>
+      {beat >= 1 && (
+        <section aria-labelledby="money" className="mt-10 animate-fade-in">
+          <h2 id="money" className="type-title">{money(plan.daily, "GBP")} a day across five platforms</h2>
+          {/* The bar is drawn from left to right, so every amount on it is right from the start */}
+          <div style={{ clipPath: `inset(0 ${((1 - open) * 100).toFixed(1)}% 0 0)` }}><BudgetBar label="Budget by platform" currency="GBP" per="a day" segments={segments} className="mt-4 [&>div]:!h-[clamp(120px,22dvh,200px)] [&>ul]:hidden [&_.type-figure]:!mt-2 [&_.type-figure]:!text-[clamp(17px,1.85vw,27px)]" /></div>
+        </section>
+      )}
+      {beat >= 2 && <p className="type-title mt-8 flex animate-settle items-center gap-4"><PlatformMark platform="meta" size={34} decorative /><span>Meta gets the most: the strongest place for sales.</span></p>}
+      </div>
+      <Photo src={room("kallax-desk")} at="86% 60%" alt={`The ${desk.name} in a real room`} className="animate-fade-in rounded-sheet max-lg:hidden" />
+      </div>
+      <StickyActionBar className="mt-5" action={<Button ref={make} variant="primary" size="lg" onClick={next}>Make the ads</Button>}><p className="font-[600]">{ads.length} ads for five platforms</p></StickyActionBar>
+    </div>
+  );
+}
+
+/** The whole budget starts in one piece, and each platform takes its part in turn. */
+const splitAt = (ms: number, from: number, each: number, long: number): BudgetSegment[] => {
+  const parts = plan.platforms.map((p, i) => (i === 0 ? 0 : Math.round(p.daily * ease((ms - from - (i - 1) * each) / long))));
+  return plan.platforms.map((p, i): BudgetSegment => ({ id: p.platform, platform: p.platform, label: PLATFORM_NAMES[p.platform], min: 5, amount: i === 0 ? plan.daily - parts.reduce((a, b) => a + b, 0) : parts[i]! })).filter((s) => s.amount > 0);
+};
 
 /** The sentence stays, and three questions get their answers under it. */
 function Thinking({ step }: { step: number }) {
@@ -48,11 +87,7 @@ function Board() {
   const { next, keep } = useStage(), make = useRef<HTMLButtonElement>(null);
   const beat = useBeats([100, 1100, 2200, 5400, 6000]), ms = useElapsed(beat >= 3, 3000);
   const [own, setOwn] = useState<BudgetSegment[] | null>(null);
-  // The whole budget starts in one piece, and each platform takes its part in turn
-  const cut = useMemo(() => {
-    const parts = plan.platforms.map((p, i) => (i === 0 ? 0 : Math.round(p.daily * ease((ms - 250 - (i - 1) * 560) / 620))));
-    return plan.platforms.map((p, i): BudgetSegment => ({ id: p.platform, platform: p.platform, label: PLATFORM_NAMES[p.platform], min: 5, amount: i === 0 ? plan.daily - parts.reduce((a, b) => a + b, 0) : parts[i]! })).filter((s) => s.amount > 0);
-  }, [ms]);
+  const cut = useMemo(() => splitAt(ms, 250, 560, 620), [ms]);
   const settled = ms >= 2800, segments = own ?? cut;
   useEffect(() => { if (own) keep("split", Object.fromEntries(own.map((s) => [s.id, s.amount]))); }, [own, keep]);
   useAutoClick(make, beat >= 5, 4800);

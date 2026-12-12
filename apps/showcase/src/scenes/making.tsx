@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, cn, DemoBadge, FRAME_SHAPES, PLATFORM_NAMES, PlatformMark, ToneShape, TwinQuote } from "@marketone/ui";
+import { Button, cn, DemoBadge, FRAME_SHAPES, PLATFORM_NAMES, PlatformMark, ToneShape, TwinQuote, WorkingMark } from "@marketone/ui";
 import { ads, concepts, facts, personas, PLATFORMS, quotes } from "../data/show.ts";
 import { AdPicture, AdWords, Sketch } from "../parts/ad-art.tsx";
 import { AppFrame } from "../shell.tsx";
@@ -22,6 +22,51 @@ const soft = (t: number) => t * t * (3 - 2 * t);
 const KIND = { meta: "A Meta picture", tiktok: "A TikTok picture", snapchat: "A Snapchat picture", reddit: "A Reddit picture", x: "A picture for X" } as const;
 
 export default function Making() {
+  const { auto } = useStage();
+  return auto ? <HandsFree /> : <ByHand />;
+}
+
+// Hands-free: one line at a time, each still long enough to read
+const H_EACH = 170, H_CHECK = 3650, H_ASK = 6400, H_DONE = 9400;
+const ROWS = [ORDER.slice(0, 5), ORDER.slice(5)];
+const AGENTS: [string, number, number][] = [["Writer", 0, 1900], ["Designer", 0, H_CHECK], ["Fact checker", H_CHECK, H_ASK], ["Test audience", H_ASK, H_DONE]];
+
+/** All ten ads in view while the agents work. */
+function HandsFree() {
+  const { next } = useStage(), button = useRef<HTMLButtonElement>(null);
+  const ms = useElapsed(true, H_DONE + 100), done = ms >= H_DONE;
+  useAutoClick(button, done, 1200);
+  const [H, setH] = useState(() => innerHeight);
+  useEffect(() => { const read = () => setH(innerHeight); addEventListener("resize", read); return () => removeEventListener("resize", read); }, []);
+  const tall = Math.max(170, Math.min(300, (H - 320) / 2));
+  const line = done ? `${ads.length} ads ready. ${ads.filter((a) => a.picked).length} picked.` : ms >= H_ASK ? "Testing each ad on a simulated audience" : ms >= H_CHECK ? "Checking every claim against your website" : `Lucy’s agents are making ${ads.length} ads`;
+  return (
+    <AppFrame wide>
+      <header className="relative flex h-14 items-center">
+        <h1 key={line} aria-live="polite" className="type-verdict tabular animate-fade-in whitespace-nowrap text-[clamp(24px,3.1vw,48px)]">{line}</h1>
+        <Button ref={button} size="lg" variant="primary" onClick={next} className={cn("absolute right-0 top-0 h-14 px-7 text-lg", !done && "invisible")}>See the ads</Button>
+      </header>
+      <ul className="mt-4 grid grid-cols-4 gap-x-5">
+        {AGENTS.map(([name, from, to]) => {
+          const busy = ms >= from && ms < to;
+          return <li key={name} className={cn("flex h-11 items-center gap-2.5 border-t-2 text-lg transition-colors duration-220", ms >= from ? "border-ink font-[600]" : "border-line text-ink-3")}><span className="flex w-5 justify-center">{busy ? <WorkingMark className="text-[14px] text-accent-ink" /> : ms >= to ? <ToneShape tone="good" /> : null}</span>{name}</li>;
+        })}
+      </ul>
+      <div className="mt-5 flex flex-col gap-4">
+        {ROWS.map((row, r) => (
+          <div key={r} className="flex items-end justify-between">
+            {row.map((ad) => {
+              const i = ORDER.indexOf(ad);
+              return <Frame key={ad.id} ad={ad} at={(ms - 150 - i * H_EACH) * (2620 / 1800)} shown H={tall} room={tall} scale={1} checked={ms >= H_CHECK + 350 + i * 170} score={part(ms, H_ASK + 400 + i * 110, 800)} small={false} faded={done && !ad.picked} />;
+            })}
+          </div>
+        ))}
+      </div>
+    </AppFrame>
+  );
+}
+
+function ByHand() {
   const { next } = useStage();
   const ms = useElapsed(true, DONE + 400), done = ms >= DONE;
   const button = useRef<HTMLButtonElement>(null);
@@ -121,7 +166,7 @@ export default function Making() {
 }
 
 /** One ad on the line: waiting, then pencil lines, then the picture comes up like in a darkroom, then its words. */
-function Frame({ ad, at, shown, H, room, scale, score, small, faded }: { ad: Ad; at: number; shown: boolean; H: number; room: number; scale: number; score: number; small: boolean; faded: boolean }) {
+function Frame({ ad, at, shown, H, room, scale, score, small, faded, checked }: { ad: Ad; at: number; shown: boolean; H: number; room: number; scale: number; score: number; small: boolean; faded: boolean; checked?: boolean }) {
   const shape = FRAME_SHAPES[ad.aspect], clear = part(at, SKETCH, DEVELOP), move = "950ms cubic-bezier(.3,.8,.2,1)", w = H * shape.w * scale;
   return (
     <div className="shrink-0" style={{ width: w, transition: `width ${move}` }}>
@@ -139,6 +184,7 @@ function Frame({ ad, at, shown, H, room, scale, score, small, faded }: { ad: Ad;
       <div className={cn("mt-2.5 flex h-7 items-center gap-2 transition-opacity", faded && "opacity-60")} style={{ opacity: shown ? undefined : 0 }}>
         <PlatformMark platform={ad.platform} size={small ? 18 : 22} decorative />
         {score > 0 ? <span className="tabular text-lg font-[680] leading-none">{Math.round(soft(score) * ad.score)}</span> : !small && <span className="truncate font-[560]">{PLATFORM_NAMES[ad.platform]}</span>}
+        {checked && <span className="animate-fade-in"><ToneShape tone="good" /></span>}
       </div>
     </div>
   );

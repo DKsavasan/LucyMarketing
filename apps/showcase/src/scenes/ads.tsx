@@ -30,11 +30,8 @@ export default function Ads() {
 function Wall({ words, seen, onOpen, onNext }: { words: Words; seen: boolean; onOpen: (id: string) => void; onNext: () => void }) {
   const [platform, setPlatform] = useState<Platform | "all">("all"), [more, setMore] = useState(false);
   const lead = useRef<HTMLButtonElement>(null), publish = useRef<HTMLButtonElement>(null);
-  useAutoClick(lead, !seen, 3000);
-  useAutoClick(publish, seen, 5600);
-  // Hands-free: after the change, look along the other two ideas before publishing
-  const { auto } = useStage(), rows = useRef<HTMLDivElement>(null), walk = useBeats([1100, 3300], auto && seen);
-  useEffect(() => { if (walk) rows.current?.children[walk]?.scrollIntoView({ behavior: "smooth", block: "center" }); }, [walk]);
+  useAutoClick(lead, !seen, 1800);
+  useAutoClick(publish, seen, 900);
   const picked = ads.filter((a) => a.picked), rest = ads.filter((a) => !a.picked), on = (a: Ad) => platform === "all" || a.platform === platform;
   const said = quotes.find((q) => picked.some((a) => a.id === q.adId && a.platform === platform));
   const card = (ad: Ad, i: number) => <OnWall key={ad.id} ad={ad} words={words[ad.id]} at={i} onOpen={() => onOpen(ad.id)} ref={ad.id === LEAD.id ? lead : undefined} />;
@@ -51,7 +48,7 @@ function Wall({ words, seen, onOpen, onNext }: { words: Words; seen: boolean; on
       </div>
 
       {platform === "all" ? (
-        <div ref={rows} className="mt-7 flex flex-col gap-14">
+        <div className="mt-7 flex flex-col gap-14">
           {ROWS.map((row, r) => (
             <section key={row.id} aria-label={row.name} className={cn("grid gap-x-10 gap-y-5", r < 1 ? "lg:grid-cols-[190px_minmax(0,1fr)]" : r === 2 ? "lg:grid-cols-[minmax(0,1fr)_340px]" : "")}>
               <div className={cn(r === 0 && "lg:self-end lg:pb-[74px]", r === 1 && "flex flex-wrap items-baseline gap-x-6", r === 2 && "lg:self-end lg:pb-[74px]")}>
@@ -103,32 +100,26 @@ function OnWall({ ad, words, at, onOpen, ref }: { ad: Ad; words?: Words[string];
 
 /* ---------- One ad, large ---------- */
 
-const REMAKE = 3000;
 function OneAd({ ad, words, onWords, onBack }: { ad: Ad; words: { headline?: string; body?: string }; onWords: (w: { headline?: string; body?: string }) => void; onBack: () => void }) {
   const { auto, kept, keep } = useStage();
   const isLead = ad.id === change.adId, headline = words.headline ?? ad.headline, body = words.body ?? ad.body, quote = quotes.find((q) => q.adId === ad.id);
   const ask = isLead ? change.ask : "Make the light a little warmer";
   const [typing, setTyping] = useState(false), [asked, setAsked] = useState(false);
   const already = useRef(Boolean(kept[isLead ? "changed" : `warm-${ad.id}`])).current;
-  const { typed, done: written } = useTyping(ask, typing && !asked, 26);
+  const { typed, done: written } = useTyping(ask, typing && !asked, auto ? 44 : 26), REMAKE = auto ? 2400 : 3000;
   const ms = useElapsed(asked, REMAKE), made = asked && ms >= REMAKE;
   useEffect(() => { if (made) keep(isLead ? "changed" : `warm-${ad.id}`, true); }, [made, keep, isLead, ad.id]);
 
-  const trail = useRef<HTMLElement>(null), box = useRef<HTMLTextAreaElement>(null), send = useRef<HTMLButtonElement>(null), back = useRef<HTMLButtonElement>(null);
-  // Hands-free: look at the ad, read how it was made, come back, ask for the change
-  const tour = useBeats([1900, 6000, 6900], auto && !asked && !typing);
-  useEffect(() => {
-    if (!auto) return;
-    if (tour === 1) trail.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-    if (tour === 2) window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [tour, auto]);
-  useAutoClick(box, tour >= 3 && !typing, 100);
-  useAutoClick(send, typing && written && !asked, 350);
-  useAutoClick(back, made, 1900);
+  const send = useRef<HTMLButtonElement>(null), back = useRef<HTMLButtonElement>(null);
+  // Hands-free: the change types itself, stays to be read, and is sent. Then the new picture holds still
+  const opened = useBeats([600], auto && !typing);
+  useEffect(() => { if (opened) setTyping(true); }, [opened]);
+  useAutoClick(send, typing && written && !asked, 1000);
+  useAutoClick(back, made, 2050);
 
   // The old picture goes soft, pencil lines pass over it, the new one comes up
   const t = ms / REMAKE, leaving = asked && !made && t < 0.42, clear = !asked || made ? 1 : leaving ? 1 - t / 0.42 : (t - 0.5) / 0.5;
-  const changed = already || (asked && t >= 0.45), steps: [number, string][] = isLead ? [[0, "Keeping the desk, the price and the words"], [0.3, "Adding things people really have in their room"], [0.72, "Checking it against the facts again"]] : [[0, "Keeping the words"], [0.3, "Warming up the light"], [0.72, "Checking it against the facts again"]];
+  const changed = already || (asked && t >= 0.45), steps: [number, string][] = auto ? [[0, "Keeping the desk, the price and the words"]] : isLead ? [[0, "Keeping the desk, the price and the words"], [0.3, "Adding things people really have in their room"], [0.72, "Checking it against the facts again"]] : [[0, "Keeping the words"], [0.3, "Warming up the light"], [0.72, "Checking it against the facts again"]];
 
   const use = { tonight: { facts: [0, 3], phrases: [2, 0] }, "small-room": { facts: ad.platform === "x" ? [6, 0] : [2, 1], phrases: [0, 4] }, "not-flimsy": { facts: [1, 2], phrases: [1, 2] } }[ad.concept];
   const width = ad.aspect === "9:16" ? 350 : ad.platform === "x" ? 430 : 400;
@@ -148,23 +139,23 @@ function OneAd({ ad, words, onWords, onBack }: { ad: Ad; words: { headline?: str
           <EditableText label="Headline" required value={headline} onSave={(v) => onWords({ headline: v })} multiline className={cn("text-balance", headline.length > 40 ? "type-title" : "type-verdict")} />
           <EditableText label="Text" required multiline value={body} onSave={(v) => onWords({ body: v })} className="mt-2 text-lg text-ink-2" />
 
-          <div className="mt-7 grid items-start gap-x-8 gap-y-4 border-t-2 border-ink pt-5 sm:grid-cols-[auto_minmax(0,1fr)]">
+          {!auto && <div className="mt-7 grid items-start gap-x-8 gap-y-4 border-t-2 border-ink pt-5 sm:grid-cols-[auto_minmax(0,1fr)]">
             <p className="leading-none"><span className="type-figure text-5xl">{ad.score}</span><span className="type-note mt-1.5 block text-ink-2">out of 100</span></p>
             {quote ? <TwinQuote person={quote.person} reaction={{ tone: quote.tone, label: quote.reaction }} badge={<DemoBadge title="Answered by a simulated audience">Simulated</DemoBadge>}>{quote.text}</TwinQuote>
               : <p className="max-w-[40ch] self-center text-ink-2">{ad.picked ? `The test audience put this one among the best ${ads.filter((a) => a.picked).length}.` : `The test audience liked ${ads.filter((a) => a.score > ad.score).length} others more.`} <DemoBadge title="Answered by a simulated audience">Simulated</DemoBadge></p>}
-          </div>
+          </div>}
 
-          <section aria-label="Ask for a change" className="mt-8">
-            <h2 className="type-heading">Ask for a change</h2>
+          <section aria-label="Ask for a change" className={auto ? "mt-10 border-t-2 border-ink pt-8" : "mt-8"}>
+            <h2 className={auto ? "type-title" : "type-heading"}>Ask for a change</h2>
             {!asked ? (
               <form className="mt-3" onSubmit={(e) => { e.preventDefault(); setAsked(true); }}>
-                <Textarea ref={box} rows={2} aria-label="Ask for a change" value={typed} placeholder="Say it in your own words" onChange={() => {}} onClick={() => setTyping(true)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setAsked(true); } else if (e.key.length === 1) setTyping(true); }} />
+                <Textarea rows={2} className={auto ? "text-2xl font-[560]" : undefined} aria-label="Ask for a change" value={typed} placeholder="Say it in your own words" onChange={() => {}} onClick={() => setTyping(true)} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); setAsked(true); } else if (e.key.length === 1) setTyping(true); }} />
                 <div className="mt-2.5 flex justify-end"><Button ref={send} type="submit" variant={typing ? "primary" : "quiet"}>Change it</Button></div>
               </form>
             ) : (
               <div aria-live="polite" className="mt-3 animate-fade-in">
-                <p className="text-lg">“{ask}”</p>
-                <ul className="mt-3 flex flex-col gap-2">
+                <p className={auto ? "type-title" : "text-lg"}>“{ask}”</p>
+                <ul className={cn("mt-3 flex flex-col gap-2", auto && "mt-6 gap-4 text-xl")}>
                   {steps.filter(([from]) => t >= from).map(([from, label], i, all) => {
                     const busy = !made && i === all.length - 1;
                     return <li key={from} className="flex animate-fade-in items-center gap-3"><span className="flex w-5 justify-center">{busy ? <WorkingMark className="text-[14px] text-accent-ink" /> : <ToneShape tone="good" />}</span><span className={busy ? "font-[580]" : "text-ink-2"}>{label}</span></li>;
@@ -175,7 +166,7 @@ function OneAd({ ad, words, onWords, onBack }: { ad: Ad; words: { headline?: str
             )}
           </section>
 
-          <section ref={trail} aria-labelledby="how" className="mt-12 scroll-mt-6 border-t-2 border-ink pt-6">
+          {!auto && <section aria-labelledby="how" className="mt-12 scroll-mt-6 border-t-2 border-ink pt-6">
             <h2 id="how" className="type-title">How was this made?</h2>
             <RecipeTrail className="mt-6" steps={[
               { kind: "facts", items: use.facts.map((i) => ({ text: facts[i]!.text, detail: facts[i]!.source })) },
@@ -184,7 +175,7 @@ function OneAd({ ad, words, onWords, onBack }: { ad: Ad; words: { headline?: str
               { kind: "concept", items: [{ text: concepts[ad.concept].name, detail: concepts[ad.concept].idea }] },
               { kind: "results", title: "The finished ad", items: [{ text: `“${headline}”`, detail: `Every claim checked. Fits ${PLATFORM_NAMES[ad.platform]}'s rules.`, value: `${ad.score} of 100` }] },
             ]} />
-          </section>
+          </section>}
         </div>
       </div>
       {/* The next picture is loaded before anyone asks for it */}

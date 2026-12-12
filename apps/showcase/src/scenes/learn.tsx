@@ -10,8 +10,11 @@ const FIRST = 900, EACH = 1250;
 
 /** What this campaign taught Lucy, added to what it already knew, and the next idea made from it. */
 export default function Learn() {
-  const { go } = useStage();
+  const { go, auto } = useStage();
   const [closing, setClosing] = useState(false);
+  // Hands-free shows one lesson, long enough to read, and then the closing picture
+  const read = useBeats([3950], auto) > 0;
+  useEffect(() => { if (read) setClosing(true); }, [read]);
   const beat = useBeats([...learned.map((_, i) => FIRST + i * EACH), FIRST + learned.length * EACH + 300, FIRST + learned.length * EACH + 1100]);
   const known = Math.min(beat, learned.length), idea = beat > learned.length;
   const { typed, done } = useTyping(nextIdea.sentence, beat > learned.length + 1, 34);
@@ -20,6 +23,7 @@ export default function Learn() {
   // The last scene has no next one, so the presenter's arrow key shows the closing picture
   useEffect(() => { const key = (e: KeyboardEvent) => { if (e.key === "ArrowRight") setClosing(true); if (e.key === "Escape") setClosing(false); }; addEventListener("keydown", key); return () => removeEventListener("keydown", key); }, []);
 
+  if (auto) return <AppFrame><OneLesson />{closing && createPortal(<Closing back={() => setClosing(false)} />, document.body)}</AppFrame>;
   return (
     <AppFrame>
       <div className="grid gap-x-16 gap-y-10 lg:min-h-[calc(100dvh-76px)] lg:grid-cols-[minmax(0,1fr)_300px] lg:grid-rows-[auto_1fr_auto]">
@@ -54,6 +58,21 @@ export default function Learn() {
   );
 }
 
+/** The one lesson of the hands-free run, next to the two videos it is about. */
+function OneLesson() {
+  return (
+    <div className="grid items-center gap-x-14 gap-y-8 lg:min-h-[calc(100dvh-76px)] lg:grid-cols-[minmax(0,1fr)_auto]">
+      <div>
+        <h1 className="type-heading text-ink-2">What Lucy learned for next time</h1>
+        <p data-read className="type-verdict mt-5 max-w-[15ch] text-balance" style={{ fontSize: "clamp(34px, 4vw, 62px)", lineHeight: 1.06 }}>{learned[0]!.text}</p>
+      </div>
+      <div aria-hidden className="flex items-end gap-3 border-b-2 border-ink">
+        {["tiktok-tonight", "snapchat-tonight"].map((id) => { const ad = ads.find((a) => a.id === id)!; return <video key={id} src={ad.src} poster={ad.poster} muted loop playsInline autoPlay className="h-[min(52dvh,480px)] rounded-media rounded-b-[3px] bg-sunken object-cover" style={{ aspectRatio: "9 / 16" }} />; })}
+      </div>
+    </div>
+  );
+}
+
 /** Everything Lucy knows about the brand, one block per thing. The new ones come from real results, so they stand out. */
 function Knowledge({ added }: { added: number }) {
   return (
@@ -80,7 +99,7 @@ const CLOSING_ADS = ["tiktok-tonight", "meta-tonight", "reddit-not-flimsy", "x-s
 /** The last picture. Lucy in its own colour, three short lines and the ads standing on the line. It stays until someone clicks. */
 function Closing({ back }: { back: () => void }) {
   const { go } = useStage();
-  const beat = useBeats([300, 1150, 2000, 2900]);
+  const beat = useBeats([240, 420, 600, 780]);
   const [ready, setReady] = useState<Record<string, boolean>>({});
   useEffect(() => {
     for (const id of CLOSING_ADS) { const ad = ads.find((a) => a.id === id); if (!ad) continue; const img = new Image(); img.onload = () => setReady((r) => ({ ...r, [id]: true })); img.src = ad.poster ?? ad.src; }
@@ -93,7 +112,7 @@ function Closing({ back }: { back: () => void }) {
         <button onClick={() => go("signup")} aria-label="Play the demo again" className="grid size-9 place-items-center rounded-full text-ink-3 hover:text-ink"><ArrowCounterClockwiseIcon size={18} /></button>
       </div>
       <p className="mt-[7vh] font-[680] tracking-[-0.035em]" style={{ fontSize: "clamp(40px, min(7.4vw, 12.4vh), 116px)", lineHeight: 0.98, fontStretch: "122%" }}>
-        {LINES.map((line, i) => <span key={line} className={cn("block transition-[opacity,transform] duration-[620ms] ease-settle", beat > i ? "opacity-100" : "translate-y-5 opacity-0")}>{line}</span>)}
+        {LINES.map((line, i) => <span key={line} className={cn("block transition-[opacity,transform] duration-[420ms] ease-settle", beat > i ? "opacity-100" : "translate-y-5 opacity-0")}>{line}</span>)}
       </p>
       <div className={cn("mb-[6vh] mt-auto transition-[opacity,transform] duration-[620ms] ease-settle", beat > 3 ? "opacity-100" : "translate-y-8 opacity-0")}><Lineup mode="filled" frames={frames} height={Math.round(Math.min(330, innerHeight * 0.35))} gap={16} align="end" baseline={false} label="The ads from this campaign" /><div aria-hidden className="-mx-6 h-0.5 bg-ink md:-mx-16" /></div>
     </div>

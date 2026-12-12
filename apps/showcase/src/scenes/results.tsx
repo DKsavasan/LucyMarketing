@@ -6,8 +6,8 @@ import { AppFrame } from "../shell.tsx";
 import { useAutoClick, useBeats, useElapsed, useRamp, useStage } from "../stage.tsx";
 import { adById, adShares, DAYS, dayAt, days, move, plan, PLATFORMS, totals } from "../data/show.ts";
 
-/** One simulated day takes about a second, so 14 days pass in about 14 */
-const PER_DAY = 1060;
+/** One simulated day takes about a second by hand. Hands-free the two weeks pass in under six. */
+const PER_DAY = 1060, PER_DAY_AUTO = 430;
 const pounds = (v: number) => `£${v.toFixed(2)}`;
 const whole = (v: number) => money(Math.round(v), "GBP");
 const longDay = (i: number) => new Date(`${dayAt(i)}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
@@ -26,34 +26,34 @@ function verdict(n: number): { tone: Tone; text: string } {
 }
 
 export default function Results() {
-  const { next, keep } = useStage();
-  const [playing, setPlaying] = useState(false), [skipped, setSkipped] = useState(false), [moved, setMoved] = useState(false);
-  const ms = useElapsed(playing && !skipped, (DAYS - 1) * PER_DAY);
-  const at = skipped ? DAYS : 1 + ms / PER_DAY, n = Math.floor(at + 1e-6), part = at - n, today = Math.min(DAYS, Math.ceil(at - 1e-6)), done = n >= DAYS;
-  const ending = useBeats([500, 1100], done), offered = ending >= 2;
+  const { next, keep, auto } = useStage();
+  const [pressed, setPlaying] = useState(false), [skipped, setSkipped] = useState(false), [moved, setMoved] = useState(false);
+  const opened = useBeats([900], auto) > 0, playing = pressed || opened, perDay = auto ? PER_DAY_AUTO : PER_DAY;
+  const ms = useElapsed(playing && !skipped, (DAYS - 1) * perDay);
+  const at = skipped ? DAYS : Math.min(DAYS, 1 + ms / perDay), n = Math.floor(at + 1e-6), part = at - n, today = Math.min(DAYS, Math.ceil(at - 1e-6)), done = n >= DAYS;
+  const ending = useBeats([500, 1100], done), offered = ending >= 2 && !auto, small = done && ending >= 1 && !auto;
   const playRef = useRef<HTMLButtonElement>(null), moveRef = useRef<HTMLButtonElement>(null), nextRef = useRef<HTMLButtonElement>(null);
-  useAutoClick(playRef, !playing && !done, 1500);
-  useAutoClick(moveRef, offered && !moved, 4200);
-  useAutoClick(nextRef, moved, 4600);
+  // Hands-free there is one thing to read here: the verdict, and how it changes. The move to TikTok is for clicking by hand.
+  useAutoClick(nextRef, done, 3200);
 
   const a = totals(n), b = totals(Math.min(DAYS, n + 1));
   const cost = mix(a.cost ?? 0, b.cost ?? 0, part), back = mix(a.returned ?? 0, b.returned ?? 0, part);
   // The sentence never disagrees with the price under it while a day is still running
-  const v: { tone: Tone; text: string } = !done && n > 4 && cost < plan.target ? { tone: "good", text: `There it is. Sales just dropped under your £${plan.target} target.` } : verdict(n);
+  const v: { tone: Tone; text: string } = auto && !done ? { tone: "learning", text: "Too early to say." } : !done && n > 4 && cost < plan.target ? { tone: "good", text: `There it is. Sales just dropped under your £${plan.target} target.` } : verdict(n);
   const start = () => setPlaying(true), apply = () => { setMoved(true); keep("moved", true); };
 
   return (
     <AppFrame>
       <div className="flex flex-col">
         <header className="flex min-h-11 flex-wrap items-center gap-x-6 gap-y-2">
-          <p className="flex min-w-[268px] items-center gap-2.5"><span className="tabular font-[620]">{longDay(today - 1)}</span><DemoBadge title="These 14 days are simulated">Simulated</DemoBadge></p>
+          <p className="flex min-w-[268px] items-center gap-2.5"><span className={cn("tabular font-[620]", auto && "text-[20px]")}>{auto ? "The first two weeks, played fast" : longDay(today - 1)}</span><DemoBadge title="These 14 days are simulated">Simulated</DemoBadge></p>
           <div aria-hidden className="flex h-6 flex-1 items-end gap-[5px] max-md:hidden">
             {Array.from({ length: plan.days }, (_, d) => <span key={d} className={cn("w-full max-w-4 rounded-[2px] transition-[height,background-color] duration-220", d === today - 1 ? "h-6 bg-accent" : d < today ? "h-2.5 bg-accent opacity-55" : "h-1 bg-line-strong")} />)}
           </div>
-          <p className="tabular text-ink-2">Day {today} of {plan.days}</p>
+          <p className={cn("tabular", auto ? "min-w-[92px] text-right font-[620]" : "text-ink-2")}>Day {today} of {plan.days}</p>
           <div className="flex min-w-[168px] justify-end">
-            {done ? <Button ref={nextRef} variant={moved ? "primary" : "quiet"} onClick={next}>What Lucy learned</Button>
-              : playing ? <Button key="skip" variant="ghost" className="text-ink-2" onClick={() => setSkipped(true)}>Skip to day {DAYS}</Button>
+            {done ? <Button ref={nextRef} variant={moved || auto ? "primary" : "quiet"} onClick={next}>What Lucy learned</Button>
+              : auto ? null : playing ? <Button key="skip" variant="ghost" className="text-ink-2" onClick={() => setSkipped(true)}>Skip to day {DAYS}</Button>
                 : <Button key="play" ref={playRef} variant="primary" onClick={start}>Play {DAYS} days</Button>}
           </div>
         </header>
@@ -70,8 +70,8 @@ export default function Results() {
         </dl>
 
         <div className="mt-7 grid gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-          <Blocks n={n} part={part} today={today} small={done && ending >= 1} />
-          <Ranking n={n} small={done && ending >= 1} />
+          <Blocks n={n} part={part} today={today} small={small} />
+          <Ranking n={n} small={small} />
         </div>
 
         {offered && (
@@ -107,12 +107,12 @@ function Blocks({ n, part, today, small }: { n: number; part: number; today: num
         <h2 className="type-subheading">Every block is a sale</h2>
         <ul className="type-note flex flex-wrap gap-x-3.5 text-ink-2">{PLATFORMS.map((p) => <li key={p} className="flex items-center gap-1.5"><span aria-hidden className="size-2.5 rounded-[2px]" style={{ background: platformColor(p) }} />{PLATFORM_NAMES[p]}</li>)}</ul>
       </div>
-      <div className={cn("mt-3 flex items-end gap-1.5 border-b border-line-strong transition-[height] duration-[620ms] ease-settle", small ? "h-[clamp(120px,calc(100dvh-704px),196px)]" : "h-[clamp(240px,calc(100dvh-528px),372px)]")}>
+      <div className={cn("mt-3 flex items-end gap-1.5 border-b border-line-strong transition-[height] duration-[620ms] ease-settle", small ? "h-[clamp(120px,calc(100dvh-704px),196px)]" : "h-[clamp(240px,calc(100dvh-464px),470px)]")}>
         {piles.map(({ blocks, spend }, d) => {
           const seen = d < n ? blocks.length : d === n ? Math.floor(part * (blocks.length + 0.4)) : 0;
           return (
             <Tooltip key={d} content={seen ? `${longDay(d)}: ${blocks.length} sales, ${whole(spend)} spent` : longDay(d)}>
-              <div className="flex h-full min-w-0 flex-1 flex-col-reverse" role="img" aria-label={`${longDay(d)}: ${seen} sales`}>
+              <div className="flex h-full min-w-0 flex-1 flex-col-reverse rounded-t-[4px] bg-[color-mix(in_oklab,var(--ink)_4.5%,transparent)]" role="img" aria-label={`${longDay(d)}: ${seen} sales`}>
                 {blocks.slice(0, seen).map((p, i) => <span key={i} className="w-full animate-settle pb-[2px]" style={{ height: `${94 / MOST}%` }}><span className="block h-full rounded-[3px]" style={{ background: platformColor(p) }} /></span>)}
               </div>
             </Tooltip>
@@ -137,7 +137,7 @@ function Ranking({ n, small }: { n: number; small: boolean }) {
         <span /><span className="relative h-5"><span className="absolute -translate-x-1/2 whitespace-nowrap font-[600] text-ink transition-[left] duration-[620ms] ease-settle" style={{ left: `${line}%` }}>£{plan.target} target</span></span>
         <span className="text-right">Per sale</span><span className="text-right">Sales</span>
       </div>
-      <div className={cn("relative transition-[height] duration-[620ms] ease-settle", small ? "h-[clamp(124px,calc(100dvh-700px),200px)]" : "h-[clamp(220px,calc(100dvh-548px),352px)]")}>
+      <div className={cn("relative transition-[height] duration-[620ms] ease-settle", small ? "h-[clamp(124px,calc(100dvh-700px),200px)]" : "h-[clamp(220px,calc(100dvh-484px),450px)]")}>
         {rows.map(({ platform, cost, sales }) => (
           <div key={platform} className={cn(grid, "absolute inset-x-0 h-1/5 border-t border-line transition-[top] duration-[620ms] ease-settle")} style={{ top: `${order.indexOf(platform) * 20}%` }}>
             <span className="flex min-w-0 items-center gap-2.5 font-[600]"><PlatformMark platform={platform} size={20} decorative /><span className="truncate">{PLATFORM_NAMES[platform]}</span></span>

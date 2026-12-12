@@ -24,14 +24,14 @@ const EMAIL = "marketing@ikea.example", PASSWORD = "billy-kallax-365";
 
 function Form() {
   const { next, paused, speed } = useStage();
-  const beat = useBeats([900, 2500]);
-  const email = useTyping(EMAIL, beat >= 1, 18), password = useTyping(PASSWORD, beat >= 2 && email.done, 20);
+  const beat = useBeats([200, 900]);
+  const email = useTyping(EMAIL, beat >= 1, 34), password = useTyping(PASSWORD, beat >= 2 && email.done, 34);
   const [own, setOwn] = useState<{ email?: string; password?: string }>({});
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
-  useAutoClick(button, password.done && !busy, 5200);
-  const made = useBeats([1500], busy);
+  useAutoClick(button, password.done && !busy, 2450);
+  const made = useBeats([650], busy);
   useEffect(() => { if (made) next(); }, [made, next]);
   return (
     <form noValidate onSubmit={(e) => { e.preventDefault(); if (busy) next(); else setBusy(true); }} style={{ "--speed": speed, "--play": paused ? "paused" : "running" } as CSSProperties}>
@@ -52,7 +52,8 @@ function Form() {
   );
 }
 
-const TYPE_FROM = 350, PER_LETTER = 52, FRAME_EVERY = 300, LOOP = 16_000;
+/** The first line of the sentence is already there, so the whole of it stands still within a second. */
+const TYPE_FROM = 150, PER_LETTER = 32, FRAME_EVERY = 130, LOOP = 16_000;
 const ADS = EXAMPLES.map((e) => framesFor(e));
 const SUM = ADS[0]!.reduce((n, f) => n + FRAME_SHAPES[f.aspect].w, 0);
 
@@ -62,16 +63,17 @@ function Hero() {
   const ms = useElapsed();
   const round = Math.floor(ms / LOOP), at = round % EXAMPLES.length, now = ms - round * LOOP;
   const example = EXAMPLES[at]!;
-  const letters = Math.max(0, Math.min(example.idea.length, Math.floor((now - TYPE_FROM) / PER_LETTER)));
+  const ahead = example.idea.indexOf("\n") + 1;
+  const letters = Math.max(ahead, Math.min(example.idea.length, Math.floor((now - TYPE_FROM) / PER_LETTER) + ahead));
   const typing = letters < example.idea.length;
-  const up = Math.max(0, Math.floor((now - TYPE_FROM - example.idea.length * PER_LETTER - 200) / FRAME_EVERY) + 1);
+  const up = Math.max(0, Math.floor((now - TYPE_FROM - (example.idea.length - ahead) * PER_LETTER - 150) / FRAME_EVERY) + 1);
   return (
     <aside
       data-theme="dark" aria-label="Examples" className="relative flex flex-col overflow-hidden px-5 pb-6 pt-6 text-white sm:px-10 lg:justify-between lg:pb-9 lg:pt-11"
       style={{ background: `color-mix(in oklab, ${example.color} 66%, black)`, transition: "background-color 900ms cubic-bezier(.4,0,.2,1)", "--speed": speed, "--play": paused ? "paused" : "running" } as CSSProperties}
     >
       <div>
-        <p className="text-white/75 max-lg:hidden">What {example.business}, {example.kind}, typed</p>
+        <p className="text-lg text-white/85 max-lg:hidden">{example.kind[0]!.toUpperCase() + example.kind.slice(1)} typed this</p>
         <p className="mt-3 whitespace-pre-line font-[690] leading-[0.94] tracking-[-0.042em] lg:mt-5" style={{ fontSize: "clamp(40px, min(7.7vw, 12.6dvh), 132px)", fontStretch: "125%" }}>
           <span className="sr-only">{example.idea}</span>
           <span aria-hidden>{example.idea.slice(0, letters)}{typing && <span className="relative inline-block h-[0.74em] w-0 align-baseline"><span className="absolute bottom-0 left-[0.05em] h-full w-[0.06em] bg-white" /></span>}<span className="invisible">{example.idea.slice(letters)}</span></span>
@@ -86,7 +88,7 @@ function Hero() {
         </div>
         <div className="[container-type:inline-size]"><div className="type-dense flex gap-[10px] text-[14px] pt-2.5 [&_*]:!text-white" style={{ "--H": `calc((100cqi - 41px) / ${SUM})` } as CSSProperties}>{ADS[at]!.map((f, i) => <span key={f.id} className={`shrink-0 transition-opacity duration-220 ${up > i ? "" : "opacity-40"}`} style={{ width: `calc(var(--H) * ${FRAME_SHAPES[f.aspect].w})` }}>{f.caption}</span>)}</div></div>
         <div className="mt-6 flex items-end justify-between gap-6 max-lg:hidden">
-          <p className="text-lg text-white/85">One sentence from you. An ad made for each platform.</p>
+          <p className="text-[28px] font-[620] leading-none tracking-[-0.02em]">One sentence becomes five ads</p>
           <div aria-hidden className="flex items-end gap-2">{EXAMPLES.map((e, i) => <span key={e.key} className={`block w-3.5 rounded-[4px] rounded-b-[2px] transition-[height,background-color] duration-220 ${i === at ? "h-6 bg-white" : "h-3.5 bg-white/35"}`} />)}</div>
         </div>
       </div>

@@ -12,12 +12,13 @@ const AT: Record<string, string> = { "kallax-desk": "78% 60%", "kallax-unit": "5
 const NOTED = ["Students in London", "Desks and storage", "Before term starts"];
 
 export default function Brief() {
-  const { next } = useStage(), go = useRef<HTMLButtonElement>(null), field = useRef<HTMLTextAreaElement>(null);
+  const { next, auto } = useStage(), go = useRef<HTMLButtonElement>(null), field = useRef<HTMLTextAreaElement>(null);
   // Once a person types or picks an idea, their words win
   const [own, setOwn] = useState<string | null>(null);
-  const started = useBeats([1100]) > 0, { typed, done } = useTyping(sentence, started && own === null, 17);
-  const text = own ?? typed, understood = own === null && done, noted = useBeats([500, 1000, 1500, 2000], understood);
-  useAutoClick(go, noted >= 4, 4400);
+  const started = useBeats([350]) > 0, { typed, done } = useTyping(sentence, started && own === null, 31);
+  const text = own ?? typed, // Hands-free the sentence is the only thing to read, so nothing else moves while it stands there
+    understood = !auto && own === null && done, noted = useBeats([500, 1000, 1500, 2000], understood);
+  useAutoClick(go, own === null && done, 4050);
   return (
     <AppFrame>
       <div className="flex min-h-[calc(100dvh-72px)] flex-col">
@@ -37,7 +38,7 @@ export default function Brief() {
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
             <p aria-live="polite" className="flex min-h-10 min-w-0 flex-1 basis-64 flex-wrap items-center gap-1.5">
-              {noted > 0 ? <><span className="mr-1 text-ink-2">Noted:</span>{NOTED.slice(0, noted).map((h) => <span key={h} className="animate-settle rounded-chip bg-accent-soft px-2.5 py-1 font-[560]">{h}</span>)}</> : <span className="text-ink-2">Add a budget or dates if you have them. Leave them out and Lucy suggests both.</span>}
+              {noted > 0 ? <><span className="mr-1 text-ink-2">Noted:</span>{NOTED.slice(0, noted).map((h) => <span key={h} className="animate-settle rounded-chip bg-accent-soft px-2.5 py-1 font-[560]">{h}</span>)}</> : <span className="text-lg text-ink-2">{auto ? "One sentence is enough." : "Add a budget or dates if you have them. Leave them out and Lucy suggests both."}</span>}
             </p>
             <Button ref={go} type="submit" variant="primary" size="lg" className="max-sm:w-full">Make a plan</Button>
           </div>
@@ -58,7 +59,7 @@ export default function Brief() {
                         <span aria-hidden className={cn("absolute inset-0 rounded-media rounded-b-[3px] transition-shadow duration-220", on ? "shadow-[inset_0_0_0_3px_var(--accent-ink)]" : "shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--ink)_14%,transparent)] group-hover:shadow-[inset_0_0_0_3px_var(--accent-ink)] group-focus-visible:shadow-[inset_0_0_0_3px_var(--accent-ink)]")} />
                       </span>
                     </span>
-                    <span className="type-note block pr-5 pt-2.5 text-[14px] text-ink-2">{idea.why}</span>
+                    {!auto && <span className="type-note block pr-5 pt-2.5 text-[14px] text-ink-2">{idea.why}</span>}
                   </button>
                 </li>
               );

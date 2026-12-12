@@ -8,10 +8,11 @@ import { Pic } from "./opening/pic.tsx";
 import "./opening/opening.css";
 
 /** When each page opens, in ms from the press on "Read my website". Uneven, because pages are. */
-const PAGE_AT = [500, 1450, 2200, 2900, 3500, 4450, 5150, 7900, 8600, 9250, 9800, 10500, 11150, 11700];
+const PAGE_AT = [200, 550, 950, 1300, 1800, 2200, 2700, 3900, 4600, 5300, 6000, 6700, 7200, 7700];
 /** When each piece of the brand is found: logo, product, colours, voice, proof. The line has just reached that frame. */
-const FOUND_AT = [1500, 4000, 5600, 8900, 10600];
-const FLOOD = 5750, WEAR = FLOOD + 700, FLOOD_END = FLOOD + 2500, END = 12_700;
+const FOUND_AT = [450, 1300, 2250, 6750, 7400];
+/** The flood lasts as long as op-flood in opening.css. Its five words stand still for two and a half seconds of it. */
+const FLOOD = 3250, WEAR = FLOOD + 720, FLOOD_END = FLOOD + 3900, END = 8400;
 
 const SHAPES: AspectRatio[] = ["9:16", "4:5", "1:1", "16:9", "1.91:1"];
 const NAMES = ["Logo", "Product", "Colours", "Voice", "Proof"];
@@ -23,8 +24,8 @@ const ADDRESS: CSSProperties = { fontSize: "clamp(38px, 8.1cqi, 108px)", fontStr
 
 export default function Website() {
   const { next, paused, speed } = useStage();
-  const typingStarted = useBeats([800]) >= 1;
-  const { typed, done: typedAll } = useTyping(brand.short, typingStarted, 11);
+  const typingStarted = useBeats([250]) >= 1;
+  const { typed, done: typedAll } = useTyping(brand.short, typingStarted, 16);
   const [own, setOwn] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
   const [skipped, setSkipped] = useState(false);
@@ -38,8 +39,8 @@ export default function Website() {
   useEffect(() => { if (wear && !worn.current) { worn.current = true; wearBrand(); } }, [wear]);
 
   const read = useRef<HTMLButtonElement>(null), right = useRef<HTMLButtonElement>(null);
-  useAutoClick(read, typedAll && !reading, 700);
-  useAutoClick(right, done, 5200);
+  useAutoClick(read, typedAll && !reading, 100);
+  useAutoClick(right, done, 4550);
 
   const stage = !reading ? "ask" : done ? "done" : "read";
   const opened = done ? pages.length : PAGE_AT.filter((t) => ms >= t).length;
@@ -66,7 +67,7 @@ export default function Website() {
                 aria-label="Your website address" type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} readOnly={reading} tabIndex={reading ? -1 : 0}
                 placeholder="yourshop.com" value={own ?? typed} onChange={(e) => setOwn(e.target.value)}
                 className="op-move absolute left-0 w-full origin-bottom-left bg-transparent p-0 font-[660] leading-[1.15] tracking-[-0.045em] text-ink caret-accent-ink outline-none transition-[transform,top,opacity] placeholder:text-ink/20 md:w-[78%]"
-                style={{ ...ADDRESS, top: reading ? "calc(-1.15em + 24px)" : "calc(var(--base) - 1.12em)", transform: reading ? `scale(${wide ? 0.19 : 0.46})` : "none", opacity: done ? 0 : 1 }}
+                style={{ ...ADDRESS, top: reading ? "calc(-1.15em + 24px)" : "calc(var(--base) - 1.12em)", transform: reading ? `scale(${wide ? 0.19 : 0.46})` : "none", opacity: done ? 0 : 1, transitionDuration: done ? "0ms" : undefined }}
               />
               {!reading && own === null && (
                 <span aria-hidden className="pointer-events-none absolute left-0 whitespace-pre font-[660] leading-[1.15] tracking-[-0.045em]" style={{ ...ADDRESS, top: "calc(var(--base) - 1.12em)" }}>
@@ -84,9 +85,10 @@ export default function Website() {
                 <div className="absolute left-0 top-0 right-0 flex items-start justify-between gap-8">
                   {done
                     ? <h1 className="op-rise -ml-[0.06em] font-[690] leading-[0.8] tracking-[-0.05em]" style={{ fontSize: "clamp(52px, 7.4cqi, 100px)", fontStretch: "125%" }}>{brand.name}</h1>
-                    : <Reel opened={opened} />}
+                    : <p className="op-rise mt-11 min-w-0 flex-1 font-[660] leading-[1] tracking-[-0.035em]" style={{ fontSize: "clamp(34px, 5cqi, 66px)", fontStretch: "118%", "--d": "480ms" } as CSSProperties}>Lucy is reading the website</p>}
+                  {done && <p className="op-rise min-w-0 flex-1 pt-1 text-[clamp(18px,1.9cqi,25px)] font-[560] leading-[1.25] tracking-[-0.015em] max-md:hidden" style={{ "--d": "150ms" } as CSSProperties}>Your brand, filled in.<br />Ads only claim what is listed here.</p>}
                   <dl className="flex shrink-0 gap-x-7 pt-0.5 max-md:hidden">
-                    <Count n={opened} label="pages" /><Count n={done ? scan.products : climb(ms, 1900, 9300, scan.products)} label="products" /><Count n={done ? scan.facts : climb(ms, 2600, 12_000, scan.facts)} label="facts" />
+                    <Count n={opened} label="pages" /><Count n={done ? scan.products : climb(ms, 500, 7200, scan.products)} label="products" /><Count n={done ? scan.facts : climb(ms, 700, 7900, scan.facts)} label="facts" />
                   </dl>
                 </div>
                 {SHAPES.map((aspect, i) => {
@@ -97,7 +99,7 @@ export default function Website() {
                       key={aspect} ref={i === 2 ? colours : undefined} className="op-move absolute block overflow-hidden rounded-media rounded-b-none transition-[left,width,height,top]"
                       style={{ left: done && wide ? `${COL_AT[i]! * 100}%` : `calc(var(--H) * ${before} + ${i * GAP}px)`, width: `calc(var(--H) * ${shape.w})`, height: `calc(var(--H) * ${shape.t})`, top: `calc(var(--base) - var(--H) * ${shape.t})` }}
                     >
-                      <span className={cn("op-rise absolute inset-0 block bg-[color-mix(in_oklab,var(--accent-soft)_70%,var(--ground))] shadow-[inset_0_0_0_1.5px_var(--accent-line)]")} style={{ "--d": `${350 + i * 70}ms` } as CSSProperties} />
+                      <span className={cn("op-rise absolute inset-0 block bg-[color-mix(in_oklab,var(--accent-soft)_70%,var(--ground))] shadow-[inset_0_0_0_1.5px_var(--accent-line)]")} style={{ "--d": `${150 + i * 50}ms` } as CSSProperties} />
                       {found && <span className="op-unfold absolute inset-0 block [container-type:size]">{FACES[i]}<span aria-hidden className="pointer-events-none absolute inset-0 rounded-media rounded-b-none shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--ink)_12%,transparent)]" /></span>}
                     </span>
                   );
@@ -111,14 +113,14 @@ export default function Website() {
 
             {/* One line through the whole scene: the field stands on it, the reading runs along it, the brand hangs from it */}
             <span aria-hidden className="op-move absolute inset-x-0 h-[2px] bg-ink transition-[top]" style={{ top: "var(--base)" }} />
-            {reading && <span aria-hidden className="absolute left-0 h-[6px] origin-left rounded-full bg-accent transition-opacity duration-420" style={{ top: "calc(var(--base) - 2px)", width: `${share * 100}%`, opacity: done ? 0 : 1 }} />}
+            {reading && !done && <span aria-hidden className="op-move absolute left-0 h-[6px] rounded-full bg-accent transition-[top]" style={{ top: "calc(var(--base) - 2px)", width: `${share * 100}%` }} />}
             {done && <Card wide={wide} />}
           </div>
         </div>
       </div>
       {reading && (
         <div className="sticky bottom-0 z-20 -mb-10 flex h-[76px] items-center justify-between gap-6 bg-ground max-md:-mx-4 max-md:px-4 md:mx-[calc(50%-min(100vw-96px,1344px)/2)] [@media(max-height:840px)]:border-t [@media(max-height:840px)]:border-line">
-          <p className="min-w-0 text-ink-2" aria-live="polite">{done ? "Ads only claim what is listed here." : wear ? "Collecting products and proof" : "Reading what anyone can see"}</p>
+          <p className="min-w-0 text-ink-2" aria-live="polite">{done ? "" : "Only what anyone can see"}</p>
           <Button ref={right} variant="primary" size="lg" className={cn("px-8 transition-opacity duration-420", !done && "opacity-35")} onClick={() => (done ? next() : setSkipped(true))}>Looks right</Button>
         </div>
       )}
@@ -129,20 +131,6 @@ export default function Website() {
 
 const climb = (ms: number, from: number, to: number, n: number) => { const t = Math.max(0, Math.min(1, (ms - from) / (to - from))); return Math.round(n * (t + Math.sin(t * Math.PI * 5) * 0.035 * (1 - t))); };
 const Count = ({ n, label }: { n: number; label: string }) => <div className="flex min-w-[68px] flex-col-reverse"><dt className="mt-1.5 text-ink-2">{label}</dt><dd className="type-figure tabular text-[46px]">{n}</dd></div>;
-
-/** The real titles go by: the page being read is large, the ones before it step back. */
-function Reel({ opened }: { opened: number }) {
-  return (
-    <div className="relative h-[calc(clamp(150px,25dvh,226px)-62px)] min-w-0 flex-1 translate-y-10 overflow-hidden [mask-image:linear-gradient(transparent,#000_38px,#000_calc(100%-8px),transparent)]" aria-live="off">
-      <div className="op-move absolute inset-x-0 bottom-0 transition-transform" style={{ transform: `translateY(${Math.max(0, pages.length - opened) * 50}px)` }}>
-        {pages.map((title, i) => {
-          const age = opened - 1 - i;
-          return <p key={title} className="op-move h-[50px] truncate leading-[50px] transition-opacity" style={{ fontSize: "clamp(20px, 3cqi, 40px)", fontStretch: "118%", fontWeight: 640, letterSpacing: "-0.026em", opacity: age < 0 ? 0 : age === 0 ? 1 : age === 1 ? 0.3 : 0.1 }}>{title}</p>;
-        })}
-      </div>
-    </div>
-  );
-}
 
 /** The one big moment: the colour just found fills the room, and when it folds away Lucy is wearing it. */
 function Flood({ from }: { from: HTMLElement | null }) {
@@ -177,19 +165,19 @@ function Card({ wide }: { wide: boolean }) {
       <Block title="What you sell"><p>{brand.oneLiner}</p></Block>
       <Block title="Who it is for"><ul className="flex flex-col gap-0.5">{brand.audience.map((a) => <li key={a}>{a}</li>)}</ul></Block>
     </>,
-    <Block key="p" title="Products"><ul className="flex flex-col">{products.map((p) => (
+    <Block key="p" title="Products"><ul className="flex flex-col">{products.slice(0, 4).map((p) => (
       <li key={p.id} className="flex items-center gap-2.5 border-b border-line py-[5px] last:border-0">
         <span className="relative size-9 shrink-0 overflow-hidden rounded-[5px] bg-white shadow-[inset_0_0_0_1px_var(--line)]"><Pic src={p.photo} alt="" className="absolute inset-0 size-full object-contain p-0.5" /></span>
         <span className="min-w-0 flex-1 truncate">{p.name}</span><span className="tabular font-[620]">{p.price}</span>
       </li>))}</ul></Block>,
     <Block key="c" title="Colours"><ul className="flex flex-col gap-2">{brand.colors.map((c) => <li key={c.hex} className="flex items-center gap-2.5"><span className="h-5 w-3.5 rounded-[3px] shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--ink)_16%,transparent)]" style={{ background: c.hex }} />{c.name}</li>)}</ul></Block>,
-    <Block key="v" title="How you sound"><p className="font-[600]">{brand.voice.map((v, i) => (i ? v : v[0]!.toUpperCase() + v.slice(1))).join(", ")}</p><p className="mt-2 text-ink-2">{brand.voiceLine}</p></Block>,
-    <Block key="f" title="Facts, and where each came from"><ul className="flex flex-col gap-2.5">{facts.slice(1, 6).map((f) => <li key={f.text} className="leading-[1.32]">{f.text}<span className="type-note block text-ink-2">{f.source}</span></li>)}</ul></Block>,
+    <Block key="v" title="How you sound"><p className="font-[600]">{brand.voice.map((v, i) => (i ? v : v[0]!.toUpperCase() + v.slice(1))).join(", ")}</p></Block>,
+    <Block key="f" title="Facts, and where each came from"><ul className="flex flex-col gap-2.5">{facts.slice(0, 3).map((f) => <li key={f.text} className="leading-[1.32]">{f.text}<span className="type-note block text-[14px] text-ink-2">{f.source}</span></li>)}</ul></Block>,
   ];
   return (
     <div className={cn("pb-4", wide ? "flex pt-4" : "grid gap-x-8 gap-y-8 pt-14 sm:grid-cols-2")}>
-      {cols.map((c, i) => <div key={i} className="op-rise flex flex-col gap-5" style={{ width: wide ? `${COLS[i]! * 100}%` : undefined, paddingRight: wide && i < 4 ? 34 : 0, "--d": `${300 + i * 130}ms` } as CSSProperties}>{c}</div>)}
+      {cols.map((c, i) => <div key={i} className="op-rise flex flex-col gap-5" style={{ width: wide ? `${COLS[i]! * 100}%` : undefined, paddingRight: wide && i < 4 ? 34 : 0, "--d": `${150 + i * 70}ms` } as CSSProperties}>{c}</div>)}
     </div>
   );
 }
-const Block = ({ title, children }: { title: string; children: ReactNode }) => <section className="text-sm leading-[1.42]"><h2 className="mb-2 text-base font-[640] tracking-[-0.01em]">{title}</h2>{children}</section>;
+const Block = ({ title, children }: { title: string; children: ReactNode }) => <section className="text-base leading-[1.4]"><h2 className="mb-2 text-lg font-[640] tracking-[-0.01em]">{title}</h2>{children}</section>;
