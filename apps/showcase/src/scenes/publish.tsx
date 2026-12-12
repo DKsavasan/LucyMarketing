@@ -22,8 +22,10 @@ function useDaily(): (p: Platform) => number {
 }
 
 /** Milliseconds after the click. `live` is when the ad lands. Four platforms land one after another, then everything is still while the reason is read. */
-const TIMES: Record<Platform, { made: number; live: number }> = { meta: { made: 450, live: 1250 }, tiktok: { made: 600, live: 1550 }, snapchat: { made: 550, live: 1400 }, reddit: { made: 500, live: 2000 }, x: { made: 650, live: 2350 } };
-const TURNED_DOWN = 2500, LAST_FIX = 5000, FIXING = 900, END = 7000, TRAVEL = 560;
+const TIMES: Record<Platform, { made: number; live: number }> = { meta: { made: 620, live: 1820 }, tiktok: { made: 900, live: 2320 }, snapchat: { made: 1040, live: 2570 }, reddit: { made: 1180, live: 2820 }, x: { made: 1460, live: 3320 } };
+const TURNED_DOWN = 3400, LAST_FIX = 5500, FIXING = 860, END = 7000, TRAVEL = 560, STAGGER = 70;
+/** After the last ad lands: everything stands still, the lanes fade away, then the blue side covers the page */
+const STILL = 800, FADE = 240, FLOOD = 500;
 /** Hands-free shows the first part of the reason, so there is time to read it */
 const SHORT_REASON = "The price needs to match the page.", SHORT_FIX = "Lucy changed the link.";
 
@@ -33,28 +35,24 @@ const shareWidth = (list: Ad[]) => list.reduce((n, a) => n + FRAME_SHAPES[a.aspe
 const across = (list: Ad[], gapsMore = 0) => `(var(--H) * ${shareWidth(list).toFixed(4)} + ${(Math.max(0, list.length - 1) + gapsMore) * GAP}px)`;
 
 /** The browser carries every named picture from where it was to where it is now. */
-function morph(update: () => void, flood = false) {
+function morph(update: () => void) {
   const doc = document as Document & { startViewTransition?: (run: () => void) => unknown };
   if (!doc.startViewTransition || matchMedia("(prefers-reduced-motion: reduce)").matches) return update();
-  document.documentElement.toggleAttribute("data-flood", flood);
   doc.startViewTransition(() => flushSync(update));
 }
 const CSS = `
 ::view-transition-group(*) { animation-duration: 620ms; animation-timing-function: cubic-bezier(.45,0,.12,1); }
 ::view-transition { background: var(--ground); }
-::view-transition-old(root) { animation: publish-out 110ms linear both; }
-::view-transition-new(root) { animation: publish-in 240ms 120ms linear both; }
-@keyframes publish-out { to { opacity: 0 } }
+::view-transition-old(root) { animation: none; }
+::view-transition-new(root) { animation: publish-in 240ms linear both; }
+::view-transition-new(live-clock), ::view-transition-new(live-word) { animation: publish-in 220ms 380ms linear both; }
 @keyframes publish-in { from { opacity: 0 } }
 ::view-transition-group(live-side), ::view-transition-old(live-side) { animation: none; }
 ::view-transition-old(live-side) { opacity: 0; }
-::view-transition-new(live-side) { animation: publish-flood 620ms cubic-bezier(.6,0,.1,1) both; }
 ::view-transition-new(live-side):only-child { animation: publish-side 620ms cubic-bezier(.3,.7,.1,1) both; }
-[data-flood]::view-transition-old(root) { animation: none; }
-[data-flood]::view-transition-new(root) { animation: publish-swap 1ms 620ms both; }
-@keyframes publish-flood { from { clip-path: inset(0 0 0 83%) } to { clip-path: inset(0) } }
 @keyframes publish-side { from { clip-path: inset(0 0 0 100%) } to { clip-path: inset(0) } }
-@keyframes publish-swap { from { opacity: 0 } to { opacity: 1 } }
+@keyframes publish-fade { from { opacity: 0 } }
+.publish-fade { animation: publish-fade 260ms linear both }
 @keyframes publish-land { 0% { transform: translateY(0) } 34% { transform: translateY(-13px) } 100% { transform: none } }
 @keyframes publish-rise { from { transform: translateY(46%); opacity: 0 } to { transform: none; opacity: 1 } }
 .publish-land { animation: publish-land 560ms var(--ease-settle) both }
@@ -86,7 +84,7 @@ export default function Publish() {
     <AppFrame wide>
       <style>{CSS}</style>
       {phase === "check" && <Check onPublish={() => morph(() => setPhase("launch"))} />}
-      {phase === "launch" && <Launch onDone={() => morph(() => setPhase("done"), true)} />}
+      {phase === "launch" && <Launch onDone={() => setPhase("done")} />}
       {phase === "done" && <Done />}
     </AppFrame>
   );
@@ -98,7 +96,7 @@ const Crumbs = () => <nav aria-label="Breadcrumb" className="type-note flex flex
 function Check({ onPublish }: { onPublish: () => void }) {
   const { auto } = useStage();
   const button = useRef<HTMLButtonElement>(null);
-  useAutoClick(button, true, 960);
+  useAutoClick(button, true, 860);
   const daily = useDaily(), total = lanes.reduce((n, l) => n + daily(l.platform), 0), count = lanes.reduce((n, l) => n + l.ads.length, 0);
   return (
     <div className="flex min-h-[calc(100dvh-80px)] flex-col">
@@ -143,32 +141,35 @@ function Launch({ onDone }: { onDone: () => void }) {
   const [request, setRequest] = useState<Platform | null>(null);
   // The clock waits with the last ad until someone presses Fix
   const ms = useElapsed(true, fixAt === null ? LAST_FIX : END);
-  const landed = ms >= END, rest = useElapsed(landed, 750) >= 750;
+  const after = useElapsed(ms >= END && request === null, STILL + FADE + FLOOD + 40), leaving = after >= STILL, flooding = after >= STILL + FADE, rest = after >= STILL + FADE + FLOOD + 40;
   const fixed = fixAt !== null && ms >= fixAt + FIXING;
   const left = useRef(false);
   useEffect(() => { if (rest && !request && !left.current) { left.current = true; onDone(); } }, [rest, request, onDone]);
 
-  const landsAt = (ad: Ad, i: number) => (ad.id === rejection.adId ? (fixed ? END : Infinity) : TIMES[ad.platform].live + i * 150);
-  const liveCount = lanes.filter((l) => l.ads.every((a, i) => ms >= landsAt(a, i))).length;
+  const landsAt = (ad: Ad) => (ad.id === rejection.adId ? (fixed ? END : Infinity) : TIMES[ad.platform].live);
+  const liveCount = lanes.filter((l) => l.ads.every((a) => ms >= landsAt(a))).length;
   const move = `${TRAVEL / speed}ms cubic-bezier(.5,0,.15,1)`;
+
+  const leave: CSSProperties = { opacity: leaving ? 0 : 1, transition: `opacity ${(FADE - 30) / speed}ms linear` };
 
   return (
     <div className="relative -mx-4 -mb-6 -mt-5 flex min-h-dvh flex-col overflow-hidden [--H:68px] [--col:118px] md:-mx-8 md:-mb-10 md:-mt-7 md:h-dvh md:[--H:clamp(74px,12.4dvh,134px)] md:[--col:calc(var(--H)*1.26+64px)] xl:-mx-10">
       <div aria-hidden className="absolute inset-y-0 right-0 w-[var(--col)] bg-accent" style={{ viewTransitionName: "live-side" } as CSSProperties} />
-      <header className="relative flex items-start justify-between pl-4 pr-[calc(var(--col)+16px)] pt-5 md:pl-8 md:pt-7 xl:pl-10">
+      {leaving && <div aria-hidden className="absolute inset-0 bg-accent" style={{ transform: flooding ? "none" : "translateX(calc(100% - var(--col)))", transition: `transform ${FLOOD / speed}ms cubic-bezier(.5,0,.15,1)` }} />}
+      <header style={leave} className="relative flex items-start justify-between pl-4 pr-[calc(var(--col)+16px)] pt-5 md:pl-8 md:pt-7 xl:pl-10">
         <div>
           <Crumbs />
-          <h1 aria-live="polite" className="type-display mt-3 tabular"><span key={liveCount} className={cn("inline-block", liveCount > 0 && "publish-land")}>{liveCount}</span> of {lanes.length} live</h1>
+          <h1 aria-live="polite" className="type-display mt-3 tabular">{liveCount} of {lanes.length} live</h1>
         </div>
-        <p className="absolute right-0 top-5 flex w-[var(--col)] flex-col items-start pl-5 text-on-accent md:top-7 md:pl-7"><span className="type-figure tabular text-[40px] md:text-[64px]">{Math.floor(ms / 1000)}</span><span className="type-label mt-1 md:mt-1.5">seconds</span></p>
+        <p style={{ viewTransitionName: "live-clock" } as CSSProperties} className="absolute right-0 top-5 flex w-[var(--col)] flex-col items-start pl-5 text-on-accent md:top-7 md:pl-7"><span className="type-figure tabular text-[40px] md:text-[64px]">{Math.floor(ms / 1000)}</span><span className="type-label mt-1 md:mt-1.5">seconds</span></p>
       </header>
 
-      <div className="relative mt-auto grid pl-4 pt-6 md:grid-cols-[190px_1fr] md:pl-8 xl:pl-10">
+      <div style={leave} className="relative mt-auto grid pl-4 pt-6 md:grid-cols-[190px_1fr] md:pl-8 xl:pl-10">
         <div className="type-label relative h-5 text-ink-2 md:col-start-2">
-          <span className="absolute left-0">Created</span><span className="absolute" style={{ left: `calc((100% - var(--col)) * ${REVIEW})` }}>In review</span><span className="absolute pl-5 text-on-accent md:pl-7" style={{ left: "calc(100% - var(--col))" }}>Live</span>
+          <span className="absolute left-0">Created</span><span className="absolute" style={{ left: `calc((100% - var(--col)) * ${REVIEW})` }}>In review</span><span className="absolute pl-5 text-on-accent md:pl-7" style={{ left: "calc(100% - var(--col))", viewTransitionName: "live-word" } as CSSProperties}>Live</span>
         </div>
       </div>
-      <ol className="relative flex flex-col gap-5 pb-8 md:min-h-0 md:flex-1 md:justify-evenly md:gap-0 md:pb-5">
+      <ol style={leave} className="relative flex flex-col gap-5 pb-8 md:min-h-0 md:flex-1 md:justify-evenly md:gap-0 md:pb-5">
         {lanes.map((lane) => <LaneRow key={lane.platform} lane={lane} ms={ms} landsAt={landsAt} fixAt={fixAt} fixed={fixed} move={move} onFix={() => setFixAt((f) => f ?? ms)} onRequest={() => setRequest(lane.platform)} />)}
       </ol>
       <Sheet open={request !== null} onOpenChange={(open) => !open && setRequest(null)} size="lg" title={request ? `What Lucy sent to ${PLATFORM_NAMES[request]}` : ""} description="One of the requests behind this launch.">{request && <Request platform={request} />}</Sheet>
@@ -176,11 +177,11 @@ function Launch({ onDone }: { onDone: () => void }) {
   );
 }
 
-function LaneRow({ lane, ms, landsAt, fixAt, fixed, move, onFix, onRequest }: { lane: Lane; ms: number; landsAt: (a: Ad, i: number) => number; fixAt: number | null; fixed: boolean; move: string; onFix: () => void; onRequest: () => void }) {
+function LaneRow({ lane, ms, landsAt, fixAt, fixed, move, onFix, onRequest }: { lane: Lane; ms: number; landsAt: (a: Ad) => number; fixAt: number | null; fixed: boolean; move: string; onFix: () => void; onRequest: () => void }) {
   const { auto } = useStage(), { platform } = lane, { made } = TIMES[platform], name = PLATFORM_NAMES[platform];
-  const down = platform === "snapchat" && ms >= TURNED_DOWN && !fixed, live = lane.ads.map((a, i) => ms >= landsAt(a, i)), allLive = live.every(Boolean), someLive = live.some(Boolean);
-  const started = lane.ads.map((a, i) => ms >= landsAt(a, i) - TRAVEL), created = ms >= made;
-  const reviewLeft = `(100% - var(--col)) * ${REVIEW}`;
+  const down = platform === "snapchat" && ms >= TURNED_DOWN && !fixed, live = lane.ads.map((a) => ms >= landsAt(a)), allLive = live.every(Boolean), someLive = live.some(Boolean);
+  const started = lane.ads.map((a, i) => ms >= landsAt(a) - TRAVEL - i * STAGGER), created = ms >= made;
+  const reviewLeft = `(100cqw - var(--col)) * ${REVIEW}`;
   const color = platformColor(platform), compact = useIsMobile(), daily = useDaily();
   const fix = useRef<HTMLButtonElement>(null);
   useAutoClick(fix, down && fixAt === null, 880);
@@ -198,22 +199,22 @@ function LaneRow({ lane, ms, landsAt, fixAt, fixed, move, onFix, onRequest }: { 
         <p className="type-label mt-2 flex items-center gap-2 max-md:mt-0">{status}</p>
         <button type="button" onClick={onRequest} className={cn("type-note mt-1.5 rounded-[4px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink focus-visible:opacity-100 max-md:hidden", platform !== "meta" && "opacity-0 group-hover:opacity-100")}>View API request</button>
       </div>
-      <div className="relative h-[calc(var(--H)+2px)]">
+      <div className="relative h-[calc(var(--H)+2px)] [container-type:inline-size]">
         {/* The lane, and how far it has come */}
         <span aria-hidden className="absolute bottom-0 left-0 right-[var(--col)] h-[2px] bg-line-strong" />
-        <span aria-hidden className="absolute bottom-0 left-0 h-[3px]" style={{ background: color, maxWidth: "calc(100% - var(--col))", width: someLive || started.some(Boolean) ? "calc(100% - var(--col))" : created ? `calc(${reviewLeft} + ${across(lane.ads)})` : `calc(${across(lane.ads)} * ${Math.min(1, ms / made).toFixed(2)})`, transition: created ? `width ${move}` : undefined }} />
+        <span aria-hidden className="absolute bottom-0 left-0 right-[var(--col)] h-[3px] overflow-hidden"><span className="absolute inset-0" style={{ background: color, transform: `translateX(calc(-100% + ${started.some(Boolean) ? "100%" : created ? `(${reviewLeft} + ${across(lane.ads)})` : `(${across(lane.ads)} * ${Math.min(1, ms / made).toFixed(3)})`}))`, transition: created ? `transform ${move}` : undefined }} /></span>
         <span aria-hidden className="absolute bottom-0 right-0 h-[3px] w-[var(--col)] bg-on-accent transition-opacity duration-220" style={{ opacity: someLive ? 1 : 0.3 }} />
         {lane.ads.map((ad, i) => {
           const before = lane.ads.slice(0, i), shift = i ? across(before, 1) : "0px";
-          const at = started[i] ? `calc(100% - var(--col) + ${compact ? 14 : 28}px + ${shift})` : created ? `calc(${reviewLeft} + ${shift})` : `calc(${shift})`;
+          const at = started[i] ? `calc(100cqw - var(--col) + ${compact ? 14 : 28}px + ${shift})` : created ? `calc(${reviewLeft} + ${shift})` : `calc(${shift})`;
           return (
-            <span key={ad.id} className="absolute bottom-[2px]" style={{ left: at, transition: `left ${move}`, transitionDelay: `${i * 70}ms` }}>
+            <span key={ad.id} className="absolute bottom-[2px] left-0" style={{ transform: `translateX(${at})`, transition: `transform ${move}` }}>
               <Picture ad={ad} dim={!live[i]} bad={down && ad.id === rejection.adId} className={live[i] ? "publish-land" : undefined} />
             </span>
           );
         })}
         {platform === "snapchat" && ms >= TURNED_DOWN && (!allLive || !compact) && (
-          <div key={fixed ? "fixed" : "reason"} className="animate-fade-in absolute inset-y-0 flex flex-col items-start justify-center" style={compact ? { left: `calc(${reviewLeft} + var(--H) * .5625 + 10px)`, right: "calc(var(--col) + 12px)" } : { left: 0, width: `calc(${reviewLeft} - 28px)` }}>
+          <div key={fixed ? "fixed" : "reason"} className="publish-fade absolute inset-y-0 flex flex-col items-start justify-center" style={compact ? { left: `calc(${reviewLeft} + var(--H) * .5625 + 10px)`, right: "calc(var(--col) + 12px)" } : { left: 0, width: `calc(${reviewLeft} - 28px)` }}>
             <p className="text-balance max-md:type-note md:text-[22px] md:font-[620] md:leading-[1.2]">{fixed ? SHORT_FIX : auto ? SHORT_REASON : rejection.reason}</p>
             {!fixed && <Button ref={fix} size={compact ? "sm" : "md"} variant="primary" className="mt-3 max-md:mt-1" loading={fixAt !== null} loadingLabel="Fixing the link" onClick={onFix}>Fix and send again</Button>}
           </div>
@@ -226,17 +227,17 @@ function LaneRow({ lane, ms, landsAt, fixAt, fixed, move, onFix, onRequest }: { 
 // ── The finish ───────────────────────────────────────────────
 function Done() {
   const { next } = useStage();
-  const beat = useBeats([60, 140, 220]);
+  const beat = useBeats([60, 140, 220]), shown = beat >= 2 ? "publish-fade" : "opacity-0";
   const button = useRef<HTMLButtonElement>(null);
-  useAutoClick(button, beat >= 3, 2300);
+  useAutoClick(button, beat >= 3, 1000);
   const yellow = brand.colors[0]!.hex;
   return (
-    <section className="relative -mx-4 -mb-6 -mt-5 flex min-h-dvh flex-col overflow-hidden bg-accent text-on-accent [--H:96px] md:-mx-8 md:-mb-10 md:-mt-7 md:[--H:clamp(96px,min(15.2vw,30dvh-54px),216px)] xl:-mx-10" style={{ viewTransitionName: "live-side" } as CSSProperties}>
+    <section className="relative -mx-4 -mb-6 -mt-5 flex min-h-dvh flex-col overflow-hidden bg-accent text-on-accent [--H:96px] md:-mx-8 md:-mb-10 md:-mt-7 md:[--H:clamp(96px,min(15.2vw,30dvh-54px),216px)] xl:-mx-10">
       <h1 aria-label={`Live on ${lanes.length} platforms in ${END / 1000} seconds`} className="type-display px-4 pt-9 !leading-[.94] md:px-8 xl:px-10" style={{ fontSize: "clamp(44px, min(9.7vw, 15.4dvh), 168px)" }}>
         {["Live on", `${lanes.length} platforms in`, `${END / 1000} seconds`].map((line, i) => <span key={line} aria-hidden className={cn("block whitespace-nowrap", beat > i ? "publish-rise" : "opacity-0")}>{line}</span>)}
       </h1>
       <div className="min-h-8 flex-1" />
-      <div className="relative flex flex-wrap items-end justify-between gap-x-2 gap-y-6 px-4 md:flex-nowrap md:px-8 xl:px-10">
+      <div className={cn(shown, "relative flex flex-wrap items-end justify-between gap-x-2 gap-y-6 px-4 md:flex-nowrap md:px-8 xl:px-10")}>
         {lanes.map((lane) => (
           <div key={lane.platform}>
             <div className="flex items-end" style={{ gap: GAP }}>{lane.ads.map((ad) => <Picture key={ad.id} ad={ad} play />)}</div>
@@ -245,7 +246,7 @@ function Done() {
         ))}
         <span aria-hidden className="absolute inset-x-0 bottom-[34px] hidden h-[2px] bg-on-accent md:block" />
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-5 px-4 pb-8 pt-8 md:px-8 xl:px-10">
+      <div className={cn(shown, "flex flex-wrap items-center justify-between gap-5 px-4 pb-8 pt-8 md:px-8 xl:px-10")}>
         <p className="text-lg">People start seeing them on {longDay(plan.starts)}.</p>
         <button ref={button} type="button" onClick={next} className="h-[64px] rounded-panel px-10 text-[21px] font-[640] text-black transition-transform duration-140 hover:scale-[1.02] active:scale-[0.985] max-md:w-full" style={{ background: yellow }}>See results</button>
       </div>

@@ -4,6 +4,7 @@ import { ideas, sentence } from "../data/show.ts";
 import { AppFrame } from "../shell.tsx";
 import { useAutoClick, useBeats, useStage, useTyping } from "../stage.tsx";
 import { Photo, room } from "./setup-parts.tsx";
+import "./opening/opening.css";
 
 const SHAPES = ["4:5", "9:16", "9:16", "1:1", "4:5"] as const;
 /** Keeps the product in view where the frame is narrower than the picture. */
@@ -18,7 +19,7 @@ export default function Brief() {
   const started = useBeats([350]) > 0, { typed, done } = useTyping(sentence, started && own === null, 31);
   const text = own ?? typed, // Hands-free the sentence is the only thing to read, so nothing else moves while it stands there
     understood = !auto && own === null && done, noted = useBeats([500, 1000, 1500, 2000], understood);
-  useAutoClick(go, own === null && done, 4050);
+  useAutoClick(go, own === null && done, 3400);
   return (
     <AppFrame>
       <div className="flex min-h-[calc(100dvh-72px)] flex-col">
@@ -38,7 +39,7 @@ export default function Brief() {
           </div>
           <div className="mt-5 flex flex-wrap items-center justify-between gap-x-8 gap-y-4">
             <p aria-live="polite" className="flex min-h-10 min-w-0 flex-1 basis-64 flex-wrap items-center gap-1.5">
-              {noted > 0 ? <><span className="mr-1 text-ink-2">Noted:</span>{NOTED.slice(0, noted).map((h) => <span key={h} className="animate-settle rounded-chip bg-accent-soft px-2.5 py-1 font-[560]">{h}</span>)}</> : <span className="text-lg text-ink-2">{auto ? "One sentence is enough." : "Add a budget or dates if you have them. Leave them out and Lucy suggests both."}</span>}
+              {noted > 0 ? <><span className="mr-1 text-ink-2">Noted:</span>{NOTED.slice(0, noted).map((h) => <span key={h} className="op-rise rounded-chip bg-accent-soft px-2.5 py-1 font-[560]">{h}</span>)}</> : <span className="text-lg text-ink-2">{auto ? "One sentence is enough." : "Add a budget or dates if you have them. Leave them out and Lucy suggests both."}</span>}
             </p>
             <Button ref={go} type="submit" variant="primary" size="lg" className="max-sm:w-full">Make a plan</Button>
           </div>

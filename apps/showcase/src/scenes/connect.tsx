@@ -6,6 +6,7 @@ import { accounts, PLATFORMS } from "../data/show.ts";
 import { OnboardingFrame } from "../shell.tsx";
 import { useAutoClick, useElapsed, useStage } from "../stage.tsx";
 import { Foot } from "./setup-parts.tsx";
+import "./opening/opening.css";
 
 /** Each platform stands in the shape its ads take there. */
 const SHAPE: Record<Platform, { w: number; t: number }> = { meta: { w: 0.62, t: 0.775 }, tiktok: { w: 0.5625, t: 1 }, snapchat: { w: 0.5625, t: 1 }, reddit: { w: 0.66, t: 0.66 }, x: { w: 0.72, t: 0.405 } };
@@ -19,7 +20,7 @@ export default function Connect() {
   const open = PLATFORMS.filter((p) => asked[p] === undefined), started = open.length < PLATFORMS.length, done = ready.length === PLATFORMS.length;
   const connectAll = () => setAsked((a) => { const now = { ...a }; let i = 0; for (const p of PLATFORMS) if (now[p] === undefined) now[p] = i++ * 170; return now; });
   useAutoClick(all, !started, 950);
-  useAutoClick(go, done, 1150);
+  useAutoClick(go, done, 900);
   return (
     <OnboardingFrame step={2}>
       <div className="mt-3 md:mt-7 md:min-h-[min(200px,22dvh)]">
@@ -56,7 +57,7 @@ function Account({ platform, wait, onAsk, onReady }: { platform: Platform; wait:
       <div className="min-h-[96px] pr-3 pt-3.5">
         <p className="type-heading">{name}</p>
         {connected ? (
-          <div className="animate-settle mt-1"><p className="truncate">{accounts[platform]}</p><p className="mt-1 flex items-center gap-1.5 font-[560] text-good-ink"><CheckIcon weight="bold" />Connected</p></div>
+          <div className="op-rise mt-1"><p className="truncate">{accounts[platform]}</p><p className="mt-1 flex items-center gap-1.5 font-[560] text-good-ink"><CheckIcon weight="bold" />Connected</p></div>
         ) : asked ? (
           <p className="mt-1 flex h-9 items-center gap-2 text-ink-2"><WorkingMark className="text-[12px] text-accent-ink" />Signing in</p>
         ) : <Button size="sm" className="mt-2" aria-label={`Connect ${name}`} onClick={onAsk}>Connect</Button>}

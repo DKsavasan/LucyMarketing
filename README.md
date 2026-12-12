@@ -2,11 +2,11 @@
 
 **One sentence. Every platform. Better every time.**
 
-Lucy is the ad team for businesses that don't have one. Paste your website, connect your ad accounts once and type one sentence. Lucy's agents plan the campaign, make the ads and check every claim. You approve, and one click turns it into a campaign on Meta, TikTok, Snapchat, Reddit and X. Results come back to one place, and what worked goes into the next campaign.
+Lucy is the ad team for people who don't have one: solo founders, creators and small teams. Paste your website, connect your ad accounts once and type one sentence. Lucy's agents plan the campaign, make the ads and check every claim. You approve, and one click turns it into a campaign on Meta, TikTok, Snapchat, Reddit and X. Results come back to one place, and what worked goes into the next campaign.
 
 ## Why
 
-Running ads today means five ad managers, five sets of rules, five report formats and an agency to handle them. Small businesses have none of that. AI tools can write an ad, but they don't know what is true about your business, what your buyers say, or whether the last ad worked. Lucy does.
+Running ads today means five ad managers, five sets of rules, five report formats and an agency to handle them. Small teams have none of that. AI tools can write an ad, but they don't know what is true about your business, what your buyers say, or whether the last ad worked. Lucy does.
 
 ## What you get
 

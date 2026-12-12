@@ -27,29 +27,37 @@ export default function Making() {
 }
 
 // Hands-free: one line at a time, each still long enough to read
-const H_EACH = 170, H_CHECK = 3650, H_ASK = 6400, H_DONE = 9400;
+const H_MAKE = 3800, H_EACH = 130, H_CHECK = 6950, H_ASK = 9500, H_DONE = 12100;
 const ROWS = [ORDER.slice(0, 5), ORDER.slice(5)];
-const AGENTS: [string, number, number][] = [["Writer", 0, 1900], ["Designer", 0, H_CHECK], ["Fact checker", H_CHECK, H_ASK], ["Test audience", H_ASK, H_DONE]];
+const BROX = "Brox AI";
+const AGENTS: [string, number, number][] = [["Writer", 0, 450], [BROX, 450, H_MAKE], ["Designer", H_MAKE, H_CHECK], ["Fact checker", H_CHECK, H_ASK], [BROX, H_ASK, H_DONE]];
+const LINES: [number, string, boolean][] = [[0, `${BROX} picks the strongest ideas`, true], [H_MAKE, `Lucy’s agents are making ${ads.length} ads`, false], [H_CHECK, "Checking every claim against your website", false], [H_ASK, `${BROX} scores the finished ads`, true], [H_DONE, `${ads.length} ads ready. ${ads.filter((a) => a.picked).length} picked.`, false]];
+const Simulated = () => <DemoBadge title="Answered by a simulated audience">Simulated</DemoBadge>;
 
 /** All ten ads in view while the agents work. */
 function HandsFree() {
   const { next } = useStage(), button = useRef<HTMLButtonElement>(null);
   const ms = useElapsed(true, H_DONE + 100), done = ms >= H_DONE;
-  useAutoClick(button, done, 1200);
+  useAutoClick(button, done, 1000);
   const [H, setH] = useState(() => innerHeight);
   useEffect(() => { const read = () => setH(innerHeight); addEventListener("resize", read); return () => removeEventListener("resize", read); }, []);
   const tall = Math.max(170, Math.min(300, (H - 320) / 2));
-  const line = done ? `${ads.length} ads ready. ${ads.filter((a) => a.picked).length} picked.` : ms >= H_ASK ? "Testing each ad on a simulated audience" : ms >= H_CHECK ? "Checking every claim against your website" : `Lucy’s agents are making ${ads.length} ads`;
+  const now = LINES.findLastIndex(([from]) => ms >= from);
   return (
     <AppFrame wide>
       <header className="relative flex h-14 items-center">
-        <h1 key={line} aria-live="polite" className="type-verdict tabular animate-fade-in whitespace-nowrap text-[clamp(24px,3.1vw,48px)]">{line}</h1>
-        <Button ref={button} size="lg" variant="primary" onClick={next} className={cn("absolute right-0 top-0 h-14 px-7 text-lg", !done && "invisible")}>See the ads</Button>
+        {/* Every line keeps its place. The old one leaves first, then the new one comes */}
+        {LINES.map(([from, text, badge], i) => (
+          <div key={from} aria-hidden={i !== now} className="absolute inset-y-0 left-0 flex items-center gap-4 whitespace-nowrap" style={{ opacity: i === now ? 1 : 0, transition: i === now ? "opacity 240ms ease-out 150ms" : "opacity 150ms ease-out" }}>
+            <h1 className="type-verdict tabular text-[clamp(24px,3.1vw,48px)]">{text}</h1>{badge && <Simulated />}
+          </div>
+        ))}
+        <Button ref={button} size="lg" variant="primary" onClick={next} style={{ opacity: done ? 1 : 0, visibility: done ? "visible" : "hidden", transition: "opacity 240ms ease-out 150ms" }} className="absolute right-0 top-0 h-14 px-7 text-lg">See the ads</Button>
       </header>
-      <ul className="mt-4 grid grid-cols-4 gap-x-5">
-        {AGENTS.map(([name, from, to]) => {
+      <ul className="mt-4 grid grid-cols-5 gap-x-5">
+        {AGENTS.map(([name, from, to], i) => {
           const busy = ms >= from && ms < to;
-          return <li key={name} className={cn("flex h-11 items-center gap-2.5 border-t-2 text-lg transition-colors duration-220", ms >= from ? "border-ink font-[600]" : "border-line text-ink-3")}><span className="flex w-5 justify-center">{busy ? <WorkingMark className="text-[14px] text-accent-ink" /> : ms >= to ? <ToneShape tone="good" /> : null}</span>{name}</li>;
+          return <li key={i} className={cn("flex h-11 items-center gap-2.5 whitespace-nowrap border-t-2 text-lg font-[600] transition-colors duration-220", ms >= from ? "border-ink" : "border-line text-ink-3")}><span className="flex w-5 justify-center">{busy ? <WorkingMark className="text-[14px] text-accent-ink" /> : ms >= to ? <span className="animate-fade-in"><ToneShape tone="good" /></span> : null}</span>{name}{name === BROX && <Simulated />}</li>;
         })}
       </ul>
       <div className="mt-5 flex flex-col gap-4">
@@ -57,7 +65,7 @@ function HandsFree() {
           <div key={r} className="flex items-end justify-between">
             {row.map((ad) => {
               const i = ORDER.indexOf(ad);
-              return <Frame key={ad.id} ad={ad} at={(ms - 150 - i * H_EACH) * (2620 / 1800)} shown H={tall} room={tall} scale={1} checked={ms >= H_CHECK + 350 + i * 170} score={part(ms, H_ASK + 400 + i * 110, 800)} small={false} faded={done && !ad.picked} />;
+              return <Frame key={ad.id} ad={ad} at={(ms - H_MAKE - i * H_EACH) * (2620 / 1800)} idea={part(ms, 550 + i * 110, 300)} shown H={tall} room={tall} scale={1} checked={ms >= H_CHECK + 300 + i * 130} score={part(ms, H_ASK + 350 + i * 100, 800)} small={false} faded={done && !ad.picked} />;
             })}
           </div>
         ))}
@@ -88,7 +96,7 @@ function ByHand() {
 
   const now = ORDER.findLast((_, i) => ms >= startOf(i)) ?? ORDER[0]!, ready = ORDER.filter((_, i) => ms >= startOf(i) + SKETCH + DEVELOP).length;
   const [line, note] = done ? [`${ads.length} ads ready. ${ads.filter((a) => a.picked).length} picked.`, "The two weakest wait as runners-up. You can still bring them back."]
-    : ms >= ASK ? ["Asking the test audience", "Simulated people who are setting up a small room right now."]
+    : ms >= ASK ? [`Asking ${BROX}`, "Digital twins of people who are setting up a small room right now."]
     : ms >= ALL ? ["Checking every claim", "Nothing goes into an ad unless your website says it."]
     : ms >= LINE ? [ready ? `${ready} of ${ORDER.length} ads made` : "Making the first pictures", `Now: ${now.kind === "video" ? `a ${PLATFORM_NAMES[now.platform]} film` : KIND[now.platform].replace("A ", "a ")}, “${now.headline}”`]
     : ["Writing three ideas", `For someone who is ${personas[0]!.name.toLowerCase()}.`];
@@ -97,7 +105,7 @@ function ByHand() {
     <AppFrame wide>
       <header className="flex min-h-[104px] flex-wrap items-start justify-between gap-x-8 gap-y-4">
         <div aria-live="polite" className="min-w-0">
-          <h1 key={done ? "done" : "busy"} className={cn("tabular", done ? "type-display animate-settle origin-left" : "type-verdict")}>{line}</h1>
+          <h1 key={done ? "done" : "busy"} className={cn("tabular", done ? "type-display animate-settle origin-left" : "type-verdict")}>{line}{!done && ms >= ASK && <span className="ml-4 inline-flex align-middle"><Simulated /></span>}</h1>
           <p className="mt-2 truncate text-lg text-ink-2">{note}</p>
         </div>
         <Button ref={button} size="lg" variant={done ? "primary" : "ghost"} onClick={next} className={done ? "h-14 px-7 text-lg" : ""}>{done ? "See the ads" : "Skip to the ads"}</Button>
@@ -166,14 +174,20 @@ function ByHand() {
 }
 
 /** One ad on the line: waiting, then pencil lines, then the picture comes up like in a darkroom, then its words. */
-function Frame({ ad, at, shown, H, room, scale, score, small, faded, checked }: { ad: Ad; at: number; shown: boolean; H: number; room: number; scale: number; score: number; small: boolean; faded: boolean; checked?: boolean }) {
+function Frame({ ad, at, shown, H, room, scale, score, small, faded, checked, idea }: { ad: Ad; at: number; shown: boolean; H: number; room: number; scale: number; score: number; small: boolean; faded: boolean; checked?: boolean; idea?: number }) {
   const shape = FRAME_SHAPES[ad.aspect], clear = part(at, SKETCH, DEVELOP), move = "950ms cubic-bezier(.3,.8,.2,1)", w = H * shape.w * scale;
   return (
     <div className="shrink-0" style={{ width: w, transition: `width ${move}` }}>
       <div className="flex items-end" style={{ height: room, transition: `height ${move}` }}>
         {shown && (
           <div className="origin-bottom animate-settle relative w-full overflow-hidden rounded-media rounded-b-[3px] bg-accent-soft" style={{ height: H * shape.t * scale, filter: faded ? "grayscale(1)" : undefined, opacity: faded ? 0.5 : 1, transition: `height ${move}, filter 600ms, opacity 600ms` }}>
-            <Sketch ad={ad} drawn={part(at, 0, SKETCH)} gone={part(clear, 0.1, 0.35)} />
+            <Sketch ad={ad} drawn={idea === undefined ? part(at, 0, SKETCH) : part(at, 340, SKETCH - 340)} gone={part(clear, 0.1, 0.35)} />
+            {idea !== undefined && at < 500 && (
+              <span className="absolute inset-0 flex flex-col justify-between p-3.5" style={{ opacity: 1 - part(at, 0, 340) }}>
+                <span className="text-balance text-[17px] font-[620] leading-[1.2]">{ad.headline}</span>
+                <span className="tabular text-[22px] font-[680] leading-none text-accent-ink" style={{ opacity: idea }}>{ad.score - 3 - (ad.headline.length % 4)}</span>
+              </span>
+            )}
             {at > SKETCH - 200 && <span className="absolute inset-0" style={{ opacity: part(clear, 0, 0.3) }}><AdPicture ad={ad} clear={soft(clear)} /></span>}
             <AdWords ad={ad} bare show={part(at, SKETCH + DEVELOP - 100, SET)} />
             {at > 0 && clear < 1 && <span aria-hidden className="absolute bottom-0 left-0 h-1 bg-accent" style={{ width: `${part(at, 0, SKETCH + DEVELOP) * 100}%` }} />}
@@ -183,8 +197,13 @@ function Frame({ ad, at, shown, H, room, scale, score, small, faded, checked }: 
       </div>
       <div className={cn("mt-2.5 flex h-7 items-center gap-2 transition-opacity", faded && "opacity-60")} style={{ opacity: shown ? undefined : 0 }}>
         <PlatformMark platform={ad.platform} size={small ? 18 : 22} decorative />
-        {score > 0 ? <span className="tabular text-lg font-[680] leading-none">{Math.round(soft(score) * ad.score)}</span> : !small && <span className="truncate font-[560]">{PLATFORM_NAMES[ad.platform]}</span>}
-        {checked && <span className="animate-fade-in"><ToneShape tone="good" /></span>}
+        {checked !== undefined ? (
+          <span className="grid min-w-0 items-center [&>span]:col-start-1 [&>span]:row-start-1">
+            <span className="truncate font-[560]" style={{ opacity: 1 - part(score, 0, 0.12) }}>{PLATFORM_NAMES[ad.platform]}</span>
+            <span className="tabular text-lg font-[680] leading-none" style={{ opacity: part(score, 0.1, 0.15) }}>{Math.round(soft(score) * ad.score)}</span>
+          </span>
+        ) : score > 0 ? <span className="tabular text-lg font-[680] leading-none">{Math.round(soft(score) * ad.score)}</span> : !small && <span className="truncate font-[560]">{PLATFORM_NAMES[ad.platform]}</span>}
+        {checked && <span className="ml-auto animate-fade-in"><ToneShape tone="good" /></span>}
       </div>
     </div>
   );

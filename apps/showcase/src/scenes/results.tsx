@@ -34,7 +34,7 @@ export default function Results() {
   const ending = useBeats([500, 1100], done), offered = ending >= 2 && !auto, small = done && ending >= 1 && !auto;
   const playRef = useRef<HTMLButtonElement>(null), moveRef = useRef<HTMLButtonElement>(null), nextRef = useRef<HTMLButtonElement>(null);
   // Hands-free there is one thing to read here: the verdict, and how it changes. The move to TikTok is for clicking by hand.
-  useAutoClick(nextRef, done, 3200);
+  useAutoClick(nextRef, done, 4100);
 
   const a = totals(n), b = totals(Math.min(DAYS, n + 1));
   const cost = mix(a.cost ?? 0, b.cost ?? 0, part), back = mix(a.returned ?? 0, b.returned ?? 0, part);

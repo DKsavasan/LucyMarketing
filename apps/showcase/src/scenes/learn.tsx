@@ -94,12 +94,12 @@ function Knowledge({ added }: { added: number }) {
 }
 
 const LINES = ["One sentence.", "Every platform.", "Better every time."];
-const CLOSING_ADS = ["tiktok-tonight", "meta-tonight", "reddit-not-flimsy", "x-small-room"];
+const CLOSING_ADS = ["tiktok-tonight", "snapchat-tonight", "meta-tonight", "reddit-not-flimsy", "x-small-room"];
 
 /** The last picture. Lucy in its own colour, three short lines and the ads standing on the line. It stays until someone clicks. */
 function Closing({ back }: { back: () => void }) {
   const { go } = useStage();
-  const beat = useBeats([240, 420, 600, 780]);
+  const beat = useBeats([0, 200, 400, 600]);
   const [ready, setReady] = useState<Record<string, boolean>>({});
   useEffect(() => {
     for (const id of CLOSING_ADS) { const ad = ads.find((a) => a.id === id); if (!ad) continue; const img = new Image(); img.onload = () => setReady((r) => ({ ...r, [id]: true })); img.src = ad.poster ?? ad.src; }

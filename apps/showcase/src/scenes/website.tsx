@@ -20,6 +20,8 @@ const GAP = 12, SUM = SHAPES.reduce((n, a) => n + FRAME_SHAPES[a].w, 0);
 /** Columns of the finished card, as shares of the line. The frames step apart to stand at the head of their own column. */
 const COLS = [0.155, 0.215, 0.155, 0.2, 0.275], COL_AT = COLS.map((_, i) => COLS.slice(0, i).reduce((a, b) => a + b, 0));
 
+/** Where the line stands while the address is typed. What fades out on the press keeps this place. */
+const ASK = "clamp(280px, 51dvh, 480px)";
 const ADDRESS: CSSProperties = { fontSize: "clamp(38px, 8.1cqi, 108px)", fontStretch: "125%", height: "1.15em" };
 
 export default function Website() {
@@ -40,7 +42,7 @@ export default function Website() {
 
   const read = useRef<HTMLButtonElement>(null), right = useRef<HTMLButtonElement>(null);
   useAutoClick(read, typedAll && !reading, 100);
-  useAutoClick(right, done, 4550);
+  useAutoClick(right, done, 3950);
 
   const stage = !reading ? "ask" : done ? "done" : "read";
   const opened = done ? pages.length : PAGE_AT.filter((t) => ms >= t).length;
@@ -55,7 +57,7 @@ export default function Website() {
           <div
             style={{
               "--H": stage === "done" && wide ? "clamp(150px, 31dvh, 284px)" : `min(390px, 43dvh, calc((100cqi - ${GAP * 4 + 1}px) / ${SUM}))`,
-              "--base": stage === "ask" ? "clamp(280px, 51dvh, 480px)" : stage === "done" ? (wide ? "calc(104px + var(--H))" : "calc(68px + var(--H))") : "calc(clamp(150px, 25dvh, 226px) + var(--H))",
+              "--base": stage === "ask" ? ASK : stage === "done" ? (wide ? "calc(104px + var(--H))" : "calc(68px + var(--H))") : "calc(clamp(150px, 25dvh, 226px) + var(--H))",
               paddingTop: "calc(var(--base) + 2px)",
             } as CSSProperties}
             className="op-move relative transition-[padding]"
@@ -74,10 +76,10 @@ export default function Website() {
                   <span className="invisible">{typed}</span><span className="op-caret ml-[0.07em] h-[0.8em] w-[0.045em] translate-y-[0.07em] bg-accent-ink" />
                 </span>
               )}
-              <div className={cn("absolute right-0 transition-opacity duration-220 max-md:left-0 max-md:mt-5", reading && "pointer-events-none opacity-0")} style={{ top: wide ? "calc(var(--base) - 80px)" : "var(--base)" }}>
+              <div className={cn("absolute right-0 transition-opacity duration-220 max-md:left-0 max-md:mt-5", reading && "pointer-events-none opacity-0")} style={{ top: wide ? `calc(${ASK} - 80px)` : ASK }}>
                 <Button ref={read} type="submit" variant="primary" size="lg" disabled={reading} className="h-16 px-8 text-lg max-md:w-full">Read my website</Button>
               </div>
-              <p className={cn("absolute left-0 max-w-[60ch] text-lg text-ink-2 transition-opacity duration-220 max-md:mt-24", reading && "opacity-0")} style={{ top: "calc(var(--base) + 22px)" }} aria-hidden={reading}>Lucy reads what anyone can see there and fills in your brand for you.</p>
+              <p className={cn("absolute left-0 max-w-[60ch] text-lg text-ink-2 transition-opacity duration-220 max-md:mt-24", reading && "opacity-0")} style={{ top: `calc(${ASK} + 22px)` }} aria-hidden={reading}>Lucy reads what anyone can see there and fills in your brand for you.</p>
             </form>
 
             {reading && (
@@ -99,21 +101,21 @@ export default function Website() {
                       key={aspect} ref={i === 2 ? colours : undefined} className="op-move absolute block overflow-hidden rounded-media rounded-b-none transition-[left,width,height,top]"
                       style={{ left: done && wide ? `${COL_AT[i]! * 100}%` : `calc(var(--H) * ${before} + ${i * GAP}px)`, width: `calc(var(--H) * ${shape.w})`, height: `calc(var(--H) * ${shape.t})`, top: `calc(var(--base) - var(--H) * ${shape.t})` }}
                     >
-                      <span className={cn("op-rise absolute inset-0 block bg-[color-mix(in_oklab,var(--accent-soft)_70%,var(--ground))] shadow-[inset_0_0_0_1.5px_var(--accent-line)]")} style={{ "--d": `${150 + i * 50}ms` } as CSSProperties} />
+                      <span className={cn("op-rise absolute inset-0 block bg-[color-mix(in_oklab,var(--accent-soft)_70%,var(--ground))] shadow-[inset_0_0_0_1.5px_var(--accent-line)]")} style={{ "--d": `${400 + i * 40}ms` } as CSSProperties} />
                       {found && <span className="op-unfold absolute inset-0 block [container-type:size]">{FACES[i]}<span aria-hidden className="pointer-events-none absolute inset-0 rounded-media rounded-b-none shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--ink)_12%,transparent)]" /></span>}
                     </span>
                   );
                 })}
                 {!(done && wide) && SHAPES.map((aspect, i) => {
                   const before = SHAPES.slice(0, i).reduce((n, a) => n + FRAME_SHAPES[a].w, 0), found = done || ms >= FOUND_AT[i]!;
-                  return <span key={aspect} className={cn("type-label absolute truncate transition-colors duration-220", found ? "text-ink" : "text-ink-3")} style={{ top: "calc(var(--base) + 12px)", left: `calc(var(--H) * ${before} + ${i * GAP}px)`, width: `calc(var(--H) * ${FRAME_SHAPES[aspect].w})` }}>{NAMES[i]}</span>;
+                  return <span key={aspect} className={cn("op-rise type-label absolute truncate transition-colors duration-220", found ? "text-ink" : "text-ink-3")} style={{ top: "calc(var(--base) + 12px)", left: `calc(var(--H) * ${before} + ${i * GAP}px)`, width: `calc(var(--H) * ${FRAME_SHAPES[aspect].w})`, "--d": `${400 + i * 40}ms` } as CSSProperties}>{NAMES[i]}</span>;
                 })}
               </>
             )}
 
             {/* One line through the whole scene: the field stands on it, the reading runs along it, the brand hangs from it */}
             <span aria-hidden className="op-move absolute inset-x-0 h-[2px] bg-ink transition-[top]" style={{ top: "var(--base)" }} />
-            {reading && !done && <span aria-hidden className="op-move absolute left-0 h-[6px] rounded-full bg-accent transition-[top]" style={{ top: "calc(var(--base) - 2px)", width: `${share * 100}%` }} />}
+            {reading && !done && <span aria-hidden className="animate-fade-in absolute left-0 h-[6px] rounded-full bg-accent" style={{ top: "calc(var(--base) - 2px)", width: `${share * 100}%`, animationDelay: `${560 / speed}ms` }} />}
             {done && <Card wide={wide} />}
           </div>
         </div>

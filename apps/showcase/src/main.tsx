@@ -1,10 +1,11 @@
-import { StrictMode, type ComponentType } from "react";
+import { StrictMode, useState, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "@marketone/ui";
 import "./app.css";
 import { preload } from "./preload.ts";
 import { StageProvider, useStage } from "./stage.tsx";
 import type { SceneId } from "./types.ts";
+import { StartScreen, Voice, wantsVoice } from "./voice.tsx";
 import Signup from "./scenes/signup.tsx";
 import Website from "./scenes/website.tsx";
 import Market from "./scenes/market.tsx";
@@ -21,4 +22,9 @@ const scenes: Record<SceneId, ComponentType> = { signup: Signup, website: Websit
 function Scene({ id }: { id: string }) { const { scene } = useStage(); const Now = scenes[scene]; return <div key={id} className="animate-fade-in"><Now /></div>; }
 
 await preload();
-createRoot(document.getElementById("root")!).render(<StrictMode><StageProvider>{(key) => <><Scene id={key} /><Toaster /></>}</StageProvider></StrictMode>);
+function App() {
+  const [started, setStarted] = useState(!wantsVoice);
+  return started ? <StageProvider>{(key) => <><Scene id={key} /><Voice key={`voice-${key}`} /><Toaster /></>}</StageProvider> : <StartScreen onStart={() => setStarted(true)} />;
+}
+
+createRoot(document.getElementById("root")!).render(<StrictMode><App /></StrictMode>);

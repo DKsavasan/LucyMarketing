@@ -44,7 +44,7 @@ function Wall({ words, seen, onOpen, onNext }: { words: Words; seen: boolean; on
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         <Segmented aria-label="Show ads for" value={platform} onChange={setPlatform}
           options={[{ value: "all" as const, label: "All" }, ...PLATFORMS.map((p) => ({ value: p, "aria-label": PLATFORM_NAMES[p], icon: <PlatformMark platform={p} size={18} decorative />, label: <span className="max-sm:sr-only">{PLATFORM_NAMES[p]}</span> }))]} />
-        <span className="type-note flex items-center gap-2 text-ink-2">Scores out of 100 from the test audience <DemoBadge title="Answered by a simulated audience">Simulated</DemoBadge></span>
+        <span className="type-note flex items-center gap-2 text-ink-2">Scores from Brox AI <DemoBadge title="Answered by a simulated audience">Simulated</DemoBadge></span>
       </div>
 
       {platform === "all" ? (
@@ -142,7 +142,7 @@ function OneAd({ ad, words, onWords, onBack }: { ad: Ad; words: { headline?: str
           {!auto && <div className="mt-7 grid items-start gap-x-8 gap-y-4 border-t-2 border-ink pt-5 sm:grid-cols-[auto_minmax(0,1fr)]">
             <p className="leading-none"><span className="type-figure text-5xl">{ad.score}</span><span className="type-note mt-1.5 block text-ink-2">out of 100</span></p>
             {quote ? <TwinQuote person={quote.person} reaction={{ tone: quote.tone, label: quote.reaction }} badge={<DemoBadge title="Answered by a simulated audience">Simulated</DemoBadge>}>{quote.text}</TwinQuote>
-              : <p className="max-w-[40ch] self-center text-ink-2">{ad.picked ? `The test audience put this one among the best ${ads.filter((a) => a.picked).length}.` : `The test audience liked ${ads.filter((a) => a.score > ad.score).length} others more.`} <DemoBadge title="Answered by a simulated audience">Simulated</DemoBadge></p>}
+              : <p className="max-w-[40ch] self-center text-ink-2">{ad.picked ? `Brox AI put this one among the best ${ads.filter((a) => a.picked).length}.` : `Brox AI liked ${ads.filter((a) => a.score > ad.score).length} others more.`} <DemoBadge title="Answered by a simulated audience">Simulated</DemoBadge></p>}
           </div>}
 
           <section aria-label="Ask for a change" className={auto ? "mt-10 border-t-2 border-ink pt-8" : "mt-8"}>

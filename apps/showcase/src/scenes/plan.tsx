@@ -4,6 +4,7 @@ import { ads, facts, personas, plan, PLATFORMS, products, scan, sentence } from 
 import { AppFrame } from "../shell.tsx";
 import { useAutoClick, useBeats, useElapsed, useStage } from "../stage.tsx";
 import { Photo, room } from "./setup-parts.tsx";
+import "./opening/opening.css";
 
 const THINK = [0, 1700, 3300, 4700];
 const day = (d: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", timeZone: "UTC" }).format(new Date(d));
@@ -24,13 +25,13 @@ function ByHand() {
 /** The plan when the demo plays by itself: three things to read, one after the other. The sentence, the money, one reason. */
 function HandsFree() {
   const { next } = useStage(), make = useRef<HTMLButtonElement>(null);
-  const beat = useBeats([3900, 6900]), ms = useElapsed(beat >= 1, 1300), open = ease((ms - 100) / 1200), segments = splitAt(9000, 0, 1, 1);
-  useAutoClick(make, beat >= 2, 2250);
+  const beat = useBeats([3900, 7600]), ms = useElapsed(beat >= 1, 1300), open = ease((ms - 100) / 1200), segments = splitAt(9000, 0, 1, 1);
+  useAutoClick(make, beat >= 2, 3150);
   return (
     <div className="flex min-h-[calc(100dvh-72px)] flex-col">
       <div className="grid flex-1 gap-x-12 lg:grid-cols-[minmax(0,1fr)_300px]">
       <div className="min-w-0">
-      <h1 className="type-verdict animate-settle text-[clamp(30px,3.7vw,56px)] leading-[1.12] [text-wrap:pretty]">
+      <h1 className="type-verdict op-rise text-[clamp(30px,3.7vw,56px)] leading-[1.12] [text-wrap:pretty]">
         Lucy’s plan: sell the <Said>{desk.price} KALLAX desk</Said> to <Said>students in {plan.place}</Said>
       </h1>
       {beat >= 1 && (
@@ -40,7 +41,7 @@ function HandsFree() {
           <div style={{ clipPath: `inset(0 ${((1 - open) * 100).toFixed(1)}% 0 0)` }}><BudgetBar label="Budget by platform" currency="GBP" per="a day" segments={segments} className="mt-4 [&>div]:!h-[clamp(120px,22dvh,200px)] [&>ul]:hidden [&_.type-figure]:!mt-2 [&_.type-figure]:!text-[clamp(17px,1.85vw,27px)]" /></div>
         </section>
       )}
-      {beat >= 2 && <p className="type-title mt-8 flex animate-settle items-center gap-4"><PlatformMark platform="meta" size={34} decorative /><span>Meta gets the most: the strongest place for sales.</span></p>}
+      {beat >= 2 && <p className="type-title mt-8 flex op-rise items-center gap-4"><PlatformMark platform="meta" size={34} decorative /><span>Meta gets the most: the strongest place for sales.</span></p>}
       </div>
       <Photo src={room("kallax-desk")} at="86% 60%" alt={`The ${desk.name} in a real room`} className="animate-fade-in rounded-sheet max-lg:hidden" />
       </div>
@@ -96,12 +97,12 @@ function Board() {
   return (
     <div className="flex min-h-[calc(100dvh-72px)] flex-col">
       <div className="grid gap-x-14 gap-y-6 lg:grid-cols-[minmax(0,1fr)_288px]">
-        <h1 className="type-verdict animate-settle text-[clamp(27px,min(2.85vw,4.6dvh),42px)] leading-[1.16] [text-wrap:pretty]">
+        <h1 className="type-verdict op-rise text-[clamp(27px,min(2.85vw,4.6dvh),42px)] leading-[1.16] [text-wrap:pretty]">
           Sell the <Photo src={room("kallax-desk")} at="90% 72%" className="!inline-block h-[0.98em] w-[1.7em] rounded-chip align-[-0.16em]" /> <Said>KALLAX desk for {desk.price}</Said> to <Said>students and renters in {plan.place}</Said> moving into a small room, from <Said><span className="whitespace-nowrap">{day(plan.starts)}</span></Said> to <Said><span className="whitespace-nowrap">{day(plan.ends)}</span></Said>.
         </h1>
         <section aria-labelledby="expect" className={cn("min-h-[168px]", beat < 2 && "invisible")}>
           {beat >= 2 && (
-            <div className="animate-settle">
+            <div className="op-rise">
               <h2 id="expect" className="type-subheading">What to expect</h2>
               <p className="mt-2.5 flex items-baseline gap-2"><span className="type-figure text-[38px]">{plan.expectLow} to {plan.expectHigh}</span><span className="type-subheading">sales</span></p>
               <div aria-hidden className="relative mt-3 h-4 border-b-2 border-ink"><span className="absolute inset-y-0 rounded-t-[4px] bg-accent-soft" style={{ left: `${(plan.expectLow / top) * 100}%`, right: `${100 - (plan.expectHigh / top) * 100}%` }}><span className="hatch absolute inset-0 rounded-t-[4px] text-accent-ink opacity-70" /></span></div>
@@ -133,7 +134,7 @@ function Board() {
               })}
             </ul>
             {beat >= 4 && (
-              <section aria-labelledby="assumed" className="animate-settle pt-3">
+              <section aria-labelledby="assumed" className="op-rise pt-3">
                 <h2 id="assumed" className="type-subheading">What Lucy assumed</h2>
                 <ul className="mt-2.5 flex flex-col gap-2.5 text-sm leading-[1.45] text-ink-2">{plan.assumptions.map((a) => <li key={a}>{a}</li>)}</ul>
               </section>

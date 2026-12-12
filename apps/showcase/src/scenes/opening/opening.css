@@ -6,14 +6,14 @@
 .op-move { transition-duration: calc(760ms / var(--speed, 1)); transition-timing-function: cubic-bezier(.3, .75, .2, 1); }
 .op-caret { display: inline-block; animation: op-caret 1s steps(1) infinite; }
 @keyframes op-caret { 50% { opacity: 0; } }
-/* The customer's colour covers the room once, then folds into the line everything stands on */
+/* The customer's colour covers the room once, then fades to show it worn */
 .op-flood { animation: op-flood calc(3900ms / var(--speed, 1)) both; animation-play-state: var(--play, running); }
 @keyframes op-flood {
   0% { clip-path: circle(0 at var(--x) var(--y)); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
   17% { clip-path: circle(150% at var(--x) var(--y)); animation-timing-function: step-end; }
   17.5% { clip-path: inset(0 0 0 0); }
-  85% { clip-path: inset(0 0 0 0); animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
-  100% { clip-path: inset(var(--y) 0 calc(100% - var(--y)) 0); }
+  87% { clip-path: inset(0 0 0 0); opacity: 1; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+  100% { clip-path: inset(0 0 0 0); opacity: 0; }
 }
 .op-flood-words { animation: op-flood-words calc(3900ms / var(--speed, 1)) both; animation-play-state: var(--play, running); }
 @keyframes op-flood-words { 0%, 11% { opacity: 0; transform: translateY(24px); } 20%, 84% { opacity: 1; transform: none; } 88%, 100% { opacity: 0; transform: none; } }

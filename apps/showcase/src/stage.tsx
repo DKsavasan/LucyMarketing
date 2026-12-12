@@ -25,7 +25,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 export function StageProvider({ children }: { children: (sceneKey: string) => ReactNode }) {
   const [scene, setScene] = useState<SceneId>(fromHash);
   const [run, setRun] = useState(0);
-  const [auto, setAuto] = useState(query.get("auto") === "1");
+  const [auto, setAuto] = useState(query.get("auto") === "1" || query.get("voice") === "1");
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState(Number(query.get("speed")) || 1);
   const [bar, setBar] = useState(false);
