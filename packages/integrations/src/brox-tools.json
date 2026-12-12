@@ -1,0 +1,78 @@
+{
+  "tools": {
+    "panels": {
+      "name": "list_panels",
+      "args": {},
+      "match": { "name": ["panel", "list"], "about": ["panel", "countries", "age"], "avoid": ["run", "ask", "match", "study"] }
+    },
+    "match": {
+      "name": "match_twins",
+      "args": { "audience": "audience", "key": "key", "name": "name", "description": "description", "ageMin": "ageMin", "ageMax": "ageMax", "countries": "countries", "interests": "interests", "situation": "situation", "sector": "sector", "size": "size", "chargeTo": "chargeTo" },
+      "match": { "name": ["match", "twin", "find", "recruit"], "about": ["audience", "twin", "match", "references"], "avoid": ["ask", "run", "study", "panel"] }
+    },
+    "run": {
+      "name": "run_study",
+      "args": { "twins": "twinRefs", "audience": "audience", "items": "items", "campaign": "campaign", "campaignDescription": "campaignDescription", "context": "context", "questions": "questions", "round": "round", "size": "panelSize", "sector": "sector", "idempotencyKey": "idempotencyKey", "chargeTo": "chargeTo" },
+      "match": { "name": ["run", "study", "start", "create", "launch"], "about": ["study", "items", "questions", "twins", "start"], "avoid": ["get", "ask", "list", "match", "cancel"] }
+    },
+    "get": {
+      "name": "get_study",
+      "args": { "studyId": "studyId" },
+      "match": { "name": ["get", "study", "result", "status"], "about": ["progress", "results", "status", "answers"], "avoid": ["run", "ask", "list", "match", "start", "create", "cancel"] }
+    },
+    "ask": {
+      "name": "ask_twin",
+      "args": { "studyId": "studyId", "twinRef": "twinRef", "question": "question", "chargeTo": "chargeTo" },
+      "match": { "name": ["ask", "twin", "question", "interview"], "about": ["question", "twin", "follow"], "avoid": ["run", "get", "list", "match"] }
+    }
+  },
+  "synonyms": {
+    "audience": ["audience_group", "segment", "criteria", "profile"],
+    "name": ["audience_name"],
+    "description": ["audience_description"],
+    "size": ["panel_size", "count", "limit", "n", "max_twins"],
+    "twins": ["twin_refs", "twin_references", "twin_ids", "panel"],
+    "itemId": ["item_id", "ad_id", "concept_id", "id"],
+    "visualDescription": ["visual_description", "visual", "image_description"],
+    "imageUrls": ["image_urls", "images", "media"],
+    "items": ["ads", "concepts", "stimuli", "variants"],
+    "campaign": ["campaign_info", "brief"],
+    "campaignDescription": ["campaign_description", "campaign"],
+    "context": ["mood", "moment", "situation_context"],
+    "questions": ["question_set", "survey"],
+    "studyId": ["study_id", "id", "study"],
+    "twinRef": ["twin_ref", "twin_id", "twin"],
+    "question": ["prompt", "text", "message"],
+    "idempotencyKey": ["idempotency_key", "request_id", "client_request_id"],
+    "situation": ["life_situation"],
+    "sector": ["industry", "category"]
+  },
+  "fields": {
+    "studyId": ["studyId", "study_id", "id", "study"],
+    "itemId": ["itemId", "item_id", "ad_id", "concept_id", "item", "ad", "id"],
+    "twinRef": ["twinRef", "twin_ref", "twin_id", "twin", "respondent"],
+    "question": ["question", "question_key", "key", "metric"],
+    "answer": ["answer", "response", "text", "reason", "verbatim", "comment"],
+    "score": ["score", "value", "rating"],
+    "understoodCorrectly": ["understoodCorrectly", "understood", "comprehension"],
+    "topReasons": ["topReasons", "reasons", "why"],
+    "objections": ["objections", "barriers", "concerns"],
+    "feelings": ["feelings", "emotions", "feeling"],
+    "phrases": ["phrases", "quotes", "wording"],
+    "bestVotes": ["bestVotes", "best", "votes_best", "most_likely"],
+    "worstVotes": ["worstVotes", "worst", "votes_worst", "least_likely"]
+  },
+  "questions": [
+    { "key": "stop", "scored": true, "text": "Would you stop scrolling for this ad? Answer 1 to 5, and say what caught or lost your attention in the first second." },
+    { "key": "understanding", "scored": false, "text": "In one sentence, what is this ad offering you?" },
+    { "key": "relevance", "scored": true, "text": "How relevant is this to you right now? Answer 1 to 5, and why." },
+    { "key": "offer", "scored": true, "text": "How attractive is the offer or price? Answer 1 to 5. What would make it better?" },
+    { "key": "trust", "scored": true, "text": "How much do you trust this brand from what you see? Answer 1 to 5. What raises or lowers your trust?" },
+    { "key": "next_step", "scored": false, "text": "What would you most likely do next: tap through, save it, look it up later, or scroll past?" },
+    { "key": "intent", "scored": true, "text": "How likely are you to {goal action} in the next week? Answer 1 to 5." },
+    { "key": "barrier", "scored": false, "text": "What is the main thing stopping you from {goal action}?" },
+    { "key": "feeling", "scored": false, "text": "Pick three words for how this ad makes you feel." },
+    { "key": "head_to_head", "scored": false, "text": "Of these {N} ads, which one would you most likely act on, and which least? Why?" }
+  ],
+  "scoring": { "weights": { "stop": 0.2, "relevance": 0.25, "trust": 0.2, "intent": 0.35 }, "understoodFloor": 0.5, "tieStep": 0.1, "defaultSectorPrior": 0.85, "fullPanel": 30 }
+}

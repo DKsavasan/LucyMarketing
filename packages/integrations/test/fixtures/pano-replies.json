@@ -1,0 +1,534 @@
+{
+ "facets": {
+  "category": "ad-creatives",
+  "count": 1023,
+  "top": 25,
+  "facets": {
+   "subtype": {
+    "static": 848,
+    "video": 175
+   },
+   "style": {
+    "photographic": 387,
+    "typographic": 384,
+    "corporate-clean": 363,
+    "minimal": 308,
+    "boxed": 280,
+    "editorial": 234
+   },
+   "color": {
+    "high-contrast": 630,
+    "light": 443,
+    "cool": 374,
+    "dark": 327,
+    "vibrant": 272,
+    "warm": 236
+   },
+   "mood": {
+    "professional": 644,
+    "confident": 381,
+    "bold": 244,
+    "friendly": 236,
+    "calm": 223,
+    "technical": 215
+   },
+   "typography": {
+    "sans-serif": 750,
+    "oversized": 656,
+    "mixed-serif-sans": 260,
+    "all-caps": 207,
+    "italic": 56,
+    "monospace": 51
+   },
+   "industry": {
+    "b2b": 317,
+    "ai": 299,
+    "marketing": 209,
+    "saas": 199,
+    "hr": 133,
+    "productivity": 133
+   },
+   "elements": {},
+   "layout": {
+    "stacked": 704,
+    "centered": 493,
+    "overlapping": 364,
+    "asymmetric": 236,
+    "full-bleed": 204,
+    "grid-2col": 72
+   },
+   "components": {}
+  },
+  "truncated": {
+   "style": 7,
+   "industry": 8
+  },
+  "fields_not_returned": [
+   "tags"
+  ]
+ },
+ "search": {
+  "query": "bold product-first ad, dark, high contrast",
+  "filters": {
+   "category": "ad-creatives"
+  },
+  "returned": 3,
+  "offset": 0,
+  "has_more": true,
+  "retrieval_mode": "hybrid",
+  "results": [
+   {
+    "id": "ad-creatives/meta-1085959307649152-75a39714",
+    "title": "Hera prompt and ad examples",
+    "category": "ad-creatives",
+    "subtype": "video",
+    "tags": [
+     "strikethrough-headline",
+     "prompt-field",
+     "tilted-ad-cards",
+     "coral-logo",
+     "sparkle-accents",
+     "paid-ad",
+     "video-ad",
+     "meta",
+     "complementary",
+     "warm",
+     "red",
+     "lime",
+     "neutral"
+    ],
+    "style": [
+     "dark-mode",
+     "typographic",
+     "playful"
+    ],
+    "color": [
+     "dark",
+     "high-contrast",
+     "vibrant"
+    ],
+    "mood": [
+     "bold",
+     "energetic"
+    ],
+    "typography": [
+     "sans-serif",
+     "oversized"
+    ],
+    "industry": [
+     "ai",
+     "design",
+     "marketing"
+    ],
+    "palette": [
+     "#090909",
+     "#A89B9B",
+     "#98C42C",
+     "#615B61",
+     "#DC3807"
+    ],
+    "img_width": 360,
+    "img_height": 450,
+    "image_url": "https://images.vasa.works/ad-creatives/meta-1085959307649152-75a39714.jpg",
+    "video_url": "https://images.vasa.works/ad-creatives/meta-1085959307649152-75a39714.mp4",
+    "asset_status": "local",
+    "score": 1,
+    "why": "bold, ad, dark, high, contrast"
+   },
+   {
+    "id": "ad-creatives/meta-1414920156860632-732d91a8",
+    "title": "Profound dark analytics audit ad",
+    "category": "ad-creatives",
+    "subtype": "static",
+    "tags": [
+     "dark-line-chart",
+     "green-kpi-changes",
+     "tooltip-overlay",
+     "chart-fade",
+     "white-audit-cta",
+     "hairline-divider",
+     "paid-ad",
+     "static-ad",
+     "meta",
+     "monochromatic",
+     "neutral"
+    ],
+    "style": [
+     "dark-mode",
+     "technical",
+     "data-dense"
+    ],
+    "color": [
+     "dark",
+     "high-contrast"
+    ],
+    "mood": [
+     "technical",
+     "confident",
+     "professional"
+    ],
+    "typography": [
+     "sans-serif"
+    ],
+    "industry": [
+     "ai",
+     "analytics",
+     "marketing"
+    ],
+    "palette": [
+     "#000000",
+     "#A3A2A2",
+     "#25211C"
+    ],
+    "img_width": 600,
+    "img_height": 600,
+    "image_url": "https://images.vasa.works/ad-creatives/meta-1414920156860632-732d91a8.jpg",
+    "asset_status": "local",
+    "score": 0.8955,
+    "why": "ad, dark, high, contrast"
+   },
+   {
+    "id": "ad-creatives/meta-28704360015925176-af037bea",
+    "title": "Colorful cards beneath an equation",
+    "category": "ad-creatives",
+    "subtype": "video",
+    "tags": [
+     "overlapping-ad-cards",
+     "gold-sparkles",
+     "red-edge-glow",
+     "white-pill-logo",
+     "orange-keyword",
+     "blue-appointment-panel",
+     "tilted-layouts",
+     "paid-ad",
+     "video-ad",
+     "meta",
+     "analogous",
+     "cool",
+     "violet",
+     "lime",
+     "pink"
+    ],
+    "style": [
+     "maximalist",
+     "dark-mode",
+     "boxed",
+     "typographic"
+    ],
+    "color": [
+     "dark",
+     "vibrant",
+     "high-contrast"
+    ],
+    "mood": [
+     "energetic",
+     "bold",
+     "dynamic",
+     "playful"
+    ],
+    "typography": [
+     "mixed-serif-sans"
+    ],
+    "industry": [
+     "ai",
+     "design",
+     "marketing"
+    ],
+    "palette": [
+     "#0F0F0F",
+     "#3C3739",
+     "#2A1B1D",
+     "#D5DCC6",
+     "#270A3C"
+    ],
+    "img_width": 360,
+    "img_height": 640,
+    "image_url": "https://images.vasa.works/ad-creatives/meta-28704360015925176-af037bea.jpg",
+    "video_url": "https://images.vasa.works/ad-creatives/meta-28704360015925176-af037bea.mp4",
+    "asset_status": "local",
+    "score": 0.866,
+    "why": "bold, ad, dark, high, contrast"
+   }
+  ],
+  "total_estimate": 1023,
+  "best_match_id": "ad-creatives/meta-1085959307649152-75a39714",
+  "next": "If the user asks to save, use save_to_board(title=..., ids=[...])."
+ },
+ "describe": {
+  "id": "ad-creatives/meta-1085959307649152-75a39714",
+  "title": "Hera prompt and ad examples",
+  "category": "ad-creatives",
+  "subtype": "video",
+  "theme": "dark",
+  "summary": "A black composition pairs an oversized headline with a prompt field and three colorful ad examples.",
+  "body": "## Summary\n\nA black composition pairs an oversized headline with a prompt field and three colorful ad examples.\n\n## Visual description\n\nSampled frames from a 8.012-second video. Sampled frames from the 8.012-second video show a coral Hera logo above a bold white headline with “hours” crossed out beside “minutes.” A charcoal prompt field appears empty, then contains “Create scroll-stopping ads for my brand.” before orange, lime and purple portrait ads appear above it. Later samples add warm color accents and small sparkles around “minutes,” with a white tagline below the prompt field.\n\n## Key takeaway\n\nMaintain a stable headline and input field while colorful examples supply the main visual change.\n\n## Reuse notes\n\nPlace three contrasting portrait examples between a centered headline and a …[truncated — detail=\"full\" for the rest]",
+  "palette": [
+   "#090909",
+   "#A89B9B",
+   "#98C42C",
+   "#615B61",
+   "#DC3807"
+  ],
+  "tags": [
+   "strikethrough-headline",
+   "prompt-field",
+   "tilted-ad-cards",
+   "coral-logo",
+   "sparkle-accents",
+   "paid-ad",
+   "video-ad",
+   "meta",
+   "complementary",
+   "warm",
+   "red",
+   "lime",
+   "neutral"
+  ],
+  "style": [
+   "dark-mode",
+   "typographic",
+   "playful"
+  ],
+  "color": [
+   "dark",
+   "high-contrast",
+   "vibrant"
+  ],
+  "mood": [
+   "bold",
+   "energetic"
+  ],
+  "typography": [
+   "sans-serif",
+   "oversized"
+  ],
+  "industry": [
+   "ai",
+   "design",
+   "marketing"
+  ],
+  "layout": [
+   "centered",
+   "stacked",
+   "overlapping"
+  ],
+  "image_url": "https://images.vasa.works/ad-creatives/meta-1085959307649152-75a39714.jpg",
+  "video_url": "https://images.vasa.works/ad-creatives/meta-1085959307649152-75a39714.mp4",
+  "img_width": 360,
+  "img_height": 450
+ },
+ "similar": {
+  "id": "ad-creatives/meta-1085959307649152-75a39714",
+  "total": 200,
+  "results": [
+   {
+    "id": "ad-creatives/meta-1778915070078698-7737582e",
+    "title": "Crossed-Out Time and Colorful Ad Cards",
+    "category": "ad-creatives",
+    "subtype": "static",
+    "tags": [
+     "strikethrough-headline",
+     "tilted-ad-cards",
+     "lime-and-orange-accents",
+     "prompt-bar",
+     "arrow-button",
+     "black-background",
+     "paid-ad",
+     "static-ad",
+     "meta",
+     "analogous",
+     "warm",
+     "red",
+     "yellow",
+     "lime"
+    ],
+    "style": [
+     "dark-mode",
+     "typographic",
+     "boxed"
+    ],
+    "color": [
+     "dark",
+     "high-contrast",
+     "vibrant"
+    ],
+    "mood": [
+     "bold",
+     "energetic",
+     "confident"
+    ],
+    "typography": [
+     "sans-serif",
+     "oversized"
+    ],
+    "industry": [
+     "ai",
+     "design",
+     "marketing"
+    ],
+    "palette": [
+     "#0A0A0A",
+     "#FF3C02",
+     "#FFFFF6",
+     "#96D901",
+     "#222222"
+    ],
+    "img_width": 338,
+    "img_height": 600,
+    "image_url": "https://images.vasa.works/ad-creatives/meta-1778915070078698-7737582e.jpg",
+    "asset_status": "local",
+    "similar_score": 42.7
+   },
+   {
+    "id": "ad-creatives/meta-28704360015925176-af037bea",
+    "title": "Colorful cards beneath an equation",
+    "category": "ad-creatives",
+    "subtype": "video",
+    "tags": [
+     "overlapping-ad-cards",
+     "gold-sparkles",
+     "red-edge-glow",
+     "white-pill-logo",
+     "orange-keyword",
+     "blue-appointment-panel",
+     "tilted-layouts",
+     "paid-ad",
+     "video-ad",
+     "meta",
+     "analogous",
+     "cool",
+     "violet",
+     "lime",
+     "pink"
+    ],
+    "style": [
+     "maximalist",
+     "dark-mode",
+     "boxed",
+     "typographic"
+    ],
+    "color": [
+     "dark",
+     "vibrant",
+     "high-contrast"
+    ],
+    "mood": [
+     "energetic",
+     "bold",
+     "dynamic",
+     "playful"
+    ],
+    "typography": [
+     "mixed-serif-sans"
+    ],
+    "industry": [
+     "ai",
+     "design",
+     "marketing"
+    ],
+    "palette": [
+     "#0F0F0F",
+     "#3C3739",
+     "#2A1B1D",
+     "#D5DCC6",
+     "#270A3C"
+    ],
+    "img_width": 360,
+    "img_height": 640,
+    "image_url": "https://images.vasa.works/ad-creatives/meta-28704360015925176-af037bea.jpg",
+    "video_url": "https://images.vasa.works/ad-creatives/meta-28704360015925176-af037bea.mp4",
+    "asset_status": "local",
+    "similar_score": 42.16
+   }
+  ]
+ },
+ "palette": {
+  "roles": [
+   {
+    "hex": "#0F2A43",
+    "role": "secondary"
+   },
+   {
+    "hex": "#F4B942",
+    "role": "primary"
+   },
+   {
+    "hex": "#FFFFFF",
+    "role": "text"
+   }
+  ],
+  "contrast": {
+   "best_text_pair": {
+    "bg": "#FFFFFF",
+    "fg": "#0F2A43",
+    "ratio": 14.66,
+    "level": "AAA"
+   },
+   "max_ratio": 14.66,
+   "aa_pairs": [
+    {
+     "bg": "#FFFFFF",
+     "fg": "#0F2A43",
+     "ratio": 14.66
+    },
+    {
+     "bg": "#F4B942",
+     "fg": "#0F2A43",
+     "ratio": 8.28
+    }
+   ],
+   "aaa_pairs": [
+    {
+     "bg": "#FFFFFF",
+     "fg": "#0F2A43",
+     "ratio": 14.66
+    },
+    {
+     "bg": "#F4B942",
+     "fg": "#0F2A43",
+     "ratio": 8.28
+    }
+   ],
+   "aa_count": 2,
+   "aaa_count": 2,
+   "has_accessible_pair": true
+  },
+  "temperature": "mixed",
+  "harmony": "complementary",
+  "hue_family": [
+   "orange",
+   "blue",
+   "neutral"
+  ],
+  "saturation": {
+   "mean": 50.8,
+   "max": 89,
+   "level": "neon"
+  },
+  "lightness": {
+   "mean": 59,
+   "range": 83.9,
+   "level": "mid"
+  },
+  "color_descriptors": [
+   "neon",
+   "vibrant",
+   "high-contrast",
+   "duotone"
+  ],
+  "named_colors": [
+   {
+    "hex": "#0F2A43",
+    "name": "black"
+   },
+   {
+    "hex": "#F4B942",
+    "name": "gold"
+   },
+   {
+    "hex": "#FFFFFF",
+    "name": "white"
+   }
+  ]
+ }
+}

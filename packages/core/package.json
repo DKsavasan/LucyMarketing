@@ -1,0 +1,9 @@
+{
+  "name": "@marketone/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./db": "./src/db/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit", "test": "vitest run --passWithNoTests" },
+  "dependencies": { "zod": "^4.6.7", "@supabase/supabase-js": "^2.120.0" }
+}

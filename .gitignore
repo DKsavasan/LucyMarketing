@@ -1,0 +1,48 @@
+node_modules
+.next*/
+.turbo
+dist
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+.venv
+__pycache__
+.pytest_cache
+.DS_Store
+.vercel
+next-env.d.ts
+coverage
+playwright-report
+test-results
+.playwright-mcp
+supabase/.temp
+supabase/.branches
+
+# Local state, logs and caches
+.data/
+*.log
+logs/
+.ruff_cache
+.mypy_cache
+
+# A copy of the web app used to try builds
+apps/.web-build-check/
+
+# Made on the machine that runs the live tunnel, holds its number
+deploy/tunnel.yml
+
+# Temporary tests
+*.tmp.test.ts
+
+# The demo video is uploaded on its own
+submission/*.mp4
+submission/*.mov
+submission/*.webm
+
+# IKEA's own logo and product photos belong to IKEA, so they are not published
+apps/showcase/public/media/brand/
+apps/showcase/public/media/products/
+
+# Notes from calls with other companies
+docs/private/

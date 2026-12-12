@@ -1,0 +1,24 @@
+{
+  "name": "@marketone/integrations",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@marketone/core": "workspace:*",
+    "zod": "^4.6.7",
+    "ai": "^7.1.5",
+    "@ai-sdk/anthropic": "^4.0.120",
+    "@ai-sdk/openai": "^4.0.134",
+    "@ai-sdk/google": "^4.0.139",
+    "firecrawl": "^4.59.0",
+    "@fal-ai/client": "^1.11.0",
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  }
+}

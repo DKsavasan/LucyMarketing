@@ -1,0 +1,44 @@
+[project]
+name = "marketone-memory"
+version = "0.1.0"
+description = "Typed memory service in front of TuringDB"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "fastapi>=0.168",
+  "fastembed>=0.9.1",
+  "numpy>=2.5",
+  "pydantic>=2.14",
+  "pydantic-settings>=2.16",
+  "turingdb==3.1",
+  "uvicorn>=0.56",
+]
+
+[dependency-groups]
+dev = ["httpx>=0.29", "mypy>=2.4", "pytest>=9.2", "ruff>=0.17"]
+
+[tool.uv]
+package = false
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+files = ["memory_service", "tests"]
+
+[[tool.mypy.overrides]]
+module = ["turingdb.*", "fastembed.*"]
+ignore_missing_imports = true
+follow_untyped_imports = true
+
+[tool.ruff]
+line-length = 140
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning"]

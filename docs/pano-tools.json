@@ -1,0 +1,70 @@
+{
+  "recordedAt": "2026-12-12",
+  "url": "https://mcp.vasa.works/mcp",
+  "tools": {
+    "facets": {
+      "name": "list_facets",
+      "args": { "category": "category", "top": "top" },
+      "constants": { "category": "ad-creatives", "top": 60 },
+      "result": { "categories": "facets.category", "styles": "facets.style", "colors": "facets.color", "typography": "facets.typography", "moods": "facets.mood", "industries": "facets.industry" },
+      "match": { "name": ["facet", "filter", "vocabulary", "taxonomy"], "about": ["facet", "vocabulary", "values", "filter"], "avoid": ["search", "board"] }
+    },
+    "search": {
+      "name": "search_inspiration",
+      "args": { "query": "query", "category": "category", "styles": "filters.style", "colors": "filters.color", "typography": "filters.typography", "moods": "filters.mood", "industries": "filters.industry", "limit": "limit" },
+      "constants": { "verbose": true, "diversify": true },
+      "result": { "rows": "results" },
+      "match": { "name": ["search", "find", "query"], "about": ["search", "natural", "language", "inspiration", "reference"], "avoid": ["similar", "bookmark", "board", "save", "starter", "facet"] }
+    },
+    "describe": {
+      "name": "get_inspiration",
+      "args": { "id": "id" },
+      "constants": { "detail": "standard" },
+      "result": { "rows": "items", "takeaway": "body##Key takeaway", "hierarchy": "body##Visual description" },
+      "match": { "name": ["get", "describe", "detail", "reference", "inspiration"], "about": ["record", "detail", "full", "summary", "item"], "avoid": ["image", "board", "widget", "similar", "palette", "download"] }
+    },
+    "similar": {
+      "name": "similar_items",
+      "args": { "id": "id", "limit": "limit" },
+      "constants": { "verbose": true },
+      "result": { "rows": "results" },
+      "match": { "name": ["similar", "related", "like"], "about": ["similar", "like", "related"], "avoid": ["widget", "board", "image", "pairing", "font"] }
+    },
+    "palette": {
+      "name": "analyze_palette",
+      "args": { "hexes": "hexes" },
+      "result": { "roles": "roles" },
+      "match": { "name": ["palette", "color", "colour", "analyze", "analyse"], "about": ["palette", "contrast", "hex", "harmony", "roles"], "avoid": ["generate", "board", "font"] }
+    }
+  },
+  "synonyms": {
+    "query": ["q", "text", "prompt", "search", "brief", "description"],
+    "category": ["categories", "collection", "type", "kind"],
+    "styles": ["style", "visual_style", "aesthetic"],
+    "colors": ["color", "colour", "colours", "color_class"],
+    "typography": ["type_style", "font_class", "fonts"],
+    "moods": ["mood", "feeling", "tone"],
+    "industries": ["industry", "sector", "vertical"],
+    "limit": ["count", "max_results", "top_k", "page_size", "n"],
+    "id": ["ids", "item_id", "reference_id", "ref", "slug"],
+    "hexes": ["hex", "colors", "colours", "palette", "swatches"],
+    "top": ["limit", "max"]
+  },
+  "fields": {
+    "id": ["id", "item_id", "reference_id", "slug", "uuid"],
+    "title": ["title", "name", "headline"],
+    "url": ["image_url", "url", "image", "thumbnail", "link", "source_url"],
+    "summary": ["summary", "description", "caption", "overview"],
+    "styles": ["style", "styles", "visual_style", "facets.style"],
+    "colors": ["color", "colors", "colour", "colours", "facets.color"],
+    "typography": ["typography", "type", "fonts", "facets.typography"],
+    "moods": ["mood", "moods", "feeling", "facets.mood"],
+    "industries": ["industry", "industries", "sector", "facets.industry"],
+    "category": ["category", "collection"],
+    "layout": ["layout", "composition", "grid"],
+    "hierarchy": ["hierarchy", "visual_hierarchy", "visual_description"],
+    "takeaway": ["takeaway", "key_takeaway", "insight", "why_it_works"],
+    "palette": ["palette", "hexes", "swatches", "colors_hex"],
+    "tags": ["tags", "keywords", "elements"]
+  }
+}

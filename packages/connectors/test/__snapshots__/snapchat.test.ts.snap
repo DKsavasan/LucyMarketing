@@ -1,0 +1,1348 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`campaign bodies > app_installs 1`] = `
+[
+  {
+    "body": {
+      "campaigns": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "buy_model": "AUCTION",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "measurement_spec": {
+            "ios_app_id": "1234567890",
+          },
+          "name": "Winter candles",
+          "objective_v2_properties": {
+            "objective_v2_type": "APP_PROMOTION",
+            "promotion_type": "APP_INSTALL",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/campaigns",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adsquads": [
+        {
+          "bid_strategy": "AUTO_BID",
+          "billing_event": "IMPRESSION",
+          "campaign_id": "{{ref:campaign}}",
+          "conversion_window": "SWIPE_28DAY_VIEW_1DAY",
+          "daily_budget_micro": 25500000,
+          "delivery_constraint": "DAILY_BUDGET",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Home scent lovers",
+          "optimization_goal": "APP_INSTALLS",
+          "pacing_type": "STANDARD",
+          "pixel_id": "d5624d8f-0f17-4706-ab0a-010297468c80",
+          "placement_v2": {
+            "config": "AUTOMATIC",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+          "targeting": {
+            "auto_expansion_options": {
+              "custom_audience_expansion_option": {
+                "enabled": false,
+              },
+              "interest_expansion_option": {
+                "enabled": false,
+              },
+            },
+            "demographics": [
+              {
+                "gender": "FEMALE",
+                "max_age": "54",
+                "min_age": "25",
+                "operation": "INCLUDE",
+              },
+            ],
+            "devices": [
+              {
+                "operation": "INCLUDE",
+                "os_type": "iOS",
+              },
+            ],
+            "geos": [
+              {
+                "country_code": "us",
+                "operation": "INCLUDE",
+              },
+            ],
+            "interests": [
+              {
+                "category_id": [
+                  "SLC_179",
+                  "SLC_138",
+                ],
+                "operation": "INCLUDE",
+              },
+            ],
+            "regulated_content": false,
+          },
+          "type": "SNAP_ADS",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/campaigns/{{ref:campaign}}/adsquads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "image-9x16-asset-image-9x16.jpg",
+          "type": "IMAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-image-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-image-9x16",
+    ],
+    "key": "media:asset-image-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "app_install_properties": {
+            "app_name": "Harbor Candles",
+            "icon_media_id": "73a14f4f-5259-43f6-a965-516de176f0c8",
+            "ios_app_id": "1234567890",
+          },
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Slow burn, 60 hours",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-image-9x16}}",
+          "type": "APP_INSTALL",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-9x16:upload",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-1}}",
+          "name": "Slow burn, 60 hours",
+          "status": "PAUSED",
+          "type": "APP_INSTALL",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "video-9x16-asset-video-9x16.mp4",
+          "type": "VIDEO",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "video/mp4",
+        "file": "video-9x16-asset-video-9x16.mp4",
+        "from": "https://media.example.com/video-9x16.mp4",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-video-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-video-9x16",
+    ],
+    "key": "media:asset-video-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "app_install_properties": {
+            "app_name": "Harbor Candles",
+            "icon_media_id": "73a14f4f-5259-43f6-a965-516de176f0c8",
+            "ios_app_id": "1234567890",
+          },
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Pouring a candle",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-video-9x16}}",
+          "type": "APP_INSTALL",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-video-9x16:upload",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-2}}",
+          "name": "Pouring a candle",
+          "status": "PAUSED",
+          "type": "APP_INSTALL",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > awareness 1`] = `
+[
+  {
+    "body": {
+      "campaigns": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "buy_model": "AUCTION",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Winter candles",
+          "objective_v2_properties": {
+            "objective_v2_type": "AWARENESS_AND_ENGAGEMENT",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/campaigns",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adsquads": [
+        {
+          "bid_strategy": "AUTO_BID",
+          "billing_event": "IMPRESSION",
+          "campaign_id": "{{ref:campaign}}",
+          "conversion_window": "SWIPE_28DAY_VIEW_1DAY",
+          "daily_budget_micro": 25500000,
+          "delivery_constraint": "DAILY_BUDGET",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Home scent lovers",
+          "optimization_goal": "IMPRESSIONS",
+          "pacing_type": "STANDARD",
+          "pixel_id": "d5624d8f-0f17-4706-ab0a-010297468c80",
+          "placement_v2": {
+            "config": "AUTOMATIC",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+          "targeting": {
+            "auto_expansion_options": {
+              "custom_audience_expansion_option": {
+                "enabled": false,
+              },
+              "interest_expansion_option": {
+                "enabled": false,
+              },
+            },
+            "demographics": [
+              {
+                "gender": "FEMALE",
+                "max_age": "54",
+                "min_age": "25",
+                "operation": "INCLUDE",
+              },
+            ],
+            "geos": [
+              {
+                "country_code": "us",
+                "operation": "INCLUDE",
+              },
+            ],
+            "interests": [
+              {
+                "category_id": [
+                  "SLC_179",
+                  "SLC_138",
+                ],
+                "operation": "INCLUDE",
+              },
+            ],
+            "regulated_content": false,
+          },
+          "type": "SNAP_ADS",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/campaigns/{{ref:campaign}}/adsquads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "image-9x16-asset-image-9x16.jpg",
+          "type": "IMAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-image-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-image-9x16",
+    ],
+    "key": "media:asset-image-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Slow burn, 60 hours",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-image-9x16}}",
+          "type": "WEB_VIEW",
+          "web_view_properties": {
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=snapchat&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-9x16:upload",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-1}}",
+          "name": "Slow burn, 60 hours",
+          "status": "PAUSED",
+          "type": "REMOTE_WEBPAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "video-9x16-asset-video-9x16.mp4",
+          "type": "VIDEO",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "video/mp4",
+        "file": "video-9x16-asset-video-9x16.mp4",
+        "from": "https://media.example.com/video-9x16.mp4",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-video-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-video-9x16",
+    ],
+    "key": "media:asset-video-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Pouring a candle",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-video-9x16}}",
+          "type": "WEB_VIEW",
+          "web_view_properties": {
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=snapchat&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          },
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-video-9x16:upload",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-2}}",
+          "name": "Pouring a candle",
+          "status": "PAUSED",
+          "type": "REMOTE_WEBPAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > leads 1`] = `
+[
+  {
+    "body": {
+      "campaigns": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "buy_model": "AUCTION",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Winter candles",
+          "objective_v2_properties": {
+            "objective_v2_type": "LEADS",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/campaigns",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adsquads": [
+        {
+          "bid_strategy": "AUTO_BID",
+          "billing_event": "IMPRESSION",
+          "campaign_id": "{{ref:campaign}}",
+          "conversion_window": "SWIPE_28DAY_VIEW_1DAY",
+          "daily_budget_micro": 25500000,
+          "delivery_constraint": "DAILY_BUDGET",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Home scent lovers",
+          "optimization_goal": "PIXEL_SIGNUP",
+          "pacing_type": "STANDARD",
+          "pixel_id": "d5624d8f-0f17-4706-ab0a-010297468c80",
+          "placement_v2": {
+            "config": "AUTOMATIC",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+          "targeting": {
+            "auto_expansion_options": {
+              "custom_audience_expansion_option": {
+                "enabled": false,
+              },
+              "interest_expansion_option": {
+                "enabled": false,
+              },
+            },
+            "demographics": [
+              {
+                "gender": "FEMALE",
+                "max_age": "54",
+                "min_age": "25",
+                "operation": "INCLUDE",
+              },
+            ],
+            "geos": [
+              {
+                "country_code": "us",
+                "operation": "INCLUDE",
+              },
+            ],
+            "interests": [
+              {
+                "category_id": [
+                  "SLC_179",
+                  "SLC_138",
+                ],
+                "operation": "INCLUDE",
+              },
+            ],
+            "regulated_content": false,
+          },
+          "type": "SNAP_ADS",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/campaigns/{{ref:campaign}}/adsquads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "image-9x16-asset-image-9x16.jpg",
+          "type": "IMAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-image-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-image-9x16",
+    ],
+    "key": "media:asset-image-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Slow burn, 60 hours",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-image-9x16}}",
+          "type": "WEB_VIEW",
+          "web_view_properties": {
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=snapchat&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-9x16:upload",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-1}}",
+          "name": "Slow burn, 60 hours",
+          "status": "PAUSED",
+          "type": "REMOTE_WEBPAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "video-9x16-asset-video-9x16.mp4",
+          "type": "VIDEO",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "video/mp4",
+        "file": "video-9x16-asset-video-9x16.mp4",
+        "from": "https://media.example.com/video-9x16.mp4",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-video-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-video-9x16",
+    ],
+    "key": "media:asset-video-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Pouring a candle",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-video-9x16}}",
+          "type": "WEB_VIEW",
+          "web_view_properties": {
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=snapchat&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          },
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-video-9x16:upload",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-2}}",
+          "name": "Pouring a candle",
+          "status": "PAUSED",
+          "type": "REMOTE_WEBPAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > sales 1`] = `
+[
+  {
+    "body": {
+      "campaigns": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "buy_model": "AUCTION",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Winter candles",
+          "objective_v2_properties": {
+            "objective_v2_type": "SALES",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/campaigns",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adsquads": [
+        {
+          "bid_strategy": "AUTO_BID",
+          "billing_event": "IMPRESSION",
+          "campaign_id": "{{ref:campaign}}",
+          "conversion_window": "SWIPE_28DAY_VIEW_1DAY",
+          "daily_budget_micro": 25500000,
+          "delivery_constraint": "DAILY_BUDGET",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Home scent lovers",
+          "optimization_goal": "PIXEL_PURCHASE",
+          "pacing_type": "STANDARD",
+          "pixel_id": "d5624d8f-0f17-4706-ab0a-010297468c80",
+          "placement_v2": {
+            "config": "AUTOMATIC",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+          "targeting": {
+            "auto_expansion_options": {
+              "custom_audience_expansion_option": {
+                "enabled": false,
+              },
+              "interest_expansion_option": {
+                "enabled": false,
+              },
+            },
+            "demographics": [
+              {
+                "gender": "FEMALE",
+                "max_age": "54",
+                "min_age": "25",
+                "operation": "INCLUDE",
+              },
+            ],
+            "geos": [
+              {
+                "country_code": "us",
+                "operation": "INCLUDE",
+              },
+            ],
+            "interests": [
+              {
+                "category_id": [
+                  "SLC_179",
+                  "SLC_138",
+                ],
+                "operation": "INCLUDE",
+              },
+            ],
+            "regulated_content": false,
+          },
+          "type": "SNAP_ADS",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/campaigns/{{ref:campaign}}/adsquads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "image-9x16-asset-image-9x16.jpg",
+          "type": "IMAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-image-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-image-9x16",
+    ],
+    "key": "media:asset-image-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Slow burn, 60 hours",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-image-9x16}}",
+          "type": "WEB_VIEW",
+          "web_view_properties": {
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=snapchat&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-9x16:upload",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-1}}",
+          "name": "Slow burn, 60 hours",
+          "status": "PAUSED",
+          "type": "REMOTE_WEBPAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "video-9x16-asset-video-9x16.mp4",
+          "type": "VIDEO",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "video/mp4",
+        "file": "video-9x16-asset-video-9x16.mp4",
+        "from": "https://media.example.com/video-9x16.mp4",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-video-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-video-9x16",
+    ],
+    "key": "media:asset-video-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Pouring a candle",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-video-9x16}}",
+          "type": "WEB_VIEW",
+          "web_view_properties": {
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=snapchat&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          },
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-video-9x16:upload",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-2}}",
+          "name": "Pouring a candle",
+          "status": "PAUSED",
+          "type": "REMOTE_WEBPAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > traffic 1`] = `
+[
+  {
+    "body": {
+      "campaigns": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "buy_model": "AUCTION",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Winter candles",
+          "objective_v2_properties": {
+            "objective_v2_type": "TRAFFIC",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/campaigns",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adsquads": [
+        {
+          "bid_strategy": "AUTO_BID",
+          "billing_event": "IMPRESSION",
+          "campaign_id": "{{ref:campaign}}",
+          "conversion_window": "SWIPE_28DAY_VIEW_1DAY",
+          "daily_budget_micro": 25500000,
+          "delivery_constraint": "DAILY_BUDGET",
+          "end_time": "2027-01-13T14:00:00.000Z",
+          "name": "Home scent lovers",
+          "optimization_goal": "LANDING_PAGE_VIEW",
+          "pacing_type": "STANDARD",
+          "pixel_id": "d5624d8f-0f17-4706-ab0a-010297468c80",
+          "placement_v2": {
+            "config": "AUTOMATIC",
+          },
+          "start_time": "2026-12-14T14:00:00.000Z",
+          "status": "PAUSED",
+          "targeting": {
+            "auto_expansion_options": {
+              "custom_audience_expansion_option": {
+                "enabled": false,
+              },
+              "interest_expansion_option": {
+                "enabled": false,
+              },
+            },
+            "demographics": [
+              {
+                "gender": "FEMALE",
+                "max_age": "54",
+                "min_age": "25",
+                "operation": "INCLUDE",
+              },
+            ],
+            "geos": [
+              {
+                "country_code": "us",
+                "operation": "INCLUDE",
+              },
+            ],
+            "interests": [
+              {
+                "category_id": [
+                  "SLC_179",
+                  "SLC_138",
+                ],
+                "operation": "INCLUDE",
+              },
+            ],
+            "regulated_content": false,
+          },
+          "type": "SNAP_ADS",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/campaigns/{{ref:campaign}}/adsquads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "image-9x16-asset-image-9x16.jpg",
+          "type": "IMAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-image-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-image-9x16",
+    ],
+    "key": "media:asset-image-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Slow burn, 60 hours",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-image-9x16}}",
+          "type": "WEB_VIEW",
+          "web_view_properties": {
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=snapchat&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-9x16:upload",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-1}}",
+          "name": "Slow burn, 60 hours",
+          "status": "PAUSED",
+          "type": "REMOTE_WEBPAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "media": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "ai_content_source": "USER_AI_GEN",
+          "name": "video-9x16-asset-video-9x16.mp4",
+          "type": "VIDEO",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/media",
+    "contentType": "application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "file": {
+        "contentType": "video/mp4",
+        "file": "video-9x16-asset-video-9x16.mp4",
+        "from": "https://media.example.com/video-9x16.mp4",
+      },
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/media/{{ref:media:asset-video-9x16}}/upload",
+    "contentType": "multipart/form-data",
+    "dependsOn": [
+      "media:asset-video-9x16",
+    ],
+    "key": "media:asset-video-9x16:upload",
+  },
+  {
+    "body": {
+      "creatives": [
+        {
+          "ad_account_id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "brand_name": "Harbor Candles",
+          "call_to_action": "SHOP_NOW",
+          "headline": "Candles that burn for 60 hours",
+          "name": "Pouring a candle",
+          "profile_properties": {
+            "profile_id": "a02aed6b-0bea-460c-85c1-24ba028ac0f3",
+          },
+          "shareable": true,
+          "top_snap_media_id": "{{ref:media:asset-video-9x16}}",
+          "type": "WEB_VIEW",
+          "web_view_properties": {
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=snapchat&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          },
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/creatives",
+    "contentType": "application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-video-9x16:upload",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "ads": [
+        {
+          "ad_squad_id": "{{ref:group:g-1}}",
+          "creative_id": "{{ref:creative:ad-2}}",
+          "name": "Pouring a candle",
+          "status": "PAUSED",
+          "type": "REMOTE_WEBPAGE",
+        },
+      ],
+    },
+    "call": "POST https://adsapi.snapchat.com/v1/adsquads/{{ref:group:g-1}}/ads",
+    "contentType": "application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`reports > writes a day as a time series inside the account and reads it back 1`] = `
+{
+  "apiVersion": "v1",
+  "attribution": "28d_click_1d_view",
+  "breakdown": null,
+  "currency": "USD",
+  "fetchedAt": "2026-12-20T09:30:00.000Z",
+  "granularity": "day",
+  "level": "ad",
+  "platform": "snapchat",
+  "request": {
+    "body": null,
+    "method": "GET",
+    "url": "https://adsapi.snapchat.com/v1/adaccounts/5e916a3c-054c-4c80-addb-63cb54a15593/stats?granularity=DAY&start_time=2026-12-18T00%3A00%3A00-05%3A00&end_time=2026-12-20T00%3A00%3A00-05%3A00&fields=impressions%2Cswipes%2Cspend%2Cuniques%2Cfrequency%2Cswipe_up_percent%2Clanding_page_views%2Cprofile_clicks%2Cvideo_views%2Cvideo_views_5s%2Cquartile_1%2Cquartile_2%2Cquartile_3%2Cview_completion%2Cscreen_time_millis%2Cavg_screen_time_millis%2Cconversion_purchases%2Cconversion_purchases_value%2Cconversion_purchases_swipe_up%2Cconversion_purchases_view%2Cconversion_add_cart%2Cconversion_sign_ups%2Cnative_leads%2Ctotal_installs&swipe_up_attribution_window=28_DAY&view_attribution_window=1_DAY&breakdown=ad&limit=200",
+  },
+  "response": {
+    "paging": {},
+    "request_id": "7b6a30f46a794fc0b5a9d24a45d148d1",
+    "request_status": "SUCCESS",
+    "timeseries_stats": [
+      {
+        "sub_request_status": "SUCCESS",
+        "timeseries_stat": {
+          "breakdown_stats": {
+            "ad": [
+              {
+                "end_time": "2026-12-20T00:00:00-05:00",
+                "granularity": "DAY",
+                "id": "1a2e9bfd-4fad-41e6-a479-4e1a93be7de2",
+                "start_time": "2026-12-18T00:00:00-05:00",
+                "timeseries": [
+                  {
+                    "end_time": "2026-12-19T00:00:00-05:00",
+                    "start_time": "2026-12-18T00:00:00-05:00",
+                    "stats": {
+                      "avg_screen_time_millis": 2923,
+                      "conversion_add_cart": 11,
+                      "conversion_purchases": 5,
+                      "conversion_purchases_swipe_up": 4,
+                      "conversion_purchases_value": 212500000,
+                      "conversion_purchases_view": 1,
+                      "conversion_sign_ups": 0,
+                      "frequency": 1.1773584905660377,
+                      "impressions": 3120,
+                      "landing_page_views": 36,
+                      "native_leads": 0,
+                      "profile_clicks": 17,
+                      "quartile_1": 900,
+                      "quartile_2": 520,
+                      "quartile_3": 310,
+                      "screen_time_millis": 9120000,
+                      "spend": 24870000,
+                      "swipe_up_percent": 0.014103,
+                      "swipes": 44,
+                      "total_installs": 0,
+                      "uniques": 2650,
+                      "video_views": 1300,
+                      "video_views_5s": 700,
+                      "view_completion": 190,
+                    },
+                  },
+                ],
+                "type": "AD",
+              },
+            ],
+          },
+          "end_time": "2026-12-20T00:00:00-05:00",
+          "granularity": "DAY",
+          "id": "5e916a3c-054c-4c80-addb-63cb54a15593",
+          "start_time": "2026-12-18T00:00:00-05:00",
+          "type": "AD_ACCOUNT",
+        },
+      },
+    ],
+  },
+}
+`;

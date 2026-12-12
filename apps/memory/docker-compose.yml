@@ -1,0 +1,48 @@
+# The same two services as on Railway: TuringDB with a volume and no public port, and the memory service in front of it.
+# Run exactly one memory service: writes are kept in order by a lock inside it.
+name: marketone-memory
+services:
+  turingdb:
+    platform: linux/amd64
+    build: { context: ., target: turingdb }
+    init: true
+    environment:
+      TURINGDB_AUTH_TOKEN: ${TURINGDB_AUTH_TOKEN:?Set TURINGDB_AUTH_TOKEN}
+    volumes: ["turing-data:/data"]
+    healthcheck:
+      test:
+        - CMD
+        - .venv/bin/python
+        - -c
+        - "from turingdb import TuringDB; TuringDB(host='127.0.0.1', port=6666).try_reach(3)"
+      interval: 15s
+      timeout: 10s
+      start_period: 20s
+      retries: 5
+    restart: unless-stopped
+
+  memory:
+    platform: linux/amd64
+    build: { context: ., target: service }
+    init: true
+    environment:
+      MEMORY_SERVICE_TOKEN: ${MEMORY_SERVICE_TOKEN:?Set MEMORY_SERVICE_TOKEN}
+      TURINGDB_AUTH_TOKEN: ${TURINGDB_AUTH_TOKEN:?Set TURINGDB_AUTH_TOKEN}
+      TURINGDB_URL: http://turingdb:6666
+    ports: ["127.0.0.1:8790:8790"]
+    depends_on:
+      turingdb: { condition: service_healthy }
+    healthcheck:
+      test:
+        - CMD
+        - .venv/bin/python
+        - -c
+        - "import json, urllib.request as u; assert json.load(u.urlopen('http://127.0.0.1:8790/health', timeout=8))['ok']"
+      interval: 15s
+      timeout: 10s
+      start_period: 40s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  turing-data:

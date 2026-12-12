@@ -1,0 +1,13 @@
+# Addresses under /api that browsers and webhook senders may reach through https://app.heylucy.app.
+# Everything else under /api answers 404 from outside, so a new internal route starts out closed.
+# One per line, written like the folders in apps/web/src/app/api. [id] stands for one changing part.
+# Each of these checks for itself who is asking: a signed-in person, or the sender's signature.
+/api/fal/proxy
+/api/media
+/api/results/export
+/api/webhooks/fal
+/api/webhooks/firecrawl
+
+# Closed on purpose. inngest runs any background job for whoever asks, and health names the missing keys.
+closed /api/inngest
+closed /api/health

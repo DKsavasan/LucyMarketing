@@ -1,0 +1,207 @@
+{
+ "markdown": "Holiday Sale Up to 60% off select styles. [Shop Men](https://www.allbirds.com/collections/bfcm-mens \"Holiday Sale (Mens)\") [Shop Women](https://www.allbirds.com/collections/bfcm-womens \"Holiday Sale (Women's)\")\n\n[Free ground shipping on orders over $100](https://www.allbirds.com/collections/shop-all-26)\n\n## Cart (0)\n\nSpend $100 more to earn free shipping!\n\nYour cart is empty. Start shopping!\n\n- Shop Womens\n- Shop Mens\n- Shop Socks\n- Shop Women's Sale\n- Shop Men's Sale\n\n## Added to Cart\n\nSpend $100 more to earn free shipping!\n\n### You may also like\n\n[![Anytime No Show Sock](https://www.allbirds.com/cdn/shop/files/SKU-SOCKS-GLOBAL-ANKLE-BLIZZARD-1_Resize_0002_SKU-SOCKS-GLOBAL-NOSHOW-BLIZZARD-1-min.png?v=1761253089&width=400)\\\n\\\nAnytime No Show Sock\\\n\\\n$14\\\n\\\n+2\\\n\\\n5 colors](https://www.allbirds.com/products/anytime-no-show-sock-blizzard)\n\n[![Anytime Crew Sock](https://www.allbirds.com/cdn/",
+ "screenshot": "https://storage.googleapis.com/firecrawl-scrape-media/screenshot-73abbe64-6bae-4b02-87a4-b73319877140.png",
+ "metadata": {
+  "description": "Lightweight canvas sneakers made with breathable hemp and organic cotton. Cushioned comfort, easy style, and all-day wearability.",
+  "ogDescription": "Classic court style, relaxed for warmer days. Cruiser Canvas pairs a familiar silhouette with a subtly textured hemp-and-cotton upper that feels light, breathable, and ready to wear on repeat. Comfortable enough for all day. Simple enough to go with everything.",
+  "google-site-verification": [
+   "ZNR0Rl2hoA59yYC2Q_tdf2_eZbNlU8MbDxpucmURUTs",
+   "IodPVyDkZkebGb9wtFqpDrKX-cx8ajU4XJcNaEpF-8k"
+  ],
+  "language": "en-US",
+  "ogImage": "http://www.allbirds.com/cdn/shop/files/A12405_26Q1_Cruiser-Canvas-Anthracite-Natural-White_PDP_LEFT.png?v=1768946272",
+  "ogSiteName": "Allbirds",
+  "title": "Women’s Cruiser Canvas Sneakers | Lightweight Everyday Comfort | Allbirds",
+  "ogTitle": "Women's Cruiser Canvas - Anthracite (Natural White Sole)",
+  "favicon": "https://www.allbirds.com/cdn/shop/files/favicon.png?v=1719584207",
+  "sourceURL": "https://www.allbirds.com/products/womens-cruiser-canvas-anthracite",
+  "url": "https://www.allbirds.com/products/womens-cruiser-canvas-anthracite",
+  "statusCode": 200,
+  "contentType": "text/html; charset=utf-8",
+  "proxyUsed": "basic",
+  "creditsUsed": 1
+ },
+ "links": [
+  "https://www.allbirds.com/collections/bfcm-mens",
+  "https://www.allbirds.com/collections/bfcm-womens",
+  "https://www.allbirds.com/collections/shop-all-26",
+  "https://www.allbirds.com/products/anytime-no-show-sock-blizzard",
+  "https://www.allbirds.com/products/anytime-crew-sock-natural-black",
+  "mailto:help@example.com"
+ ],
+ "images": [
+  "https://www.allbirds.com/cdn/shop/files/A12405_26Q1_Cruiser-Canvas-Anthracite-Natural-White_PDP_BACK.png?v=1768946271&width=1280",
+  "https://www.allbirds.com/cdn/shop/files/A12442_26Q1_Cruiser-Canvas-Blizzard-Blizzard_PDP_LEFT_63dcfa20-f495-4c2c-8ebf-60cb0141a849.png?v=1768955473&width=1024",
+  "https://www.allbirds.com/cdn/shop/files/PDP_Materials_Sugarcane_600x600_cfb05fbd-72b3-4e38-82f1-a1b2f4769c8b.jpg?v=1772058166&width=1024",
+  "https://www.allbirds.com/cdn/shop/files/A12405_26Q1_Cruiser-Canvas-Anthracite-Natural-White_PDP_TD.png?v=1768946272&width=1280"
+ ],
+ "branding": {
+  "colorScheme": "light",
+  "fonts": [
+   {
+    "family": "Geograph",
+    "role": "body"
+   },
+   {
+    "family": "Self Modern",
+    "role": "heading"
+   }
+  ],
+  "colors": {
+   "primary": "#E1D9C7",
+   "secondary": "#99A1AF",
+   "accent": "#9C0F0F",
+   "background": "#ECE9E2",
+   "textPrimary": "#000000",
+   "link": "#9C0F0F"
+  },
+  "typography": {
+   "fontFamilies": {
+    "primary": "Geograph",
+    "heading": "Self Modern"
+   },
+   "fontStacks": {
+    "heading": [
+     "Self Modern",
+     "ui-serif",
+     "serif"
+    ],
+    "body": [
+     "Geograph",
+     "system-ui",
+     "sans-serif"
+    ],
+    "paragraph": [
+     "Geograph",
+     "system-ui",
+     "sans-serif"
+    ]
+   },
+   "fontSizes": {
+    "h1": "30px",
+    "h2": "12px",
+    "body": "12px"
+   }
+  },
+  "spacing": {
+   "baseUnit": 4,
+   "borderRadius": "5px"
+  },
+  "components": {
+   "input": {
+    "background": "#FFFFFF",
+    "textColor": "#212121",
+    "borderColor": "#212121",
+    "borderRadius": "0px",
+    "borderRadiusCorners": {
+     "topLeft": "0px",
+     "topRight": "0px",
+     "bottomRight": "0px",
+     "bottomLeft": "0px"
+    },
+    "shadow": "none"
+   },
+   "buttonPrimary": {
+    "background": "#E5E7EB",
+    "textColor": "#99A1AF",
+    "borderColor": "#D1D5DC",
+    "borderRadius": "0px",
+    "borderRadiusCorners": {
+     "topLeft": "0px",
+     "topRight": "0px",
+     "bottomRight": "0px",
+     "bottomLeft": "0px"
+    },
+    "shadow": "none"
+   },
+   "buttonSecondary": {
+    "background": "#FFFFFF",
+    "textColor": "#575757",
+    "borderRadius": "0px",
+    "borderRadiusCorners": {
+     "topLeft": "0px",
+     "topRight": "0px",
+     "bottomRight": "0px",
+     "bottomLeft": "0px"
+    },
+    "shadow": "none"
+   }
+  },
+  "images": {
+   "logo": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2274%22%20height%3D%2224%",
+   "favicon": "https://www.allbirds.com/cdn/shop/files/favicon.png?v=1719584207",
+   "ogImage": "http://www.allbirds.com/cdn/shop/files/A12405_26Q1_Cruiser-Canvas-Anthracite-Natural-White_PDP_LEFT.png?v=1768946272",
+   "logoHref": "https://www.allbirds.com/"
+  },
+  "personality": {
+   "tone": "minimalist",
+   "energy": "low",
+   "targetAudience": "shoppers"
+  },
+  "designSystem": {
+   "framework": "tailwind",
+   "componentLibrary": ""
+  },
+  "confidence": {
+   "buttons": 0.66,
+   "colors": 0.8833333333333333,
+   "overall": 0.7716666666666667
+  },
+  "brandName": "Allbirds",
+  "logo": "data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2274%22%20height%3D%2224%"
+ },
+ "product": {
+  "title": "Women's Canvas Cruiser",
+  "brand": "Allbirds",
+  "url": "https://www.allbirds.com/products/womens-cruiser-canvas-anthracite",
+  "description": "Classic court style, relaxed for warmer days. Cruiser Canvas pairs a familiar silhouette with a subtly textured hemp-and-cotton upper that feels light, breathable, and ready to wear on repeat. Comfortable enough for all day. Simple enough to go with everything.",
+  "variants": [
+   {
+    "id": "A12405W050",
+    "sku": "A12405W050",
+    "title": "Women's Cruiser Canvas - Anthracite (Natural White Sole) - Size 5",
+    "values": {
+     "color": "Women's Cruiser Canvas - Anthracite (Natural White Sole)",
+     "size": "5"
+    },
+    "price": {
+     "amount": 60,
+     "currency": "USD",
+     "formatted": "60.00"
+    },
+    "availability": {
+     "inStock": true,
+     "text": "In stock"
+    },
+    "images": [
+     {
+      "url": "https://www.allbirds.com/cdn/shop/files/A12405_26Q1_Cruiser-Canvas-Anthracite-Natural-White_PDP_LEFT.png?v=1768946272&width=100"
+     }
+    ]
+   },
+   {
+    "id": "A12405W055",
+    "sku": "A12405W055",
+    "title": "Women's Cruiser Canvas - Anthracite (Natural White Sole) - Size 5.5",
+    "values": {
+     "color": "Women's Cruiser Canvas - Anthracite (Natural White Sole)",
+     "size": "5.5"
+    },
+    "price": {
+     "amount": 60,
+     "currency": "USD",
+     "formatted": "60.00"
+    },
+    "availability": {
+     "inStock": true,
+     "text": "In stock"
+    },
+    "images": [
+     {
+      "url": "https://www.allbirds.com/cdn/shop/files/A12405_26Q1_Cruiser-Canvas-Anthracite-Natural-White_PDP_LEFT.png?v=1768946272&width=100"
+     }
+    ]
+   }
+  ]
+ }
+}

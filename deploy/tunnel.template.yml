@@ -1,0 +1,27 @@
+# deploy/tunnel.yml is made from tunnel.template.yml and public-api.txt. Change those, not the copy.
+# The first rule that fits decides. Only app.heylucy.app is served, and only from the web server on this Mac.
+tunnel: __TUNNEL_ID__
+credentials-file: '__CREDENTIALS__'
+no-autoupdate: true
+metrics: 127.0.0.1:__METRICS_PORT__
+originRequest:
+  connectTimeout: 10s
+
+ingress:
+  # Background jobs. The local job server does not sign its calls, so nobody outside may ever reach this, however the address is written
+  - hostname: app.heylucy.app
+    path: '(?i)inngest'
+    service: http_status:404
+  # Nor any address with "..", "/./" or "//" in it, which could mean something else to the web server than to the rules below
+  - hostname: app.heylucy.app
+    path: '/\.{0,2}/|/\.\.?$'
+    service: http_status:404
+  - hostname: app.heylucy.app
+    path: '^(__PUBLIC_API__)/?$'
+    service: http://127.0.0.1:__WEB_PORT__
+  - hostname: app.heylucy.app
+    path: '(?i)^/+api(/|$)'
+    service: http_status:404
+  - hostname: app.heylucy.app
+    service: http://127.0.0.1:__WEB_PORT__
+  - service: http_status:404

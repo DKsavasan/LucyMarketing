@@ -1,0 +1,931 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`campaign bodies > app_installs, as Reddit's own spec wants it 1`] = `
+[
+  {
+    "body": {
+      "data": {
+        "app_id": "1234567890",
+        "configured_status": "PAUSED",
+        "funding_instrument_id": "1749504",
+        "is_campaign_budget_optimization": false,
+        "name": "Winter candles",
+        "objective": "APP_INSTALLS",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/campaigns",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "data": {
+        "app_id": "1234567890",
+        "bid_strategy": "BIDLESS",
+        "bid_type": "CPM",
+        "campaign_id": "{{ref:campaign}}",
+        "configured_status": "PAUSED",
+        "conversion_pixel_id": "a2_p5z0n8qk50",
+        "end_time": "2027-01-13T14:00:00Z",
+        "goal_type": "DAILY_SPEND",
+        "goal_value": 25500000,
+        "name": "Home scent lovers",
+        "optimization_goal": "MOBILE_CONVERSION_INSTALL",
+        "start_time": "2026-12-14T14:00:00Z",
+        "targeting": {
+          "devices": [
+            {
+              "os": "IOS",
+              "type": "MOBILE",
+            },
+          ],
+          "expand_targeting": false,
+          "gender": "FEMALE",
+          "geolocations": [
+            "US",
+          ],
+          "interests": [
+            "candles_v2",
+            "home_decor_v2",
+          ],
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ad_groups",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Install",
+            "type": "URL",
+            "url": "https://apps.apple.com/app/id1234567890",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "image": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/image-4x5.jpg",
+            },
+            "name": "image-4x5-asset-image-4x5.jpg",
+          },
+          "text_format": "PLAIN_TEXT",
+          "type": "IMAGE",
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-1:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-1:job}}",
+    "dependsOn": [
+      "creative:ad-1:job",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://apps.apple.com/app/id1234567890",
+        "configured_status": "PAUSED",
+        "name": "Slow burn, 60 hours",
+        "post_id": "{{ref:creative:ad-1}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Install",
+            "type": "URL",
+            "url": "https://apps.apple.com/app/id1234567890",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "text_format": "PLAIN_TEXT",
+          "thumbnail": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/poster-9x16.jpg",
+            },
+            "name": "poster-9x16-asset-poster-9x16.jpg",
+          },
+          "type": "VIDEO",
+          "video": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/video-9x16.mp4",
+            },
+            "name": "video-9x16-asset-video-9x16.mp4",
+          },
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-2:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-2:job}}",
+    "dependsOn": [
+      "creative:ad-2:job",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://apps.apple.com/app/id1234567890",
+        "configured_status": "PAUSED",
+        "name": "Pouring a candle",
+        "post_id": "{{ref:creative:ad-2}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > awareness, as Reddit's own spec wants it 1`] = `
+[
+  {
+    "body": {
+      "data": {
+        "configured_status": "PAUSED",
+        "funding_instrument_id": "1749504",
+        "is_campaign_budget_optimization": false,
+        "name": "Winter candles",
+        "objective": "IMPRESSIONS",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/campaigns",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "data": {
+        "bid_strategy": "BIDLESS",
+        "bid_type": "CPM",
+        "campaign_id": "{{ref:campaign}}",
+        "configured_status": "PAUSED",
+        "conversion_pixel_id": "a2_p5z0n8qk50",
+        "end_time": "2027-01-13T14:00:00Z",
+        "goal_type": "DAILY_SPEND",
+        "goal_value": 25500000,
+        "name": "Home scent lovers",
+        "optimization_goal": null,
+        "start_time": "2026-12-14T14:00:00Z",
+        "targeting": {
+          "expand_targeting": false,
+          "gender": "FEMALE",
+          "geolocations": [
+            "US",
+          ],
+          "interests": [
+            "candles_v2",
+            "home_decor_v2",
+          ],
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ad_groups",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Shop Now",
+            "type": "URL",
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "image": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/image-4x5.jpg",
+            },
+            "name": "image-4x5-asset-image-4x5.jpg",
+          },
+          "text_format": "PLAIN_TEXT",
+          "type": "IMAGE",
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-1:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-1:job}}",
+    "dependsOn": [
+      "creative:ad-1:job",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+        "configured_status": "PAUSED",
+        "name": "Slow burn, 60 hours",
+        "post_id": "{{ref:creative:ad-1}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Shop Now",
+            "type": "URL",
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "text_format": "PLAIN_TEXT",
+          "thumbnail": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/poster-9x16.jpg",
+            },
+            "name": "poster-9x16-asset-poster-9x16.jpg",
+          },
+          "type": "VIDEO",
+          "video": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/video-9x16.mp4",
+            },
+            "name": "video-9x16-asset-video-9x16.mp4",
+          },
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-2:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-2:job}}",
+    "dependsOn": [
+      "creative:ad-2:job",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+        "configured_status": "PAUSED",
+        "name": "Pouring a candle",
+        "post_id": "{{ref:creative:ad-2}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > leads, as Reddit's own spec wants it 1`] = `
+[
+  {
+    "body": {
+      "data": {
+        "configured_status": "PAUSED",
+        "funding_instrument_id": "1749504",
+        "is_campaign_budget_optimization": false,
+        "name": "Winter candles",
+        "objective": "CONVERSIONS",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/campaigns",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "data": {
+        "bid_strategy": "BIDLESS",
+        "bid_type": "CPM",
+        "campaign_id": "{{ref:campaign}}",
+        "configured_status": "PAUSED",
+        "conversion_pixel_id": "a2_p5z0n8qk50",
+        "end_time": "2027-01-13T14:00:00Z",
+        "goal_type": "DAILY_SPEND",
+        "goal_value": 25500000,
+        "name": "Home scent lovers",
+        "optimization_goal": "LEAD",
+        "start_time": "2026-12-14T14:00:00Z",
+        "targeting": {
+          "expand_targeting": false,
+          "gender": "FEMALE",
+          "geolocations": [
+            "US",
+          ],
+          "interests": [
+            "candles_v2",
+            "home_decor_v2",
+          ],
+        },
+        "view_through_conversion_type": "SEVEN_DAY_CLICKS_ONE_DAY_VIEW",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ad_groups",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Shop Now",
+            "type": "URL",
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "image": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/image-4x5.jpg",
+            },
+            "name": "image-4x5-asset-image-4x5.jpg",
+          },
+          "text_format": "PLAIN_TEXT",
+          "type": "IMAGE",
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-1:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-1:job}}",
+    "dependsOn": [
+      "creative:ad-1:job",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+        "configured_status": "PAUSED",
+        "name": "Slow burn, 60 hours",
+        "post_id": "{{ref:creative:ad-1}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Shop Now",
+            "type": "URL",
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "text_format": "PLAIN_TEXT",
+          "thumbnail": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/poster-9x16.jpg",
+            },
+            "name": "poster-9x16-asset-poster-9x16.jpg",
+          },
+          "type": "VIDEO",
+          "video": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/video-9x16.mp4",
+            },
+            "name": "video-9x16-asset-video-9x16.mp4",
+          },
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-2:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-2:job}}",
+    "dependsOn": [
+      "creative:ad-2:job",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+        "configured_status": "PAUSED",
+        "name": "Pouring a candle",
+        "post_id": "{{ref:creative:ad-2}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > sales, as Reddit's own spec wants it 1`] = `
+[
+  {
+    "body": {
+      "data": {
+        "configured_status": "PAUSED",
+        "funding_instrument_id": "1749504",
+        "is_campaign_budget_optimization": false,
+        "name": "Winter candles",
+        "objective": "CONVERSIONS",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/campaigns",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "data": {
+        "bid_strategy": "BIDLESS",
+        "bid_type": "CPM",
+        "campaign_id": "{{ref:campaign}}",
+        "configured_status": "PAUSED",
+        "conversion_pixel_id": "a2_p5z0n8qk50",
+        "end_time": "2027-01-13T14:00:00Z",
+        "goal_type": "DAILY_SPEND",
+        "goal_value": 25500000,
+        "name": "Home scent lovers",
+        "optimization_goal": "PURCHASE",
+        "start_time": "2026-12-14T14:00:00Z",
+        "targeting": {
+          "expand_targeting": false,
+          "gender": "FEMALE",
+          "geolocations": [
+            "US",
+          ],
+          "interests": [
+            "candles_v2",
+            "home_decor_v2",
+          ],
+        },
+        "view_through_conversion_type": "SEVEN_DAY_CLICKS_ONE_DAY_VIEW",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ad_groups",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Shop Now",
+            "type": "URL",
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "image": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/image-4x5.jpg",
+            },
+            "name": "image-4x5-asset-image-4x5.jpg",
+          },
+          "text_format": "PLAIN_TEXT",
+          "type": "IMAGE",
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-1:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-1:job}}",
+    "dependsOn": [
+      "creative:ad-1:job",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+        "configured_status": "PAUSED",
+        "name": "Slow burn, 60 hours",
+        "post_id": "{{ref:creative:ad-1}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Shop Now",
+            "type": "URL",
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "text_format": "PLAIN_TEXT",
+          "thumbnail": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/poster-9x16.jpg",
+            },
+            "name": "poster-9x16-asset-poster-9x16.jpg",
+          },
+          "type": "VIDEO",
+          "video": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/video-9x16.mp4",
+            },
+            "name": "video-9x16-asset-video-9x16.mp4",
+          },
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-2:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-2:job}}",
+    "dependsOn": [
+      "creative:ad-2:job",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+        "configured_status": "PAUSED",
+        "name": "Pouring a candle",
+        "post_id": "{{ref:creative:ad-2}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > traffic, as Reddit's own spec wants it 1`] = `
+[
+  {
+    "body": {
+      "data": {
+        "configured_status": "PAUSED",
+        "funding_instrument_id": "1749504",
+        "is_campaign_budget_optimization": false,
+        "name": "Winter candles",
+        "objective": "CLICKS",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/campaigns",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "data": {
+        "bid_strategy": "BIDLESS",
+        "bid_type": "CPC",
+        "campaign_id": "{{ref:campaign}}",
+        "configured_status": "PAUSED",
+        "conversion_pixel_id": "a2_p5z0n8qk50",
+        "end_time": "2027-01-13T14:00:00Z",
+        "goal_type": "DAILY_SPEND",
+        "goal_value": 25500000,
+        "name": "Home scent lovers",
+        "optimization_goal": "CLICKS",
+        "start_time": "2026-12-14T14:00:00Z",
+        "targeting": {
+          "expand_targeting": false,
+          "gender": "FEMALE",
+          "geolocations": [
+            "US",
+          ],
+          "interests": [
+            "candles_v2",
+            "home_decor_v2",
+          ],
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ad_groups",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Shop Now",
+            "type": "URL",
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "image": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/image-4x5.jpg",
+            },
+            "name": "image-4x5-asset-image-4x5.jpg",
+          },
+          "text_format": "PLAIN_TEXT",
+          "type": "IMAGE",
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-1:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-1:job}}",
+    "dependsOn": [
+      "creative:ad-1:job",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+        "configured_status": "PAUSED",
+        "name": "Slow burn, 60 hours",
+        "post_id": "{{ref:creative:ad-1}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "data": {
+        "allow_comments": false,
+        "creative": {
+          "body": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "destination": {
+            "call_to_action": "Shop Now",
+            "type": "URL",
+            "url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          },
+          "headline": "Candles that burn for 60 hours",
+          "text_format": "PLAIN_TEXT",
+          "thumbnail": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/poster-9x16.jpg",
+            },
+            "name": "poster-9x16-asset-poster-9x16.jpg",
+          },
+          "type": "VIDEO",
+          "video": {
+            "media": {
+              "type": "URL",
+              "url": "https://media.example.com/video-9x16.mp4",
+            },
+            "name": "video-9x16-asset-video-9x16.mp4",
+          },
+        },
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/profiles/t2_fzjedbrmdv/structured_posts/jobs",
+    "dependsOn": [],
+    "key": "creative:ad-2:job",
+  },
+  {
+    "body": null,
+    "call": "GET https://ads-api.reddit.com/api/v3/structured_posts/jobs/{{ref:creative:ad-2:job}}",
+    "dependsOn": [
+      "creative:ad-2:job",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "data": {
+        "ad_group_id": "{{ref:group:g-1}}",
+        "click_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=reddit&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+        "configured_status": "PAUSED",
+        "name": "Pouring a candle",
+        "post_id": "{{ref:creative:ad-2}}",
+      },
+    },
+    "call": "POST https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/ads",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`reports > writes daily rows with money in millionths and sales in hundredths 1`] = `
+{
+  "apiVersion": "v3",
+  "attribution": "28d_click_1d_view",
+  "breakdown": null,
+  "currency": "USD",
+  "fetchedAt": "2026-12-20T09:30:00.000Z",
+  "granularity": "day",
+  "level": "ad",
+  "platform": "reddit",
+  "request": {
+    "body": {
+      "data": {
+        "breakdowns": [
+          "AD_ID",
+          "DATE",
+        ],
+        "ends_at": "2026-12-20T00:00:00Z",
+        "fields": [
+          "IMPRESSIONS",
+          "CLICKS",
+          "SPEND",
+          "CTR",
+          "CPC",
+          "ECPM",
+          "CURRENCY",
+          "ENGAGED_CLICK",
+          "REACH",
+          "FREQUENCY",
+          "VIDEO_STARTED",
+          "VIDEO_WATCHED_3_SECONDS",
+          "VIDEO_WATCHED_5_SECONDS",
+          "VIDEO_WATCHED_10_SECONDS",
+          "VIDEO_VIEWABLE_WATCHED_15_SECONDS",
+          "VIDEO_WATCHED_25_PERCENT",
+          "VIDEO_WATCHED_50_PERCENT",
+          "VIDEO_WATCHED_75_PERCENT",
+          "VIDEO_WATCHED_100_PERCENT",
+          "CONVERSION_PURCHASE_CLICKS",
+          "CONVERSION_PURCHASE_VIEWS",
+          "CONVERSION_PURCHASE_TOTAL_VALUE",
+          "CONVERSION_ROAS",
+          "KEY_CONVERSION_TOTAL_COUNT",
+        ],
+        "filter": "ad:id==2100000000000000001",
+        "starts_at": "2026-12-18T00:00:00Z",
+        "time_zone_id": "America/New_York",
+      },
+    },
+    "method": "POST",
+    "url": "https://ads-api.reddit.com/api/v3/ad_accounts/a2_p5z0n8qk50/reports?page.size=1000",
+  },
+  "response": {
+    "data": {
+      "metrics": [
+        {
+          "ad_id": "2100000000000000001",
+          "clicks": 44,
+          "comment_submissions": 3,
+          "conversion_purchase_clicks": 4,
+          "conversion_purchase_total_value": 21250,
+          "conversion_purchase_views": 1,
+          "conversion_roas": 8.54443104141536,
+          "cpc": 565227,
+          "ctr": 0.014102564102564103,
+          "currency": "USD",
+          "date": "2026-12-18",
+          "ecpm": 7971154,
+          "engaged_click": null,
+          "frequency": 1.1773584905660377,
+          "impressions": 3120,
+          "key_conversion_total_count": 5,
+          "reach": 2650,
+          "spend": 24870000,
+          "upvotes": 20,
+          "video_started": 2400,
+          "video_viewable_watched_15_seconds": null,
+          "video_watched_100_percent": 190,
+          "video_watched_10_seconds": null,
+          "video_watched_25_percent": 900,
+          "video_watched_3_seconds": 1010,
+          "video_watched_50_percent": 520,
+          "video_watched_5_seconds": 700,
+          "video_watched_75_percent": 310,
+        },
+      ],
+    },
+    "pagination": {
+      "page_index": 0,
+      "total_count": 1,
+    },
+  },
+}
+`;

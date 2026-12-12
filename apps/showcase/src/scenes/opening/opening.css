@@ -1,0 +1,20 @@
+/* Motion for the first two scenes. Pause and speed reach it through --play and --speed. */
+.op-unfold { animation: op-unfold calc(620ms / var(--speed, 1)) cubic-bezier(.2, .8, .2, 1) both; animation-play-state: var(--play, running); }
+@keyframes op-unfold { from { clip-path: inset(100% 0 0 0); } to { clip-path: inset(0 0 0 0); } }
+.op-rise { animation: op-rise calc(520ms / var(--speed, 1)) cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--d, 0ms) / var(--speed, 1)); animation-play-state: var(--play, running); }
+@keyframes op-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+.op-move { transition-duration: calc(760ms / var(--speed, 1)); transition-timing-function: cubic-bezier(.3, .75, .2, 1); }
+.op-caret { display: inline-block; animation: op-caret 1s steps(1) infinite; }
+@keyframes op-caret { 50% { opacity: 0; } }
+/* The customer's colour covers the room once, then folds into the line everything stands on */
+.op-flood { animation: op-flood calc(2500ms / var(--speed, 1)) both; animation-play-state: var(--play, running); }
+@keyframes op-flood {
+  0% { clip-path: circle(0 at var(--x) var(--y)); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
+  27% { clip-path: circle(150% at var(--x) var(--y)); animation-timing-function: step-end; }
+  28% { clip-path: inset(0 0 0 0); }
+  72% { clip-path: inset(0 0 0 0); animation-timing-function: cubic-bezier(.7, 0, .2, 1); }
+  100% { clip-path: inset(var(--y) 0 calc(100% - var(--y)) 0); }
+}
+.op-flood-words { animation: op-flood-words calc(2500ms / var(--speed, 1)) both; animation-play-state: var(--play, running); }
+@keyframes op-flood-words { 0%, 20% { opacity: 0; transform: translateY(24px); } 34%, 68% { opacity: 1; transform: none; } 78%, 100% { opacity: 0; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .op-unfold, .op-rise { animation: none; } .op-flood { display: none; } }

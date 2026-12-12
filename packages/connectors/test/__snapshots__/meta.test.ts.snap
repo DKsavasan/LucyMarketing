@@ -1,0 +1,1937 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`campaign bodies > app_installs 1`] = `
+[
+  {
+    "body": {
+      "buying_type": "AUCTION",
+      "is_adset_budget_sharing_enabled": false,
+      "name": "Winter candles",
+      "objective": "OUTCOME_APP_PROMOTION",
+      "promoted_object": {
+        "application_id": "5108134199154043",
+        "object_store_url": "https://apps.apple.com/app/id1234567890",
+      },
+      "special_ad_categories": [],
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/campaigns application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "billing_event": "IMPRESSIONS",
+      "campaign_id": "{{ref:campaign}}",
+      "daily_budget": 2550,
+      "end_time": "2027-01-13T09:00:00-0500",
+      "name": "Home scent lovers",
+      "optimization_goal": "APP_INSTALLS",
+      "promoted_object": {
+        "application_id": "5108134199154043",
+        "object_store_url": "https://apps.apple.com/app/id1234567890",
+      },
+      "start_time": "2026-12-14T09:00:00-0500",
+      "status": "PAUSED",
+      "targeting": {
+        "age_max": 54,
+        "age_min": 25,
+        "device_platforms": [
+          "mobile",
+        ],
+        "flexible_spec": [
+          {
+            "interests": [
+              {
+                "id": "6003631725035",
+                "name": "Candles",
+              },
+              {
+                "id": "6003455788974",
+                "name": "Home decor",
+              },
+            ],
+          },
+        ],
+        "genders": [
+          2,
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "location_types": [
+            "home",
+            "recent",
+          ],
+        },
+        "targeting_automation": {
+          "advantage_audience": 0,
+        },
+        "user_os": [
+          "iOS",
+        ],
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adsets application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-1x1-asset-image-1x1.jpg",
+        "from": "https://media.example.com/image-1x1.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-1x1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-4x5-asset-image-4x5.jpg",
+        "from": "https://media.example.com/image-4x5.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-4x5",
+  },
+  {
+    "body": {
+      "asset_feed_spec": {
+        "ad_formats": [
+          "SINGLE_IMAGE",
+        ],
+        "asset_customization_rules": [
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "story",
+                "facebook_reels",
+              ],
+              "instagram_positions": [
+                "story",
+                "reels",
+                "profile_reels",
+              ],
+              "publisher_platforms": [
+                "facebook",
+                "instagram",
+              ],
+            },
+            "image_label": {
+              "name": "stories_and_reels",
+            },
+            "priority": 1,
+          },
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "right_hand_column",
+                "marketplace",
+                "search",
+              ],
+              "publisher_platforms": [
+                "facebook",
+              ],
+            },
+            "image_label": {
+              "name": "search_and_column",
+            },
+            "priority": 2,
+          },
+          {
+            "customization_spec": {
+              "age_max": 65,
+              "age_min": 13,
+            },
+            "image_label": {
+              "name": "feeds",
+            },
+            "priority": 3,
+          },
+        ],
+        "bodies": [
+          {
+            "text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          },
+        ],
+        "call_to_action_types": [
+          "INSTALL_MOBILE_APP",
+        ],
+        "images": [
+          {
+            "adlabels": [
+              {
+                "name": "stories_and_reels",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-9x16}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "search_and_column",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-1x1}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "feeds",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-4x5}}",
+          },
+        ],
+        "link_urls": [
+          {
+            "website_url": "https://apps.apple.com/app/id1234567890",
+          },
+        ],
+        "optimization_type": "PLACEMENT",
+        "titles": [
+          {
+            "text": "Candles that burn for 60 hours",
+          },
+        ],
+      },
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Slow burn, 60 hours",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-1x1",
+      "media:asset-image-4x5",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-1}}",
+      },
+      "name": "Slow burn, 60 hours",
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "file_url": "https://media.example.com/video-9x16.mp4",
+      "name": "video-9x16-asset-video-9x16.mp4",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/advideos application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "poster-9x16-asset-poster-9x16.jpg",
+        "from": "https://media.example.com/poster-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Pouring a candle",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+        "video_data": {
+          "call_to_action": {
+            "type": "INSTALL_MOBILE_APP",
+            "value": {
+              "link": "https://apps.apple.com/app/id1234567890",
+            },
+          },
+          "image_hash": "{{ref:media:asset-poster-9x16}}",
+          "message": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "title": "Candles that burn for 60 hours",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-2}}",
+      },
+      "name": "Pouring a candle",
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > awareness 1`] = `
+[
+  {
+    "body": {
+      "buying_type": "AUCTION",
+      "is_adset_budget_sharing_enabled": false,
+      "name": "Winter candles",
+      "objective": "OUTCOME_AWARENESS",
+      "special_ad_categories": [],
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/campaigns application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "billing_event": "IMPRESSIONS",
+      "campaign_id": "{{ref:campaign}}",
+      "daily_budget": 2550,
+      "end_time": "2027-01-13T09:00:00-0500",
+      "name": "Home scent lovers",
+      "optimization_goal": "REACH",
+      "promoted_object": {
+        "page_id": "109764551857323",
+      },
+      "start_time": "2026-12-14T09:00:00-0500",
+      "status": "PAUSED",
+      "targeting": {
+        "age_max": 54,
+        "age_min": 25,
+        "flexible_spec": [
+          {
+            "interests": [
+              {
+                "id": "6003631725035",
+                "name": "Candles",
+              },
+              {
+                "id": "6003455788974",
+                "name": "Home decor",
+              },
+            ],
+          },
+        ],
+        "genders": [
+          2,
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "location_types": [
+            "home",
+            "recent",
+          ],
+        },
+        "targeting_automation": {
+          "advantage_audience": 0,
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adsets application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-1x1-asset-image-1x1.jpg",
+        "from": "https://media.example.com/image-1x1.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-1x1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-4x5-asset-image-4x5.jpg",
+        "from": "https://media.example.com/image-4x5.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-4x5",
+  },
+  {
+    "body": {
+      "asset_feed_spec": {
+        "ad_formats": [
+          "SINGLE_IMAGE",
+        ],
+        "asset_customization_rules": [
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "story",
+                "facebook_reels",
+              ],
+              "instagram_positions": [
+                "story",
+                "reels",
+                "profile_reels",
+              ],
+              "publisher_platforms": [
+                "facebook",
+                "instagram",
+              ],
+            },
+            "image_label": {
+              "name": "stories_and_reels",
+            },
+            "priority": 1,
+          },
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "right_hand_column",
+                "marketplace",
+                "search",
+              ],
+              "publisher_platforms": [
+                "facebook",
+              ],
+            },
+            "image_label": {
+              "name": "search_and_column",
+            },
+            "priority": 2,
+          },
+          {
+            "customization_spec": {
+              "age_max": 65,
+              "age_min": 13,
+            },
+            "image_label": {
+              "name": "feeds",
+            },
+            "priority": 3,
+          },
+        ],
+        "bodies": [
+          {
+            "text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          },
+        ],
+        "call_to_action_types": [
+          "SHOP_NOW",
+        ],
+        "images": [
+          {
+            "adlabels": [
+              {
+                "name": "stories_and_reels",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-9x16}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "search_and_column",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-1x1}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "feeds",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-4x5}}",
+          },
+        ],
+        "link_urls": [
+          {
+            "website_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=meta&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+        ],
+        "optimization_type": "PLACEMENT",
+        "titles": [
+          {
+            "text": "Candles that burn for 60 hours",
+          },
+        ],
+      },
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Slow burn, 60 hours",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-1x1",
+      "media:asset-image-4x5",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-1}}",
+      },
+      "name": "Slow burn, 60 hours",
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "file_url": "https://media.example.com/video-9x16.mp4",
+      "name": "video-9x16-asset-video-9x16.mp4",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/advideos application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "poster-9x16-asset-poster-9x16.jpg",
+        "from": "https://media.example.com/poster-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Pouring a candle",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+        "video_data": {
+          "call_to_action": {
+            "type": "SHOP_NOW",
+            "value": {
+              "link": "https://shop.harborcandles.com/soy?ref=home&utm_source=meta&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+            },
+          },
+          "image_hash": "{{ref:media:asset-poster-9x16}}",
+          "message": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "title": "Candles that burn for 60 hours",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-2}}",
+      },
+      "name": "Pouring a candle",
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > leads 1`] = `
+[
+  {
+    "body": {
+      "buying_type": "AUCTION",
+      "is_adset_budget_sharing_enabled": false,
+      "name": "Winter candles",
+      "objective": "OUTCOME_LEADS",
+      "special_ad_categories": [],
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/campaigns application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "attribution_spec": [
+        {
+          "event_type": "CLICK_THROUGH",
+          "window_days": 7,
+        },
+        {
+          "event_type": "VIEW_THROUGH",
+          "window_days": 1,
+        },
+      ],
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "billing_event": "IMPRESSIONS",
+      "campaign_id": "{{ref:campaign}}",
+      "daily_budget": 2550,
+      "destination_type": "WEBSITE",
+      "end_time": "2027-01-13T09:00:00-0500",
+      "name": "Home scent lovers",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "promoted_object": {
+        "custom_event_type": "LEAD",
+        "pixel_id": "8793120182408931",
+      },
+      "start_time": "2026-12-14T09:00:00-0500",
+      "status": "PAUSED",
+      "targeting": {
+        "age_max": 54,
+        "age_min": 25,
+        "flexible_spec": [
+          {
+            "interests": [
+              {
+                "id": "6003631725035",
+                "name": "Candles",
+              },
+              {
+                "id": "6003455788974",
+                "name": "Home decor",
+              },
+            ],
+          },
+        ],
+        "genders": [
+          2,
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "location_types": [
+            "home",
+            "recent",
+          ],
+        },
+        "targeting_automation": {
+          "advantage_audience": 0,
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adsets application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-1x1-asset-image-1x1.jpg",
+        "from": "https://media.example.com/image-1x1.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-1x1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-4x5-asset-image-4x5.jpg",
+        "from": "https://media.example.com/image-4x5.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-4x5",
+  },
+  {
+    "body": {
+      "asset_feed_spec": {
+        "ad_formats": [
+          "SINGLE_IMAGE",
+        ],
+        "asset_customization_rules": [
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "story",
+                "facebook_reels",
+              ],
+              "instagram_positions": [
+                "story",
+                "reels",
+                "profile_reels",
+              ],
+              "publisher_platforms": [
+                "facebook",
+                "instagram",
+              ],
+            },
+            "image_label": {
+              "name": "stories_and_reels",
+            },
+            "priority": 1,
+          },
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "right_hand_column",
+                "marketplace",
+                "search",
+              ],
+              "publisher_platforms": [
+                "facebook",
+              ],
+            },
+            "image_label": {
+              "name": "search_and_column",
+            },
+            "priority": 2,
+          },
+          {
+            "customization_spec": {
+              "age_max": 65,
+              "age_min": 13,
+            },
+            "image_label": {
+              "name": "feeds",
+            },
+            "priority": 3,
+          },
+        ],
+        "bodies": [
+          {
+            "text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          },
+        ],
+        "call_to_action_types": [
+          "SHOP_NOW",
+        ],
+        "images": [
+          {
+            "adlabels": [
+              {
+                "name": "stories_and_reels",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-9x16}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "search_and_column",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-1x1}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "feeds",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-4x5}}",
+          },
+        ],
+        "link_urls": [
+          {
+            "website_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=meta&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+        ],
+        "optimization_type": "PLACEMENT",
+        "titles": [
+          {
+            "text": "Candles that burn for 60 hours",
+          },
+        ],
+      },
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Slow burn, 60 hours",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-1x1",
+      "media:asset-image-4x5",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "conversion_domain": "harborcandles.com",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-1}}",
+      },
+      "name": "Slow burn, 60 hours",
+      "status": "PAUSED",
+      "tracking_specs": [
+        {
+          "action.type": [
+            "offsite_conversion",
+          ],
+          "fb_pixel": [
+            "8793120182408931",
+          ],
+        },
+      ],
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "file_url": "https://media.example.com/video-9x16.mp4",
+      "name": "video-9x16-asset-video-9x16.mp4",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/advideos application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "poster-9x16-asset-poster-9x16.jpg",
+        "from": "https://media.example.com/poster-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Pouring a candle",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+        "video_data": {
+          "call_to_action": {
+            "type": "SHOP_NOW",
+            "value": {
+              "link": "https://shop.harborcandles.com/soy?ref=home&utm_source=meta&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+            },
+          },
+          "image_hash": "{{ref:media:asset-poster-9x16}}",
+          "message": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "title": "Candles that burn for 60 hours",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "conversion_domain": "harborcandles.com",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-2}}",
+      },
+      "name": "Pouring a candle",
+      "status": "PAUSED",
+      "tracking_specs": [
+        {
+          "action.type": [
+            "offsite_conversion",
+          ],
+          "fb_pixel": [
+            "8793120182408931",
+          ],
+        },
+      ],
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > sales 1`] = `
+[
+  {
+    "body": {
+      "buying_type": "AUCTION",
+      "is_adset_budget_sharing_enabled": false,
+      "name": "Winter candles",
+      "objective": "OUTCOME_SALES",
+      "special_ad_categories": [],
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/campaigns application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "attribution_spec": [
+        {
+          "event_type": "CLICK_THROUGH",
+          "window_days": 7,
+        },
+        {
+          "event_type": "VIEW_THROUGH",
+          "window_days": 1,
+        },
+      ],
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "billing_event": "IMPRESSIONS",
+      "campaign_id": "{{ref:campaign}}",
+      "daily_budget": 2550,
+      "destination_type": "WEBSITE",
+      "end_time": "2027-01-13T09:00:00-0500",
+      "name": "Home scent lovers",
+      "optimization_goal": "OFFSITE_CONVERSIONS",
+      "promoted_object": {
+        "custom_event_type": "PURCHASE",
+        "pixel_id": "8793120182408931",
+      },
+      "start_time": "2026-12-14T09:00:00-0500",
+      "status": "PAUSED",
+      "targeting": {
+        "age_max": 54,
+        "age_min": 25,
+        "flexible_spec": [
+          {
+            "interests": [
+              {
+                "id": "6003631725035",
+                "name": "Candles",
+              },
+              {
+                "id": "6003455788974",
+                "name": "Home decor",
+              },
+            ],
+          },
+        ],
+        "genders": [
+          2,
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "location_types": [
+            "home",
+            "recent",
+          ],
+        },
+        "targeting_automation": {
+          "advantage_audience": 0,
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adsets application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-1x1-asset-image-1x1.jpg",
+        "from": "https://media.example.com/image-1x1.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-1x1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-4x5-asset-image-4x5.jpg",
+        "from": "https://media.example.com/image-4x5.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-4x5",
+  },
+  {
+    "body": {
+      "asset_feed_spec": {
+        "ad_formats": [
+          "SINGLE_IMAGE",
+        ],
+        "asset_customization_rules": [
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "story",
+                "facebook_reels",
+              ],
+              "instagram_positions": [
+                "story",
+                "reels",
+                "profile_reels",
+              ],
+              "publisher_platforms": [
+                "facebook",
+                "instagram",
+              ],
+            },
+            "image_label": {
+              "name": "stories_and_reels",
+            },
+            "priority": 1,
+          },
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "right_hand_column",
+                "marketplace",
+                "search",
+              ],
+              "publisher_platforms": [
+                "facebook",
+              ],
+            },
+            "image_label": {
+              "name": "search_and_column",
+            },
+            "priority": 2,
+          },
+          {
+            "customization_spec": {
+              "age_max": 65,
+              "age_min": 13,
+            },
+            "image_label": {
+              "name": "feeds",
+            },
+            "priority": 3,
+          },
+        ],
+        "bodies": [
+          {
+            "text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          },
+        ],
+        "call_to_action_types": [
+          "SHOP_NOW",
+        ],
+        "images": [
+          {
+            "adlabels": [
+              {
+                "name": "stories_and_reels",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-9x16}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "search_and_column",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-1x1}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "feeds",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-4x5}}",
+          },
+        ],
+        "link_urls": [
+          {
+            "website_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=meta&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+        ],
+        "optimization_type": "PLACEMENT",
+        "titles": [
+          {
+            "text": "Candles that burn for 60 hours",
+          },
+        ],
+      },
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Slow burn, 60 hours",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-1x1",
+      "media:asset-image-4x5",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "conversion_domain": "harborcandles.com",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-1}}",
+      },
+      "name": "Slow burn, 60 hours",
+      "status": "PAUSED",
+      "tracking_specs": [
+        {
+          "action.type": [
+            "offsite_conversion",
+          ],
+          "fb_pixel": [
+            "8793120182408931",
+          ],
+        },
+      ],
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "file_url": "https://media.example.com/video-9x16.mp4",
+      "name": "video-9x16-asset-video-9x16.mp4",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/advideos application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "poster-9x16-asset-poster-9x16.jpg",
+        "from": "https://media.example.com/poster-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Pouring a candle",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+        "video_data": {
+          "call_to_action": {
+            "type": "SHOP_NOW",
+            "value": {
+              "link": "https://shop.harborcandles.com/soy?ref=home&utm_source=meta&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+            },
+          },
+          "image_hash": "{{ref:media:asset-poster-9x16}}",
+          "message": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "title": "Candles that burn for 60 hours",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "conversion_domain": "harborcandles.com",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-2}}",
+      },
+      "name": "Pouring a candle",
+      "status": "PAUSED",
+      "tracking_specs": [
+        {
+          "action.type": [
+            "offsite_conversion",
+          ],
+          "fb_pixel": [
+            "8793120182408931",
+          ],
+        },
+      ],
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > traffic 1`] = `
+[
+  {
+    "body": {
+      "buying_type": "AUCTION",
+      "is_adset_budget_sharing_enabled": false,
+      "name": "Winter candles",
+      "objective": "OUTCOME_TRAFFIC",
+      "special_ad_categories": [],
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/campaigns application/json",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "bid_strategy": "LOWEST_COST_WITHOUT_CAP",
+      "billing_event": "IMPRESSIONS",
+      "campaign_id": "{{ref:campaign}}",
+      "daily_budget": 2550,
+      "destination_type": "WEBSITE",
+      "end_time": "2027-01-13T09:00:00-0500",
+      "name": "Home scent lovers",
+      "optimization_goal": "LANDING_PAGE_VIEWS",
+      "start_time": "2026-12-14T09:00:00-0500",
+      "status": "PAUSED",
+      "targeting": {
+        "age_max": 54,
+        "age_min": 25,
+        "flexible_spec": [
+          {
+            "interests": [
+              {
+                "id": "6003631725035",
+                "name": "Candles",
+              },
+              {
+                "id": "6003455788974",
+                "name": "Home decor",
+              },
+            ],
+          },
+        ],
+        "genders": [
+          2,
+        ],
+        "geo_locations": {
+          "countries": [
+            "US",
+          ],
+          "location_types": [
+            "home",
+            "recent",
+          ],
+        },
+        "targeting_automation": {
+          "advantage_audience": 0,
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adsets application/json",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-9x16-asset-image-9x16.jpg",
+        "from": "https://media.example.com/image-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-1x1-asset-image-1x1.jpg",
+        "from": "https://media.example.com/image-1x1.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-1x1",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "image-4x5-asset-image-4x5.jpg",
+        "from": "https://media.example.com/image-4x5.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-image-4x5",
+  },
+  {
+    "body": {
+      "asset_feed_spec": {
+        "ad_formats": [
+          "SINGLE_IMAGE",
+        ],
+        "asset_customization_rules": [
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "story",
+                "facebook_reels",
+              ],
+              "instagram_positions": [
+                "story",
+                "reels",
+                "profile_reels",
+              ],
+              "publisher_platforms": [
+                "facebook",
+                "instagram",
+              ],
+            },
+            "image_label": {
+              "name": "stories_and_reels",
+            },
+            "priority": 1,
+          },
+          {
+            "customization_spec": {
+              "facebook_positions": [
+                "right_hand_column",
+                "marketplace",
+                "search",
+              ],
+              "publisher_platforms": [
+                "facebook",
+              ],
+            },
+            "image_label": {
+              "name": "search_and_column",
+            },
+            "priority": 2,
+          },
+          {
+            "customization_spec": {
+              "age_max": 65,
+              "age_min": 13,
+            },
+            "image_label": {
+              "name": "feeds",
+            },
+            "priority": 3,
+          },
+        ],
+        "bodies": [
+          {
+            "text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          },
+        ],
+        "call_to_action_types": [
+          "SHOP_NOW",
+        ],
+        "images": [
+          {
+            "adlabels": [
+              {
+                "name": "stories_and_reels",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-9x16}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "search_and_column",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-1x1}}",
+          },
+          {
+            "adlabels": [
+              {
+                "name": "feeds",
+              },
+            ],
+            "hash": "{{ref:media:asset-image-4x5}}",
+          },
+        ],
+        "link_urls": [
+          {
+            "website_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=meta&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          },
+        ],
+        "optimization_type": "PLACEMENT",
+        "titles": [
+          {
+            "text": "Candles that burn for 60 hours",
+          },
+        ],
+      },
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Slow burn, 60 hours",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-image-9x16",
+      "media:asset-image-1x1",
+      "media:asset-image-4x5",
+    ],
+    "key": "creative:ad-1",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-1}}",
+      },
+      "name": "Slow burn, 60 hours",
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-1",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "file_url": "https://media.example.com/video-9x16.mp4",
+      "name": "video-9x16-asset-video-9x16.mp4",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/advideos application/json",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "filename": {
+        "contentType": "image/jpeg",
+        "file": "poster-9x16-asset-poster-9x16.jpg",
+        "from": "https://media.example.com/poster-9x16.jpg",
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adimages multipart/form-data",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "contextual_multi_ads": {
+        "enroll_status": "OPT_OUT",
+      },
+      "degrees_of_freedom_spec": {
+        "creative_features_spec": {
+          "adapt_to_placement": {
+            "enroll_status": "OPT_OUT",
+          },
+          "product_extensions": {
+            "enroll_status": "OPT_OUT",
+          },
+        },
+      },
+      "name": "Pouring a candle",
+      "object_story_spec": {
+        "instagram_user_id": "17841498337174337",
+        "page_id": "109764551857323",
+        "video_data": {
+          "call_to_action": {
+            "type": "SHOP_NOW",
+            "value": {
+              "link": "https://shop.harborcandles.com/soy?ref=home&utm_source=meta&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+            },
+          },
+          "image_hash": "{{ref:media:asset-poster-9x16}}",
+          "message": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "title": "Candles that burn for 60 hours",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      },
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/adcreatives application/json",
+    "dependsOn": [
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "creative:ad-2",
+  },
+  {
+    "body": {
+      "adset_id": "{{ref:group:g-1}}",
+      "creative": {
+        "creative_id": "{{ref:creative:ad-2}}",
+      },
+      "name": "Pouring a candle",
+      "status": "PAUSED",
+    },
+    "call": "POST https://graph.facebook.com/v27.0/act_1813146668588787/ads application/json",
+    "dependsOn": [
+      "group:g-1",
+      "creative:ad-2",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`reports > writes Insights rows and reads the same numbers back 1`] = `
+{
+  "data": [
+    {
+      "account_currency": "USD",
+      "action_values": [
+        {
+          "1d_view": "42.50",
+          "7d_click": "170.00",
+          "action_type": "purchase",
+          "value": "212.50",
+        },
+        {
+          "1d_view": "42.50",
+          "7d_click": "170.00",
+          "action_type": "omni_purchase",
+          "value": "212.50",
+        },
+        {
+          "1d_view": "42.50",
+          "7d_click": "170.00",
+          "action_type": "offsite_conversion.fb_pixel_purchase",
+          "value": "212.50",
+        },
+      ],
+      "actions": [
+        {
+          "action_type": "link_click",
+          "value": "44",
+        },
+        {
+          "action_type": "landing_page_view",
+          "value": "36",
+        },
+        {
+          "action_type": "omni_landing_page_view",
+          "value": "36",
+        },
+        {
+          "action_type": "add_to_cart",
+          "value": "11",
+        },
+        {
+          "action_type": "offsite_conversion.fb_pixel_add_to_cart",
+          "value": "11",
+        },
+        {
+          "action_type": "post_reaction",
+          "value": "20",
+        },
+        {
+          "action_type": "comment",
+          "value": "3",
+        },
+        {
+          "action_type": "post",
+          "value": "4",
+        },
+        {
+          "action_type": "onsite_conversion.post_save",
+          "value": "6",
+        },
+        {
+          "action_type": "follow",
+          "value": "2",
+        },
+        {
+          "action_type": "post_engagement",
+          "value": "2477",
+        },
+        {
+          "action_type": "page_engagement",
+          "value": "2479",
+        },
+        {
+          "action_type": "video_view",
+          "value": "1010",
+        },
+        {
+          "1d_view": "1",
+          "7d_click": "4",
+          "action_type": "purchase",
+          "value": "5",
+        },
+        {
+          "1d_view": "1",
+          "7d_click": "4",
+          "action_type": "omni_purchase",
+          "value": "5",
+        },
+        {
+          "1d_view": "1",
+          "7d_click": "4",
+          "action_type": "offsite_conversion.fb_pixel_purchase",
+          "value": "5",
+        },
+      ],
+      "ad_id": "1",
+      "attribution_setting": "7d_click_1d_view",
+      "clicks": "61",
+      "cost_per_result": [
+        {
+          "indicator": "actions:offsite_conversion.fb_pixel_purchase",
+          "values": [
+            {
+              "attribution_windows": [
+                "default",
+              ],
+              "value": "4.974000",
+            },
+          ],
+        },
+      ],
+      "cpc": "0.407705",
+      "cpm": "7.971154",
+      "ctr": "1.955128",
+      "date_start": "2026-12-18",
+      "date_stop": "2026-12-18",
+      "frequency": "1.177358",
+      "impressions": "3120",
+      "inline_link_clicks": "44",
+      "inline_post_engagement": "2477",
+      "outbound_clicks": [
+        {
+          "action_type": "outbound_click",
+          "value": "44",
+        },
+      ],
+      "purchase_roas": [
+        {
+          "action_type": "omni_purchase",
+          "value": "8.544431",
+        },
+      ],
+      "reach": "2650",
+      "results": [
+        {
+          "indicator": "actions:offsite_conversion.fb_pixel_purchase",
+          "values": [
+            {
+              "attribution_windows": [
+                "default",
+              ],
+              "value": "5",
+            },
+          ],
+        },
+      ],
+      "spend": "24.87",
+      "video_6_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "610",
+        },
+      ],
+      "video_avg_time_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "3.80",
+        },
+      ],
+      "video_continuous_2_sec_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "1300",
+        },
+      ],
+      "video_p100_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "190",
+        },
+      ],
+      "video_p25_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "900",
+        },
+      ],
+      "video_p50_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "520",
+        },
+      ],
+      "video_p75_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "310",
+        },
+      ],
+      "video_play_actions": [
+        {
+          "action_type": "video_view",
+          "value": "2400",
+        },
+      ],
+      "video_thruplay_watched_actions": [
+        {
+          "action_type": "video_view",
+          "value": "190",
+        },
+      ],
+    },
+  ],
+  "paging": {
+    "cursors": {
+      "after": "cGFnZTox",
+      "before": "cGFnZTow",
+    },
+  },
+}
+`;

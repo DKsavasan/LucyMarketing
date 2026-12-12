@@ -1,0 +1,1563 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`campaign bodies > app_installs 1`] = `
+[
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "app_promotion_type": "APP_INSTALL",
+      "budget_mode": "BUDGET_MODE_INFINITE",
+      "budget_optimize_on": false,
+      "campaign_name": "Winter candles",
+      "objective_type": "APP_PROMOTION",
+      "operation_status": "DISABLE",
+      "request_id": "124606727684872069",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/campaign/create/",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adgroup_name": "Home scent lovers",
+      "advertiser_id": "7777107929486867639",
+      "age_groups": [
+        "AGE_25_34",
+        "AGE_35_44",
+        "AGE_45_54",
+      ],
+      "app_id": "7486249314945051438",
+      "bid_type": "BID_TYPE_NO_BID",
+      "billing_event": "OCPM",
+      "budget": 25.5,
+      "budget_mode": "BUDGET_MODE_DAY",
+      "campaign_id": "{{ref:campaign}}",
+      "gender": "GENDER_FEMALE",
+      "interest_category_ids": [
+        "24153",
+        "27661",
+      ],
+      "location_ids": [
+        "6252001",
+      ],
+      "operation_status": "DISABLE",
+      "optimization_goal": "INSTALL",
+      "pacing": "PACING_MODE_SMOOTH",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": [
+        "PLACEMENT_TIKTOK",
+      ],
+      "promotion_type": "APP_IOS",
+      "schedule_end_time": "2027-01-13 14:00:00",
+      "schedule_start_time": "2026-12-14 14:00:00",
+      "schedule_type": "SCHEDULE_START_END",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/adgroup/create/",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "image-9x16-asset-image-9x16.jpg",
+      "image_url": "https://media.example.com/image-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/file/music/get/?advertiser_id=7777107929486867639&music_scene=CAROUSEL_ADS",
+    "dependsOn": [],
+    "key": "media:music",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "CAROUSEL_ADS",
+          "ad_name": "Slow burn, 60 hours",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-image-9x16}}",
+          ],
+          "landing_page_url": "https://apps.apple.com/app/id1234567890",
+          "music_id": "{{ref:media:music}}",
+          "operation_status": "DISABLE",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-image-9x16",
+      "media:music",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "video-9x16-asset-video-9x16.mp4",
+      "upload_type": "UPLOAD_BY_URL",
+      "video_url": "https://media.example.com/video-9x16.mp4",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/video/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "poster-9x16-asset-poster-9x16.jpg",
+      "image_url": "https://media.example.com/poster-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "SINGLE_VIDEO",
+          "ad_name": "Pouring a candle",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-poster-9x16}}",
+          ],
+          "landing_page_url": "https://apps.apple.com/app/id1234567890",
+          "operation_status": "DISABLE",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > app_installs from the day TikTok only takes Smart+ 1`] = `
+[
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "app_promotion_type": "APP_INSTALL",
+      "budget_mode": "BUDGET_MODE_INFINITE",
+      "budget_optimize_on": false,
+      "campaign_name": "Winter candles",
+      "objective_type": "APP_PROMOTION",
+      "operation_status": "DISABLE",
+      "request_id": "124606727684872069",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/create/",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adgroup_name": "Home scent lovers",
+      "advertiser_id": "7777107929486867639",
+      "app_id": "7486249314945051438",
+      "bid_type": "BID_TYPE_NO_BID",
+      "billing_event": "OCPM",
+      "budget": 25.5,
+      "budget_mode": "BUDGET_MODE_DAY",
+      "campaign_id": "{{ref:campaign}}",
+      "operation_status": "DISABLE",
+      "optimization_goal": "INSTALL",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": [
+        "PLACEMENT_TIKTOK",
+      ],
+      "promotion_type": "APP_IOS",
+      "request_id": "157626695391785128",
+      "schedule_end_time": "2027-02-04 14:00:00",
+      "schedule_start_time": "2027-01-05 14:00:00",
+      "schedule_type": "SCHEDULE_START_END",
+      "targeting_optimization_mode": "MANUAL",
+      "targeting_spec": {
+        "age_groups": [
+          "AGE_25_34",
+          "AGE_35_44",
+          "AGE_45_54",
+        ],
+        "gender": "GENDER_FEMALE",
+        "interest_category_ids": [
+          "24153",
+          "27661",
+        ],
+        "location_ids": [
+          "6252001",
+        ],
+      },
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "image-9x16-asset-image-9x16.jpg",
+      "image_url": "https://media.example.com/image-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/file/music/get/?advertiser_id=7777107929486867639&music_scene=CAROUSEL_ADS",
+    "dependsOn": [],
+    "key": "media:music",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/creative/cta/recommend/?advertiser_id=7777107929486867639&new_version=true&objective_type=APP_PROMOTION&promotion_type=APP_IOS",
+    "dependsOn": [],
+    "key": "creative:buttons",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "creative_portfolio_type": "CTA",
+      "portfolio_content": [
+        {
+          "asset_content": "SHOP_NOW",
+          "asset_ids": [
+            "{{ref:creative:buttons}}",
+          ],
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/creative/portfolio/create/",
+    "dependsOn": [
+      "creative:buttons",
+    ],
+    "key": "creative:button-set:SHOP_NOW",
+  },
+  {
+    "body": {
+      "ad_configuration": {
+        "call_to_action_id": "{{ref:creative:button-set:SHOP_NOW}}",
+        "dark_post_status": "ON",
+      },
+      "ad_name": "Slow burn, 60 hours",
+      "ad_text_list": [
+        {
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+        },
+      ],
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creative_list": [
+        {
+          "creative_info": {
+            "ad_format": "CAROUSEL_ADS",
+            "identity_authorized_bc_id": "7789605119686195575",
+            "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+            "identity_type": "BC_AUTH_TT",
+            "image_info": [
+              {
+                "web_uri": "{{ref:media:asset-image-9x16}}",
+              },
+            ],
+            "music_info": {
+              "music_id": "{{ref:media:music}}",
+            },
+          },
+        },
+      ],
+      "landing_page_url_list": [
+        {
+          "landing_page_url": "https://apps.apple.com/app/id1234567890",
+        },
+      ],
+      "operation_status": "DISABLE",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-image-9x16",
+      "media:music",
+      "creative:button-set:SHOP_NOW",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "video-9x16-asset-video-9x16.mp4",
+      "upload_type": "UPLOAD_BY_URL",
+      "video_url": "https://media.example.com/video-9x16.mp4",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/video/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "poster-9x16-asset-poster-9x16.jpg",
+      "image_url": "https://media.example.com/poster-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "ad_configuration": {
+        "call_to_action_id": "{{ref:creative:button-set:SHOP_NOW}}",
+        "dark_post_status": "ON",
+      },
+      "ad_name": "Pouring a candle",
+      "ad_text_list": [
+        {
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+        },
+      ],
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creative_list": [
+        {
+          "creative_info": {
+            "ad_format": "SINGLE_VIDEO",
+            "identity_authorized_bc_id": "7789605119686195575",
+            "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+            "identity_type": "BC_AUTH_TT",
+            "image_info": [
+              {
+                "web_uri": "{{ref:media:asset-poster-9x16}}",
+              },
+            ],
+            "video_info": {
+              "video_id": "{{ref:media:asset-video-9x16}}",
+            },
+          },
+        },
+      ],
+      "landing_page_url_list": [
+        {
+          "landing_page_url": "https://apps.apple.com/app/id1234567890",
+        },
+      ],
+      "operation_status": "DISABLE",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+      "creative:button-set:SHOP_NOW",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > awareness 1`] = `
+[
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "budget_mode": "BUDGET_MODE_INFINITE",
+      "budget_optimize_on": false,
+      "campaign_name": "Winter candles",
+      "objective_type": "REACH",
+      "operation_status": "DISABLE",
+      "request_id": "124606727684872069",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/campaign/create/",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adgroup_name": "Home scent lovers",
+      "advertiser_id": "7777107929486867639",
+      "age_groups": [
+        "AGE_25_34",
+        "AGE_35_44",
+        "AGE_45_54",
+      ],
+      "bid_type": "BID_TYPE_NO_BID",
+      "billing_event": "CPM",
+      "budget": 25.5,
+      "budget_mode": "BUDGET_MODE_DAY",
+      "campaign_id": "{{ref:campaign}}",
+      "frequency": 3,
+      "frequency_schedule": 7,
+      "gender": "GENDER_FEMALE",
+      "interest_category_ids": [
+        "24153",
+        "27661",
+      ],
+      "location_ids": [
+        "6252001",
+      ],
+      "operation_status": "DISABLE",
+      "optimization_goal": "REACH",
+      "pacing": "PACING_MODE_SMOOTH",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": [
+        "PLACEMENT_TIKTOK",
+      ],
+      "schedule_end_time": "2027-01-13 14:00:00",
+      "schedule_start_time": "2026-12-14 14:00:00",
+      "schedule_type": "SCHEDULE_START_END",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/adgroup/create/",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "image-9x16-asset-image-9x16.jpg",
+      "image_url": "https://media.example.com/image-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/file/music/get/?advertiser_id=7777107929486867639&music_scene=CAROUSEL_ADS",
+    "dependsOn": [],
+    "key": "media:music",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "CAROUSEL_ADS",
+          "ad_name": "Slow burn, 60 hours",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-image-9x16}}",
+          ],
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          "music_id": "{{ref:media:music}}",
+          "operation_status": "DISABLE",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-image-9x16",
+      "media:music",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "video-9x16-asset-video-9x16.mp4",
+      "upload_type": "UPLOAD_BY_URL",
+      "video_url": "https://media.example.com/video-9x16.mp4",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/video/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "poster-9x16-asset-poster-9x16.jpg",
+      "image_url": "https://media.example.com/poster-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "SINGLE_VIDEO",
+          "ad_name": "Pouring a candle",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-poster-9x16}}",
+          ],
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          "operation_status": "DISABLE",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > leads 1`] = `
+[
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "budget_mode": "BUDGET_MODE_INFINITE",
+      "budget_optimize_on": false,
+      "campaign_name": "Winter candles",
+      "objective_type": "LEAD_GENERATION",
+      "operation_status": "DISABLE",
+      "request_id": "124606727684872069",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/campaign/create/",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adgroup_name": "Home scent lovers",
+      "advertiser_id": "7777107929486867639",
+      "age_groups": [
+        "AGE_25_34",
+        "AGE_35_44",
+        "AGE_45_54",
+      ],
+      "bid_type": "BID_TYPE_NO_BID",
+      "billing_event": "OCPM",
+      "budget": 25.5,
+      "budget_mode": "BUDGET_MODE_DAY",
+      "campaign_id": "{{ref:campaign}}",
+      "click_attribution_window": "SEVEN_DAYS",
+      "gender": "GENDER_FEMALE",
+      "interest_category_ids": [
+        "24153",
+        "27661",
+      ],
+      "location_ids": [
+        "6252001",
+      ],
+      "operation_status": "DISABLE",
+      "optimization_event": "FORM",
+      "optimization_goal": "CONVERT",
+      "pacing": "PACING_MODE_SMOOTH",
+      "pixel_id": "7402666524074725997",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": [
+        "PLACEMENT_TIKTOK",
+      ],
+      "promotion_target_type": "EXTERNAL_WEBSITE",
+      "promotion_type": "LEAD_GENERATION",
+      "schedule_end_time": "2027-01-13 14:00:00",
+      "schedule_start_time": "2026-12-14 14:00:00",
+      "schedule_type": "SCHEDULE_START_END",
+      "view_attribution_window": "ONE_DAY",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/adgroup/create/",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "image-9x16-asset-image-9x16.jpg",
+      "image_url": "https://media.example.com/image-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/file/music/get/?advertiser_id=7777107929486867639&music_scene=CAROUSEL_ADS",
+    "dependsOn": [],
+    "key": "media:music",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "CAROUSEL_ADS",
+          "ad_name": "Slow burn, 60 hours",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-image-9x16}}",
+          ],
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          "music_id": "{{ref:media:music}}",
+          "operation_status": "DISABLE",
+          "tracking_pixel_id": "7402666524074725997",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-image-9x16",
+      "media:music",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "video-9x16-asset-video-9x16.mp4",
+      "upload_type": "UPLOAD_BY_URL",
+      "video_url": "https://media.example.com/video-9x16.mp4",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/video/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "poster-9x16-asset-poster-9x16.jpg",
+      "image_url": "https://media.example.com/poster-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "SINGLE_VIDEO",
+          "ad_name": "Pouring a candle",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-poster-9x16}}",
+          ],
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          "operation_status": "DISABLE",
+          "tracking_pixel_id": "7402666524074725997",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > leads from the day TikTok only takes Smart+ 1`] = `
+[
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "budget_mode": "BUDGET_MODE_INFINITE",
+      "budget_optimize_on": false,
+      "campaign_name": "Winter candles",
+      "objective_type": "LEAD_GENERATION",
+      "operation_status": "DISABLE",
+      "request_id": "124606727684872069",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/create/",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adgroup_name": "Home scent lovers",
+      "advertiser_id": "7777107929486867639",
+      "bid_type": "BID_TYPE_NO_BID",
+      "billing_event": "OCPM",
+      "budget": 25.5,
+      "budget_mode": "BUDGET_MODE_DAY",
+      "campaign_id": "{{ref:campaign}}",
+      "click_attribution_window": "SEVEN_DAYS",
+      "operation_status": "DISABLE",
+      "optimization_event": "FORM",
+      "optimization_goal": "CONVERT",
+      "pixel_id": "7402666524074725997",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": [
+        "PLACEMENT_TIKTOK",
+      ],
+      "promotion_target_type": "EXTERNAL_WEBSITE",
+      "promotion_type": "LEAD_GENERATION",
+      "request_id": "157626695391785128",
+      "schedule_end_time": "2027-02-04 14:00:00",
+      "schedule_start_time": "2027-01-05 14:00:00",
+      "schedule_type": "SCHEDULE_START_END",
+      "targeting_optimization_mode": "MANUAL",
+      "targeting_spec": {
+        "age_groups": [
+          "AGE_25_34",
+          "AGE_35_44",
+          "AGE_45_54",
+        ],
+        "gender": "GENDER_FEMALE",
+        "interest_category_ids": [
+          "24153",
+          "27661",
+        ],
+        "location_ids": [
+          "6252001",
+        ],
+      },
+      "view_attribution_window": "ONE_DAY",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "image-9x16-asset-image-9x16.jpg",
+      "image_url": "https://media.example.com/image-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/file/music/get/?advertiser_id=7777107929486867639&music_scene=CAROUSEL_ADS",
+    "dependsOn": [],
+    "key": "media:music",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/creative/cta/recommend/?advertiser_id=7777107929486867639&new_version=true&objective_type=LEAD_GENERATION&promotion_type=LEAD_GENERATION",
+    "dependsOn": [],
+    "key": "creative:buttons",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "creative_portfolio_type": "CTA",
+      "portfolio_content": [
+        {
+          "asset_content": "SHOP_NOW",
+          "asset_ids": [
+            "{{ref:creative:buttons}}",
+          ],
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/creative/portfolio/create/",
+    "dependsOn": [
+      "creative:buttons",
+    ],
+    "key": "creative:button-set:SHOP_NOW",
+  },
+  {
+    "body": {
+      "ad_configuration": {
+        "call_to_action_id": "{{ref:creative:button-set:SHOP_NOW}}",
+        "dark_post_status": "ON",
+      },
+      "ad_name": "Slow burn, 60 hours",
+      "ad_text_list": [
+        {
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+        },
+      ],
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creative_list": [
+        {
+          "creative_info": {
+            "ad_format": "CAROUSEL_ADS",
+            "identity_authorized_bc_id": "7789605119686195575",
+            "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+            "identity_type": "BC_AUTH_TT",
+            "image_info": [
+              {
+                "web_uri": "{{ref:media:asset-image-9x16}}",
+              },
+            ],
+            "music_info": {
+              "music_id": "{{ref:media:music}}",
+            },
+          },
+        },
+      ],
+      "landing_page_url_list": [
+        {
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+        },
+      ],
+      "operation_status": "DISABLE",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-image-9x16",
+      "media:music",
+      "creative:button-set:SHOP_NOW",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "video-9x16-asset-video-9x16.mp4",
+      "upload_type": "UPLOAD_BY_URL",
+      "video_url": "https://media.example.com/video-9x16.mp4",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/video/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "poster-9x16-asset-poster-9x16.jpg",
+      "image_url": "https://media.example.com/poster-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "ad_configuration": {
+        "call_to_action_id": "{{ref:creative:button-set:SHOP_NOW}}",
+        "dark_post_status": "ON",
+      },
+      "ad_name": "Pouring a candle",
+      "ad_text_list": [
+        {
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+        },
+      ],
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creative_list": [
+        {
+          "creative_info": {
+            "ad_format": "SINGLE_VIDEO",
+            "identity_authorized_bc_id": "7789605119686195575",
+            "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+            "identity_type": "BC_AUTH_TT",
+            "image_info": [
+              {
+                "web_uri": "{{ref:media:asset-poster-9x16}}",
+              },
+            ],
+            "video_info": {
+              "video_id": "{{ref:media:asset-video-9x16}}",
+            },
+          },
+        },
+      ],
+      "landing_page_url_list": [
+        {
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+        },
+      ],
+      "operation_status": "DISABLE",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+      "creative:button-set:SHOP_NOW",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > sales 1`] = `
+[
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "budget_mode": "BUDGET_MODE_INFINITE",
+      "budget_optimize_on": false,
+      "campaign_name": "Winter candles",
+      "objective_type": "WEB_CONVERSIONS",
+      "operation_status": "DISABLE",
+      "request_id": "124606727684872069",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/campaign/create/",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adgroup_name": "Home scent lovers",
+      "advertiser_id": "7777107929486867639",
+      "age_groups": [
+        "AGE_25_34",
+        "AGE_35_44",
+        "AGE_45_54",
+      ],
+      "bid_type": "BID_TYPE_NO_BID",
+      "billing_event": "OCPM",
+      "budget": 25.5,
+      "budget_mode": "BUDGET_MODE_DAY",
+      "campaign_id": "{{ref:campaign}}",
+      "click_attribution_window": "SEVEN_DAYS",
+      "gender": "GENDER_FEMALE",
+      "interest_category_ids": [
+        "24153",
+        "27661",
+      ],
+      "location_ids": [
+        "6252001",
+      ],
+      "operation_status": "DISABLE",
+      "optimization_event": "SHOPPING",
+      "optimization_goal": "CONVERT",
+      "pacing": "PACING_MODE_SMOOTH",
+      "pixel_id": "7402666524074725997",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": [
+        "PLACEMENT_TIKTOK",
+      ],
+      "promotion_type": "WEBSITE",
+      "schedule_end_time": "2027-01-13 14:00:00",
+      "schedule_start_time": "2026-12-14 14:00:00",
+      "schedule_type": "SCHEDULE_START_END",
+      "view_attribution_window": "ONE_DAY",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/adgroup/create/",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "image-9x16-asset-image-9x16.jpg",
+      "image_url": "https://media.example.com/image-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/file/music/get/?advertiser_id=7777107929486867639&music_scene=CAROUSEL_ADS",
+    "dependsOn": [],
+    "key": "media:music",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "CAROUSEL_ADS",
+          "ad_name": "Slow burn, 60 hours",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-image-9x16}}",
+          ],
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          "music_id": "{{ref:media:music}}",
+          "operation_status": "DISABLE",
+          "tracking_pixel_id": "7402666524074725997",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-image-9x16",
+      "media:music",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "video-9x16-asset-video-9x16.mp4",
+      "upload_type": "UPLOAD_BY_URL",
+      "video_url": "https://media.example.com/video-9x16.mp4",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/video/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "poster-9x16-asset-poster-9x16.jpg",
+      "image_url": "https://media.example.com/poster-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "SINGLE_VIDEO",
+          "ad_name": "Pouring a candle",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-poster-9x16}}",
+          ],
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          "operation_status": "DISABLE",
+          "tracking_pixel_id": "7402666524074725997",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > sales from the day TikTok only takes Smart+ 1`] = `
+[
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "budget_mode": "BUDGET_MODE_INFINITE",
+      "budget_optimize_on": false,
+      "campaign_name": "Winter candles",
+      "objective_type": "WEB_CONVERSIONS",
+      "operation_status": "DISABLE",
+      "request_id": "124606727684872069",
+      "sales_destination": "WEBSITE",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/campaign/create/",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adgroup_name": "Home scent lovers",
+      "advertiser_id": "7777107929486867639",
+      "bid_type": "BID_TYPE_NO_BID",
+      "billing_event": "OCPM",
+      "budget": 25.5,
+      "budget_mode": "BUDGET_MODE_DAY",
+      "campaign_id": "{{ref:campaign}}",
+      "click_attribution_window": "SEVEN_DAYS",
+      "operation_status": "DISABLE",
+      "optimization_event": "SHOPPING",
+      "optimization_goal": "CONVERT",
+      "pixel_id": "7402666524074725997",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": [
+        "PLACEMENT_TIKTOK",
+      ],
+      "promotion_type": "WEBSITE",
+      "request_id": "157626695391785128",
+      "schedule_end_time": "2027-02-04 14:00:00",
+      "schedule_start_time": "2027-01-05 14:00:00",
+      "schedule_type": "SCHEDULE_START_END",
+      "targeting_optimization_mode": "MANUAL",
+      "targeting_spec": {
+        "age_groups": [
+          "AGE_25_34",
+          "AGE_35_44",
+          "AGE_45_54",
+        ],
+        "gender": "GENDER_FEMALE",
+        "interest_category_ids": [
+          "24153",
+          "27661",
+        ],
+        "location_ids": [
+          "6252001",
+        ],
+      },
+      "view_attribution_window": "ONE_DAY",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/adgroup/create/",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "image-9x16-asset-image-9x16.jpg",
+      "image_url": "https://media.example.com/image-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/file/music/get/?advertiser_id=7777107929486867639&music_scene=CAROUSEL_ADS",
+    "dependsOn": [],
+    "key": "media:music",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/creative/cta/recommend/?advertiser_id=7777107929486867639&new_version=true&objective_type=WEB_CONVERSIONS&promotion_type=WEBSITE",
+    "dependsOn": [],
+    "key": "creative:buttons",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "creative_portfolio_type": "CTA",
+      "portfolio_content": [
+        {
+          "asset_content": "SHOP_NOW",
+          "asset_ids": [
+            "{{ref:creative:buttons}}",
+          ],
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/creative/portfolio/create/",
+    "dependsOn": [
+      "creative:buttons",
+    ],
+    "key": "creative:button-set:SHOP_NOW",
+  },
+  {
+    "body": {
+      "ad_configuration": {
+        "call_to_action_id": "{{ref:creative:button-set:SHOP_NOW}}",
+        "dark_post_status": "ON",
+      },
+      "ad_name": "Slow burn, 60 hours",
+      "ad_text_list": [
+        {
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+        },
+      ],
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creative_list": [
+        {
+          "creative_info": {
+            "ad_format": "CAROUSEL_ADS",
+            "identity_authorized_bc_id": "7789605119686195575",
+            "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+            "identity_type": "BC_AUTH_TT",
+            "image_info": [
+              {
+                "web_uri": "{{ref:media:asset-image-9x16}}",
+              },
+            ],
+            "music_info": {
+              "music_id": "{{ref:media:music}}",
+            },
+          },
+        },
+      ],
+      "landing_page_url_list": [
+        {
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+        },
+      ],
+      "operation_status": "DISABLE",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-image-9x16",
+      "media:music",
+      "creative:button-set:SHOP_NOW",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "video-9x16-asset-video-9x16.mp4",
+      "upload_type": "UPLOAD_BY_URL",
+      "video_url": "https://media.example.com/video-9x16.mp4",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/video/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "poster-9x16-asset-poster-9x16.jpg",
+      "image_url": "https://media.example.com/poster-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "ad_configuration": {
+        "call_to_action_id": "{{ref:creative:button-set:SHOP_NOW}}",
+        "dark_post_status": "ON",
+      },
+      "ad_name": "Pouring a candle",
+      "ad_text_list": [
+        {
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+        },
+      ],
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creative_list": [
+        {
+          "creative_info": {
+            "ad_format": "SINGLE_VIDEO",
+            "identity_authorized_bc_id": "7789605119686195575",
+            "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+            "identity_type": "BC_AUTH_TT",
+            "image_info": [
+              {
+                "web_uri": "{{ref:media:asset-poster-9x16}}",
+              },
+            ],
+            "video_info": {
+              "video_id": "{{ref:media:asset-video-9x16}}",
+            },
+          },
+        },
+      ],
+      "landing_page_url_list": [
+        {
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+        },
+      ],
+      "operation_status": "DISABLE",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/smart_plus/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+      "creative:button-set:SHOP_NOW",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`campaign bodies > traffic 1`] = `
+[
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "budget_mode": "BUDGET_MODE_INFINITE",
+      "budget_optimize_on": false,
+      "campaign_name": "Winter candles",
+      "objective_type": "TRAFFIC",
+      "operation_status": "DISABLE",
+      "request_id": "124606727684872069",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/campaign/create/",
+    "dependsOn": [],
+    "key": "campaign",
+  },
+  {
+    "body": {
+      "adgroup_name": "Home scent lovers",
+      "advertiser_id": "7777107929486867639",
+      "age_groups": [
+        "AGE_25_34",
+        "AGE_35_44",
+        "AGE_45_54",
+      ],
+      "bid_type": "BID_TYPE_NO_BID",
+      "billing_event": "OCPM",
+      "budget": 25.5,
+      "budget_mode": "BUDGET_MODE_DAY",
+      "campaign_id": "{{ref:campaign}}",
+      "gender": "GENDER_FEMALE",
+      "interest_category_ids": [
+        "24153",
+        "27661",
+      ],
+      "location_ids": [
+        "6252001",
+      ],
+      "operation_status": "DISABLE",
+      "optimization_goal": "TRAFFIC_LANDING_PAGE_VIEW",
+      "pacing": "PACING_MODE_SMOOTH",
+      "placement_type": "PLACEMENT_TYPE_NORMAL",
+      "placements": [
+        "PLACEMENT_TIKTOK",
+      ],
+      "promotion_type": "WEBSITE",
+      "schedule_end_time": "2027-01-13 14:00:00",
+      "schedule_start_time": "2026-12-14 14:00:00",
+      "schedule_type": "SCHEDULE_START_END",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/adgroup/create/",
+    "dependsOn": [
+      "campaign",
+    ],
+    "key": "group:g-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "image-9x16-asset-image-9x16.jpg",
+      "image_url": "https://media.example.com/image-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-image-9x16",
+  },
+  {
+    "body": null,
+    "call": "GET https://business-api.tiktok.com/open_api/v1.3/file/music/get/?advertiser_id=7777107929486867639&music_scene=CAROUSEL_ADS",
+    "dependsOn": [],
+    "key": "media:music",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "CAROUSEL_ADS",
+          "ad_name": "Slow burn, 60 hours",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-image-9x16}}",
+          ],
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-1",
+          "music_id": "{{ref:media:music}}",
+          "operation_status": "DISABLE",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-image-9x16",
+      "media:music",
+    ],
+    "key": "ad:ad-1",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "video-9x16-asset-video-9x16.mp4",
+      "upload_type": "UPLOAD_BY_URL",
+      "video_url": "https://media.example.com/video-9x16.mp4",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/video/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-video-9x16",
+  },
+  {
+    "body": {
+      "advertiser_id": "7777107929486867639",
+      "file_name": "poster-9x16-asset-poster-9x16.jpg",
+      "image_url": "https://media.example.com/poster-9x16.jpg",
+      "upload_type": "UPLOAD_BY_URL",
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/file/image/ad/upload/",
+    "dependsOn": [],
+    "key": "media:asset-poster-9x16",
+  },
+  {
+    "body": {
+      "adgroup_id": "{{ref:group:g-1}}",
+      "advertiser_id": "7777107929486867639",
+      "creatives": [
+        {
+          "ad_format": "SINGLE_VIDEO",
+          "ad_name": "Pouring a candle",
+          "ad_text": "Poured by hand from soy wax. Free delivery over $40 this week.",
+          "call_to_action": "SHOP_NOW",
+          "dark_post_status": "ON",
+          "identity_authorized_bc_id": "7789605119686195575",
+          "identity_id": "621ba719-58f7-42ca-8911-0f350f8941e1",
+          "identity_type": "BC_AUTH_TT",
+          "image_ids": [
+            "{{ref:media:asset-poster-9x16}}",
+          ],
+          "landing_page_url": "https://shop.harborcandles.com/soy?ref=home&utm_source=tiktok&utm_medium=paid&utm_campaign=winter-candles&utm_content=ad-2",
+          "operation_status": "DISABLE",
+          "video_id": "{{ref:media:asset-video-9x16}}",
+        },
+      ],
+    },
+    "call": "POST https://business-api.tiktok.com/open_api/v1.3/ad/create/",
+    "dependsOn": [
+      "group:g-1",
+      "media:asset-video-9x16",
+      "media:asset-poster-9x16",
+    ],
+    "key": "ad:ad-2",
+  },
+]
+`;
+
+exports[`reports > writes integrated report rows with text numbers and reads them back 1`] = `
+{
+  "code": 0,
+  "data": {
+    "list": [
+      {
+        "dimensions": {
+          "ad_id": "1800000000000000002",
+          "stat_time_day": "2026-12-18 00:00:00",
+        },
+        "metrics": {
+          "app_install": "0",
+          "average_video_play": "3.80",
+          "clicks": "44",
+          "comments": "3",
+          "complete_payment": "5",
+          "complete_payment_roas": "8.54",
+          "conversion": "5",
+          "conversion_rate_v2": "11.36",
+          "cost_per_conversion": "4.97",
+          "cost_per_result": "4.97",
+          "cpc": "0.57",
+          "cpm": "7.97",
+          "cta_conversion": "4",
+          "ctr": "1.41",
+          "currency": "USD",
+          "engaged_view": "610",
+          "engaged_view_15s": "310",
+          "engagements": "73",
+          "follows": "2",
+          "form": "0",
+          "frequency": "1.18",
+          "impressions": "3120",
+          "likes": "20",
+          "onsite_form": "0",
+          "profile_visits": "17",
+          "reach": "2650",
+          "real_time_app_install": "0",
+          "result": "5",
+          "shares": "4",
+          "spend": "24.87",
+          "total_complete_payment_rate": "212.50",
+          "total_landing_page_view": "36",
+          "total_purchase_value": "212.50",
+          "video_play_actions": "2400",
+          "video_views_p100": "190",
+          "video_views_p25": "900",
+          "video_views_p50": "520",
+          "video_views_p75": "310",
+          "video_watched_2s": "1300",
+          "video_watched_6s": "610",
+          "vta_conversion": "1",
+          "web_event_add_to_cart": "11",
+        },
+      },
+    ],
+    "page_info": {
+      "page": 1,
+      "page_size": 1000,
+      "total_number": 1,
+      "total_page": 1,
+    },
+  },
+  "message": "OK",
+  "request_id": "202612121N2OSVGYXONRJ8XO8JHWUJM87F",
+}
+`;

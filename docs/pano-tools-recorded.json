@@ -1,0 +1,856 @@
+{
+  "instructions": "PANO is a searchable library of design inspiration. This is the PANO MCP\n(the server named \"design-inspiration\"): real website sections, branding,\nslide decks, OG images, editorial, motion, illustration, plus curated color\npalettes, fonts and brand style guides.\n\nTypical flow: search_inspiration to find work -> get_image to actually show it\n(search returns URLs, not pixels). Use save_to_board only when the user\nexplicitly asks to save designs. Searching or viewing does not authorize a\nboard write.\n\nBatch instead of looping: get_inspiration and get_image both accept a list of\nids in one call. Use list_facets(category=...) to discover the controlled\nvocabulary before guessing `filters` values.\n\nErrors are {\"error\": \"<code>\", \"message\": \"<prose>\"} — branch on the code.",
+  "tools": [
+    {
+      "name": "search_inspiration",
+      "title": "Search PANO",
+      "description": "Search design inspiration. Hybrid-ranked (text relevance + semantic),\n    diversified, and compact by default (id, title, category/subtype,\n    image_url, score, why) — pass verbose=true for the full facet arrays.\n\n    To SHOW a result, call get_image(id): search returns URLs, not pixels.\n    More without repeats: pass `offset`, or `exclude_ids` with what you showed.\n    limit=1 answers \"just give me one\" and adds `alternates`.\n\n    query    natural language, e.g. \"dark editorial SaaS hero with oversized type\".\n    filters  exact-match AND across keys, any-of within a key. Keys: category,\n             subtype, theme, asset_status, style, color, typography, mood,\n             industry, tags, layout, components, elements. (subtype is\n             section_type for website-sections [hero, cta, pricing, footer...],\n             slide_role for slide-decks, asset_type elsewhere; for\n             color-palettes, temperature/harmony/hue-families live in `tags`.)\n             Call list_facets to see the real values before guessing.\n    brand    on-brand re-ranking: a website-styles id/slug (e.g. \"elevenlabs\")\n             or a profile dict (style[], color[], mood[], typography[],\n             industry[], tags[], palette[] hex, theme).\n    diversify near-duplicate suppression (same deck/brand/look) — leave on\n             unless you specifically want the clones.\n\n    Zero results come back with `suggestions` — retry with one of those.\n    ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filters"
+          },
+          "brand": {
+            "default": null,
+            "title": "Brand"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "website-sections",
+                  "slide-decks",
+                  "branding",
+                  "graphics",
+                  "fonts",
+                  "ui-product",
+                  "editorial-print",
+                  "website-styles",
+                  "data-visualization",
+                  "og-images",
+                  "ad-creatives",
+                  "brand-guidelines",
+                  "illustration",
+                  "color-palettes",
+                  "mockups",
+                  "motion",
+                  "photography",
+                  "emails"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Category"
+          },
+          "limit": {
+            "default": 12,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "title": "Offset",
+            "type": "integer"
+          },
+          "exclude_ids": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Exclude Ids"
+          },
+          "verbose": {
+            "default": false,
+            "title": "Verbose",
+            "type": "boolean"
+          },
+          "diversify": {
+            "default": true,
+            "title": "Diversify",
+            "type": "boolean"
+          }
+        },
+        "title": "search_inspirationArguments"
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "search_inspirationDictOutput"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://vasa/moodboard",
+          "visibility": [
+            "model",
+            "app"
+          ]
+        },
+        "openai/outputTemplate": "ui://vasa/moodboard"
+      }
+    },
+    {
+      "name": "get_inspiration",
+      "title": "Get Design Reference Details",
+      "description": "One item's full record — or several, in a single call.\n\n    Pass a single id for one record, or a LIST of ids (up to 20) to fetch a\n    whole set at once instead of one call per item. Scalar in, scalar out; list\n    in, you get {returned, items, missing} with items in the order you asked\n    and `missing` naming any id that wasn't found.\n\n    detail=\"standard\" (default) is almost always enough: frontmatter facets +\n    summary + body (capped) + public image/video URLs, with the huge payloads\n    slimmed (website-styles design_system reduced to colors/typography/spacing/\n    theme). detail=\"full\" returns everything and can be tens of KB per item.\n\n    similar=N also attaches the N most similar items to each record, so you\n    don't need a follow-up similar_items call.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "detail": {
+            "default": "standard",
+            "enum": [
+              "standard",
+              "full"
+            ],
+            "title": "Detail",
+            "type": "string"
+          },
+          "similar": {
+            "default": 0,
+            "title": "Similar",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "get_inspirationArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_image",
+      "title": "View Design Reference Images",
+      "description": "Show an item's image — or up to 6 of them in one call.\n\n    Pass a single id for one image, or a LIST of ids to build a contact sheet\n    without one call per image. Batched results come back as a manifest block\n    first ({order, errors}) followed by the images IN THAT ORDER, so you can map\n    each picture back to its id; an id that failed appears only in `errors`.\n\n    Resolution defaults to 1600px for a single image and 1024px for a batch;\n    set max_px to override.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "Id"
+          },
+          "max_px": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Max Px"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "get_imageArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "download_image",
+      "title": "Download Design Reference Image",
+      "description": "Return an item's image bytes as base64 JSON — ONLY for clients that\n    cannot render MCP image content. WARNING: the base64 lands in model\n    context (hundreds of KB at large sizes) — prefer get_image, which returns\n    a native image block, and keep max_px small here.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max_px": {
+            "default": 800,
+            "title": "Max Px",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "download_imageArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "fetch_image",
+      "title": "Fetch Design Reference Image",
+      "description": "Deprecated — call get_image instead (it also takes a list of ids).\n    Kept only so existing integrations keep working.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "max_px": {
+            "default": 1600,
+            "title": "Max Px",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "fetch_imageArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "similar_items",
+      "title": "Find Similar Design References",
+      "description": "Items most like the given one: shared palette (CIE76 delta-E), facets,\n    category/subtype/theme — diversified so results aren't one deck or brand.\n    Compact rows by default (id/title/category/subtype/image_url +\n    similar_score); verbose=true adds the full facet arrays.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "limit": {
+            "default": 12,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "verbose": {
+            "default": false,
+            "title": "Verbose",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "similar_itemsArguments"
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "similar_itemsDictOutput"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://vasa/moodboard",
+          "visibility": [
+            "model",
+            "app"
+          ]
+        },
+        "openai/outputTemplate": "ui://vasa/moodboard"
+      }
+    },
+    {
+      "name": "widget_item_detail",
+      "title": "View Moodboard Item Details",
+      "description": "Internal backend for the moodboard widget's detail panel. Not for\n    direct use — call get_inspiration / similar_items instead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "similar_limit": {
+            "default": 6,
+            "title": "Similar Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "widget_item_detailArguments"
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "widget_item_detailDictOutput"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ui": {
+          "visibility": [
+            "app"
+          ]
+        }
+      }
+    },
+    {
+      "name": "list_facets",
+      "title": "List Design Search Filters",
+      "description": "The controlled vocabulary you can filter on: facet values + counts for\n    subtype, style, color, mood, typography, industry, elements, layout and\n    components. Use it to turn a vague brief into real `filters`.\n\n    Scope it with `category` — library-wide counts are much larger and rarely\n    what you want. Only the `top` most common values per field come back\n    (default 25); `truncated` reports how many were cut, so treat the list as\n    \"most common\", not \"all\".\n\n    `tags` is open-vocabulary and tens of thousands of values wide, so it is\n    left out by default — ask for it explicitly with fields=[\"tags\"].",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "website-sections",
+                  "slide-decks",
+                  "branding",
+                  "graphics",
+                  "fonts",
+                  "ui-product",
+                  "editorial-print",
+                  "website-styles",
+                  "data-visualization",
+                  "og-images",
+                  "ad-creatives",
+                  "brand-guidelines",
+                  "illustration",
+                  "color-palettes",
+                  "mockups",
+                  "motion",
+                  "photography",
+                  "emails"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Category"
+          },
+          "top": {
+            "default": 25,
+            "title": "Top",
+            "type": "integer"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Fields"
+          }
+        },
+        "title": "list_facetsArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "find_starter_kit_page",
+      "title": "Find Starter Kit Page",
+      "description": "Find the matching VASA Starter Kit page for a library subtype\n    (section_type/slide_role/page_role/composition). Returns match = direct | closest | none.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "subtype": {
+            "title": "Subtype",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subtype"
+        ],
+        "title": "find_starter_kit_pageArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "render_specimen",
+      "title": "Render Font Specimen",
+      "description": "Render arbitrary text set in a font family (category=fonts) -> a PNG (base64 data + data_uri).\n    Preview a brand name or headline. If font files are unavailable, returns\n    specimen_unavailable; get_image can show the existing specimen instead.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "size": {
+            "default": 72,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "text"
+        ],
+        "title": "render_specimenArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "suggest_pairing",
+      "title": "Suggest Font Pairings",
+      "description": "Suggest complementary font families to pair with this one (e.g. a serif body for a sans\n    display), ranked by mood/style/tags overlap across the opposite classification.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "limit": {
+            "default": 6,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "suggest_pairingArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "generate_palette",
+      "title": "Generate Color Palette",
+      "description": "Generate a Relume-style 7-step tint/shade ramp from a brand hex color.\n\n    color    brand hex, e.g. \"#2E8B57\".\n    mode     \"clone\" (Relume-exact linear-RGB) or \"perceptual\" (OKLab, even lightness, stable hue).\n    neutral_tint_strength  0..1 — how strongly to tint the neutral gray ramp toward `color` (0 = pure gray).\n    find_similar  how many nearest curated Color Palettes to return (0 to skip).\n\n    Returns {color, mode, ramp[7], neutrals[7], contrast, roles, exports:{json,css,tailwind},\n    similar_palettes[]}. ramp/neutrals items are {name, group, hex, rgb}. contrast = WCAG 2.1\n    pairs over the ramp (best_text_pair, aa/aaa). roles = per-step role label. similar = nearest\n    color-palettes items by ΔE. On invalid input, returns {\"error\": \"...\"} instead of raising.\n    ",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "color": {
+            "title": "Color",
+            "type": "string"
+          },
+          "mode": {
+            "default": "clone",
+            "enum": [
+              "clone",
+              "perceptual"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "neutral_tint_strength": {
+            "default": 0,
+            "title": "Neutral Tint Strength",
+            "type": "number"
+          },
+          "find_similar": {
+            "default": 6,
+            "title": "Find Similar",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "color"
+        ],
+        "title": "generate_paletteArguments"
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "generate_paletteDictOutput"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://vasa/palette",
+          "visibility": [
+            "model",
+            "app"
+          ]
+        },
+        "openai/outputTemplate": "ui://vasa/palette"
+      }
+    },
+    {
+      "name": "list_my_boards",
+      "title": "List My PANO Boards",
+      "description": "List the connected account's boards: id, slug, title, item count,\n    public/private, and a canonical URL for each (the public /b/<slug> share\n    page when published, else the private account editor).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "title": "list_my_boardsArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "create_board",
+      "title": "Create PANO Board",
+      "description": "Create a board, optionally seeded with catalog item ids (from\n    search_inspiration/similar_items results).\n\n    Soft-dedups by title: if the account already has a board with the same\n    title (trimmed, case-insensitive), returns THAT board with a note instead\n    of creating a duplicate. Returns the canonical URL, title, item count, and\n    (when seeded) cover thumbnails.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "item_ids": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Item Ids"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "create_boardArguments"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "add_to_board",
+      "title": "Add References to Board",
+      "description": "Add catalog items to one of the account's boards (id or slug).\n\n    Idempotent: an item already in the board is reported under\n    `already_in_board`, without adding it again. Call only when the user asks\n    to add items. Returns the canonical URL, title, item count, and\n    cover thumbnails.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "title": "Board",
+            "type": "string"
+          },
+          "item_ids": {
+            "items": {},
+            "title": "Item Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "board",
+          "item_ids"
+        ],
+        "title": "add_to_boardArguments"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "save_to_board",
+      "title": "Save References to Board",
+      "description": "Save designs to one of your boards, creating it if it doesn't exist yet.\n\n    Call only when the user explicitly asks to save designs. Pass `ids` from\n    a search, or `query`/`filters`/`category` to search and save in one step.\n\n    Reuses a matching title when found; lookup failures or concurrent creation\n    can create duplicates. Existing items return under `already_in_board`.\n    Returns the board URL, item count, and cover thumbnails.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "ids": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Ids"
+          },
+          "query": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Query"
+          },
+          "filters": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Filters"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "enum": [
+                  "website-sections",
+                  "slide-decks",
+                  "branding",
+                  "graphics",
+                  "fonts",
+                  "ui-product",
+                  "editorial-print",
+                  "website-styles",
+                  "data-visualization",
+                  "og-images",
+                  "ad-creatives",
+                  "brand-guidelines",
+                  "illustration",
+                  "color-palettes",
+                  "mockups",
+                  "motion",
+                  "photography",
+                  "emails"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Category"
+          },
+          "limit": {
+            "default": 12,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "title"
+        ],
+        "title": "save_to_boardArguments"
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "save_to_boardDictOutput"
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "get_board",
+      "title": "Get PANO Board",
+      "description": "One board's metadata + items (id or slug accepted): title,\n    description, public/private, curator, and compact item rows\n    (id/title/category/subtype/image_url). Works for the caller's own boards\n    and for anyone else's PUBLIC boards.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "board": {
+            "title": "Board",
+            "type": "string"
+          }
+        },
+        "required": [
+          "board"
+        ],
+        "title": "get_boardArguments"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "analyze_palette",
+      "title": "Analyze Color Palette",
+      "description": "Analyze any hex list (e.g. a brand's extracted colors) with the same detail\n    the Color Palettes catalog carries: WCAG 2.1 contrast pairs, swatch roles\n    (background/surface/primary/accent/text/...), temperature, harmony, hue families,\n    saturation/lightness stats, color descriptors, and nearest named colors. On invalid\n    input, returns {\"error\": \"...\"} instead of raising.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "hexes": {
+            "items": {},
+            "title": "Hexes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "hexes"
+        ],
+        "title": "analyze_paletteArguments"
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "analyze_paletteDictOutput"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://vasa/palette",
+          "visibility": [
+            "model",
+            "app"
+          ]
+        },
+        "openai/outputTemplate": "ui://vasa/palette"
+      }
+    },
+    {
+      "name": "search_x_bookmarks",
+      "title": "Search My X Bookmarks",
+      "description": "Search the design references YOU bookmarked on X (Twitter) and imported into\n    your PANO account (Boards page -> Connect X). Matches tweet text and\n    author; empty query returns your most recent imports. Results carry image\n    URLs, the live post link, and the saved tweet text. Private to your account\n    — other users' bookmarks are never searchable.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "default": "",
+            "title": "Query",
+            "type": "string"
+          },
+          "limit": {
+            "default": 20,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "title": "search_x_bookmarksArguments"
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "search_x_bookmarksDictOutput"
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "_meta": {
+        "ui": {
+          "resourceUri": "ui://vasa/moodboard",
+          "visibility": [
+            "model",
+            "app"
+          ]
+        },
+        "openai/outputTemplate": "ui://vasa/moodboard"
+      }
+    }
+  ]
+}

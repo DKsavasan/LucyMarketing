@@ -1,0 +1,9 @@
+{
+  "name": "@marketone/showcase",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": { "dev": "vite --host 127.0.0.1 --port 3400 --strictPort", "build": "vite build", "preview": "vite preview --host 127.0.0.1 --port 3401 --strictPort", "typecheck": "tsc --noEmit" },
+  "dependencies": { "@marketone/core": "workspace:*", "@marketone/ui": "workspace:*", "@phosphor-icons/react": "^2.1.10", "motion": "^15.0.2", "react": "^19.3.1", "react-dom": "^19.3.1", "recharts": "^3.11.3" },
+  "devDependencies": { "@tailwindcss/vite": "^4.3.5", "@types/react": "^19.3.3", "@types/react-dom": "^19.0.0", "tailwindcss": "^4.3.5", "vite": "^8.4.2" }
+}

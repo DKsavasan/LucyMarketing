@@ -1,0 +1,26 @@
+{
+  "name": "marketone",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "bash scripts/dev.sh",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "db:reset": "supabase db reset && pnpm db:types",
+    "db:types": "supabase gen types typescript --local --schema public > packages/core/src/db/database.types.ts",
+    "smoke": "tsx scripts/smoke.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "inngest-cli": "^1.53.0",
+    "tsx": "^4.20.0",
+    "turbo": "^2.11.14",
+    "typescript": "6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
