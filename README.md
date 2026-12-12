@@ -4,23 +4,37 @@
 
 **[app.heylucy.app](https://app.heylucy.app)** (sign-up is by invitation for now)
 
-Lucy is the ad team for people who don't have one: solo founders, creators and small teams. Paste your website, connect your ad accounts once and type one sentence. Lucy's agents plan the campaign, make the ads and check every claim. You approve, and one click turns it into a campaign on Meta, TikTok, Snapchat, Reddit and X. Results come back to one place, and what worked goes into the next campaign.
+Lucy is the ad team for people who don't have one.
 
-## Why
+Solo founders, creators and small teams compete for the same attention as companies with agencies, but they can't afford the people, the tools or the months of trial and error. With Lucy, they type one sentence and get a marketing team that gets better every time they use it.
 
-Running ads today means five ad managers, five sets of rules, five report formats and an agency to handle them. Small teams have none of that. AI tools can write an ad, but they don't know what is true about your business, what your buyers say, or whether the last ad worked. Lucy does.
+## How it works
 
-## What you get
+1. **Share your website,** or just a link and a few photos. Lucy learns your brand, your products, your buyers and the gaps your competitors have missed.
+2. **Type one sentence,** such as "get more bookings this month for £10 a day".
+3. **Her agents take over.** They plan the audience and budget, write the copy, create the images and films, and shape every ad for how people really behave on Meta, TikTok, Snapchat, Reddit and X.
+4. **The ideas are tested before you spend anything on ads.** Brox AI tries them on an audience of digital twins, and Lucy checks every claim against your own facts, so only the strongest, truthful ads go forward.
+5. **You approve and publish everywhere in one click.** You connect your ad accounts once. Lucy writes each platform's own format, follows the review and fixes an ad that gets turned down.
+6. **You see what each sale costs and what to do next,** in plain words and in one place. Within the limits you set, Lucy moves budget towards what's working and replaces what isn't.
+7. **Lucy remembers.** Every campaign teaches her what your customers respond to, on which platform and why, so the next one starts smarter.
 
-- **Your brand, learned from your website.** Products, prices, facts, colours and voice, each with the page it came from. Even the app takes on your colours.
-- **Your market.** What competitors promise, what buyers really say, and the gap nobody fills.
-- **A plan from one sentence.** Audiences, platforms, dates and budget, with a reason for each choice.
-- **Ads made for each platform.** Words, pictures and film shaped to how people use each app, instead of one ad resized five times.
-- **Proof behind every claim.** Nothing goes out that your own website doesn't back up.
-- **Changes in plain words.** "Make the room feel more lived in" is enough.
-- **One click to publish.** Lucy writes each platform's own format, follows the review and fixes an ad that gets turned down.
-- **One view of results.** The same measures across all platforms, a clear verdict and the next best move.
-- **A memory.** Every ad's ingredients and results are kept, so each campaign starts smarter than the last.
+## What you gain
+
+- **Less wasted spend.** Weak ideas drop out before you pay to show them, and budget follows what sells.
+- **Hours back every week.** One sentence and one click replace five ad managers, five sets of rules and five reports.
+- **Agency-level marketing** for anyone with something worth selling.
+- **Knowledge your business owns.** What works for your customers is kept and grows with every campaign.
+
+## What makes Lucy different
+
+AI tools can write an ad, but they don't know what is true about your business, what your buyers say, or whether the last ad worked. Lucy does.
+
+- **She knows your brand.** Products, prices, facts, colours and voice, each with the page it came from. Even the app takes on your colours.
+- **She knows your market.** What competitors promise, what buyers really say, and the gap nobody fills.
+- **She explains herself.** Every audience, platform and amount in the plan comes with a reason, and every ad shows how it was made.
+- **She makes ads for each platform,** not one ad resized five times.
+- **She only says what's true.** Every claim is matched to a fact about your business.
+- **She takes feedback in plain words.** "Make the room feel more lived in" is enough.
 
 ## How the agents do the work
 
@@ -34,7 +48,7 @@ flowchart TD
   plan --> make[Creative team]
   make --> check[Checker]
   check -- not true, or breaks a rule --> make
-  check --> people[Audience panel]
+  check --> people[Audience panel, Brox AI]
   people --> you([You approve])
   you --> pub[Publisher]
   pub --> five[Meta, TikTok, Snapchat, Reddit, X]
@@ -51,7 +65,7 @@ flowchart TD
 | Planner | Turns one sentence into audiences, platforms, dates and budget | [`server/plan`](apps/web/src/server/plan) | Claude, plain code for the money |
 | Creative team | Ideas, words, pictures and film | [`server/generation`](apps/web/src/server/generation), [`packages/renderer`](packages/renderer) | Claude, fal, design references from Vasa PANO |
 | Checker | Matches each claim to a fact, and each ad to the platform's rules | [`generation/critic.ts`](apps/web/src/server/generation/critic.ts), [`core/src/engine/rules.ts`](packages/core/src/engine/rules.ts) | Claude, plain code |
-| Audience panel | Simulated buyers react to each idea before any money is spent, and the weak ones drop out | [`apps/brox-demo-mcp`](apps/brox-demo-mcp) | Claude, over MCP |
+| Audience panel | Digital twins of your buyers react to each idea before any money is spent on ads, and the weak ones drop out | [`apps/brox-demo-mcp`](apps/brox-demo-mcp) | Brox AI, over MCP (simulated with Claude today) |
 | Publisher | Writes one campaign in each platform's own format, then follows the review | [`server/publish`](apps/web/src/server/publish), [`packages/connectors`](packages/connectors) | Plain code |
 | Results | Puts five reports into one view and says what to do next | [`server/results`](apps/web/src/server/results) | Plain code, Claude for the wording |
 | Memory | Keeps what each ad was made from and how it did, and passes the lessons on | [`apps/memory`](apps/memory), [`server/learning`](apps/web/src/server/learning) | TuringDB |
@@ -103,4 +117,8 @@ They cover budgets, platform rules, the requests for all five platforms, picture
 
 ## Status
 
-Lucy is in active development. Ad accounts run in test mode today, so no real money is spent. Live publishing comes next, platform by platform.
+Lucy is in active development, and this page describes where she is heading.
+
+- **Working today, still being improved:** reading your website and market, planning, making and checking ads, and the app around them.
+- **Simulated today:** ad accounts, publishing, results and the Brox AI audience. No real ad money is spent.
+- **Next:** live publishing, platform by platform, the live Brox AI connection, and starting without a website.
