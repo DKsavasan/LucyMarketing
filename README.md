@@ -2,6 +2,8 @@
 
 **One sentence. Every platform. Better every time.**
 
+**[app.heylucy.app](https://app.heylucy.app)** (sign-up is by invitation for now)
+
 Lucy is the ad team for people who don't have one: solo founders, creators and small teams. Paste your website, connect your ad accounts once and type one sentence. Lucy's agents plan the campaign, make the ads and check every claim. You approve, and one click turns it into a campaign on Meta, TikTok, Snapchat, Reddit and X. Results come back to one place, and what worked goes into the next campaign.
 
 ## Why
