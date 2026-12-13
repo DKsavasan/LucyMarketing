@@ -119,6 +119,6 @@ They cover budgets, platform rules, the requests for all five platforms, picture
 
 Lucy is in active development, and this page describes where she is heading.
 
-- **Working today, still being improved:** reading your website and market, planning, making and checking ads, and the app around them.
+- **Working today, still being improved:** reading your website and market or starting from your own words, planning, making and checking ads, and the app around them.
 - **Simulated today:** ad accounts, publishing, results and the Brox AI audience. No real ad money is spent.
-- **Next:** live publishing, platform by platform, the live Brox AI connection, and starting without a website.
+- **Next:** live publishing, platform by platform, and the live Brox AI connection.
