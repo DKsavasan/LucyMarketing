@@ -13,7 +13,7 @@ export interface SuggestionInput {
   photos: { id: string; productId: string | null }[];
   facts: Pick<Row<"facts">, "id" | "kind" | "text" | "product_id" | "active" | "rating">[];
   seasonality: { when: string; why: string }[]; gaps: MarketGap[];
-  lessons: Pick<Row<"lessons">, "id" | "text" | "effect" | "created_at">[];
+  lessons: (Pick<Row<"lessons">, "id" | "text" | "effect" | "created_at"> & { /** It comes from an example campaign, not from ads the brand ran. */ example?: boolean })[];
   /** Products already in a campaign that is running or being made. */
   busyProductIds: string[];
   /** Products that were in any earlier campaign. */
@@ -38,16 +38,16 @@ export function buildSuggestions(i: SuggestionInput, max = 6): Suggestion[] {
   const ideas: (Suggestion & { score: number })[] = [];
 
   for (const p of products.filter((x) => x.kind === "offer" || x.kind === "event")) ideas.push({
-    key: `offer:${p.id}`, kind: "offer", title: p.name, why: p.kind === "event" ? "It has a date, so it is worth telling people soon." : `It is a concrete offer on your site${p.price_text ? ` at ${p.price_text}` : ""}.`,
-    request: p.kind === "event" ? `Get people to come to ${p.name}` : `Promote our offer: ${p.name}`, goal: goalFor(p.kind), productId: p.id, imageAssetId: photoOf(p.id), score: 9 - (busy.has(p.id) ? 6 : 0),
+    key: `offer:${p.id}`, kind: "offer", title: p.name, why: p.kind === "event" ? "It has a date, so it is worth telling people soon." : `A clear offer${p.price_text ? ` at ${p.price_text}` : ""}, so people know what they get.`,
+    request: p.kind === "event" ? `Get people to come to ${p.name}` : `Promote ${p.name}`, goal: goalFor(p.kind), productId: p.id, imageAssetId: photoOf(p.id), score: 9 - (busy.has(p.id) ? 6 : 0),
   });
   for (const f of i.facts.filter((x) => x.active && x.kind === "offer" && !products.some((p) => p.id === x.product_id && p.kind === "offer")).slice(0, 2)) ideas.push({
-    key: `fact:${f.id}`, kind: "offer", title: f.text, why: "We found this offer on your site. Offers with a clear number are easy to act on.", request: `Promote this offer: ${f.text}`, goal: i.defaultGoal, productId: f.product_id, imageAssetId: f.product_id ? photoOf(f.product_id) : null, score: 7.5,
+    key: `fact:${f.id}`, kind: "offer", title: f.text, why: "You already make this offer, and a clear number is easy to act on.", request: `Promote this offer: ${f.text}`, goal: i.defaultGoal, productId: f.product_id, imageAssetId: f.product_id ? photoOf(f.product_id) : null, score: 7.5,
   });
   for (const p of products.filter((x) => x.kind !== "offer" && x.kind !== "event")) {
     const proof = proofOf(p.id), photo = photoOf(p.id);
-    const why = p.best_seller ? `One of your best sellers${p.price_text ? `, at ${p.price_text}` : ""}.` : proof.length ? `Your site has ${proof.length === 1 ? "a fact" : `${proof.length} facts`} we can back it up with${photo ? ", and a photo" : ""}.` : photo ? "You have a photo of it to build the ads on." : advertised.has(p.id) ? "You have advertised it before and can run it again." : "You have not advertised it yet.";
-    ideas.push({ key: `product:${p.id}`, kind: "product", title: p.name, why, request: `Sell more of ${p.name}${p.price_text ? ` (${p.price_text})` : ""}`, goal: goalFor(p.kind), productId: p.id, imageAssetId: photo,
+    const why = p.best_seller ? `One of your best sellers${p.price_text ? `, at ${p.price_text}` : ""}.` : proof.length ? `We have ${proof.length === 1 ? "a fact" : `${proof.length} facts`} to back it up${photo ? ", and a photo" : ""}.` : photo ? "You have a photo of it to build the ads on." : advertised.has(p.id) ? "You have advertised it before and can run it again." : "You have not advertised it yet.";
+    ideas.push({ key: `product:${p.id}`, kind: "product", title: p.name, why, request: `Advertise ${p.name}${p.price_text ? ` (${p.price_text})` : ""}`, goal: goalFor(p.kind), productId: p.id, imageAssetId: photo,
       score: (p.best_seller ? 8 : 4) + Math.min(proof.length, 4) * 0.4 + (photo ? 0.8 : 0) - (busy.has(p.id) ? 5 : 0) });
   }
   const month = monthOf(i.today), next = (month % 12) + 1;
@@ -57,10 +57,10 @@ export function buildSuggestions(i: SuggestionInput, max = 6): Suggestion[] {
     ideas.push({ key: `season:${s.when}`, kind: "season", title: now ? `${s.when}: this is your season` : `Get ready for ${s.when}`, why: sentence(s.why), request: `Run a campaign for ${s.when}. ${sentence(s.why)}`, goal: i.defaultGoal, productId: null, imageAssetId: null, score: now ? 8.5 : 7 });
   }
   for (const [n, g] of i.gaps.slice(0, 3).entries()) ideas.push({
-    key: `gap:${g.title}`, kind: "gap", title: g.title, why: sentence(g.evidence), request: `Use this gap in our market: ${sentence(g.title)} ${sentence(g.angle)}`, goal: i.defaultGoal, productId: null, imageAssetId: null, score: 6 - n * 0.5,
+    key: `gap:${g.title}`, kind: "gap", title: g.title, why: sentence(g.evidence), request: `Make ads about this: ${sentence(g.title)} ${sentence(g.angle)}`, goal: i.defaultGoal, productId: null, imageAssetId: null, score: 6 - n * 0.5,
   });
-  for (const [n, l] of i.lessons.filter((x) => x.effect === null || Number(x.effect) > 0).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 2).entries()) ideas.push({
-    key: `lesson:${l.id}`, kind: "lesson", title: "Build on what worked last time", why: sentence(l.text), request: `Make a new campaign that builds on this result: ${sentence(l.text)}`, goal: i.defaultGoal, productId: null, imageAssetId: null, score: 8.2 - n,
+  for (const [n, l] of i.lessons.filter((x) => x.effect === null || Number(x.effect) > 0).sort((a, b) => Number(!!a.example) - Number(!!b.example) || b.created_at.localeCompare(a.created_at)).slice(0, 2).entries()) ideas.push({
+    key: `lesson:${l.id}`, kind: "lesson", title: l.example ? "Build on what the examples showed" : "Build on what worked last time", why: sentence(l.text), request: l.example ? "Run a campaign that builds on what worked in the example campaigns" : "Run another campaign that builds on what worked last time", goal: i.defaultGoal, productId: null, imageAssetId: null, score: 8.2 - n,
   });
 
   const used = new Map<SuggestionKind, number>(), titles = new Set<string>(), out: Suggestion[] = [];

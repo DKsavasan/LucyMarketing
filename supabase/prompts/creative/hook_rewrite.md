@@ -1,7 +1,7 @@
 ---
 key: hook_rewrite
 task: copy
-version: 1
+version: 2
 schema: HookRewriteLlm
 vars: count, language, reason, ad, usedHooks, brandContext, audience, facts, phrases, platforms, banned
 notes: Runs on the copy model. Used when an ad is tiring, loses people in the first seconds, or the owner asks for other openings. Finish with hooksFromLlm().
@@ -23,6 +23,7 @@ An accounting app. Old: "Accounting made simple." New, as a customer's words: "I
 
 Rules:
 - Under about twelve words, and clear to someone who has never heard of the business.
+- Only words a buyer should read: no letter, number or label such as "Hook 1" in front, and no refs such as F3.
 - The rest of the ad must still make sense after it. Read them together.
 - Claims come from the facts, with their refs. A customer's words stay exactly as written. Invent nothing.
 - Nothing about the reader's health, body, money, age, beliefs or private life. No invented urgency.

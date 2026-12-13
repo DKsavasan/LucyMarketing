@@ -6,8 +6,8 @@ import { toggleLesson } from "@/server/learning/actions.ts";
 import type { LearningScreen, LessonCard } from "@/server/learning/loaders.ts";
 
 const mean = (l: LessonCard, side: "with" | "without") => { const own = l.proof.filter((p) => p.side === side); return own.length ? own.reduce((s, p) => s + p.index, 0) / own.length : 1; };
-/** Seen often before seen once, then the biggest difference. Nothing here changes when a switch does, so nothing jumps. */
-const weight = (l: LessonCard) => (l.confidence === "clear" ? 4 : 0) + (l.better ? 1 : 0) + (l.mayChange || l.stopped ? 0 : 0.5) + Math.min(1, Math.abs(Math.log(Math.max(0.05, mean(l, "with")) / Math.max(0.05, mean(l, "without")))));
+/** What their own ads taught before the examples, seen often before seen once, then the biggest difference. Nothing here changes when a switch does, so nothing jumps. */
+const weight = (l: LessonCard) => (l.campaign?.isExample ? -10 : 0) + (l.confidence === "clear" ? 4 : 0) + (l.better ? 1 : 0) + (l.mayChange || l.stopped ? 0 : 0.5) + Math.min(1, Math.abs(Math.log(Math.max(0.05, mean(l, "with")) / Math.max(0.05, mean(l, "without")))));
 
 /** Lessons in a steady order, with every switch shown at once and put back when it could not be saved. */
 export function useLessons(view: LearningScreen) {

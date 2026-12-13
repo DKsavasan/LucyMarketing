@@ -1,15 +1,15 @@
 import "server-only";
-import sharp, { type Sharp } from "sharp";
+import sharp from "sharp";
 import type { AdCopy, AspectRatio, VideoScript, VisualSpec } from "@marketone/core";
-import { ASPECT_PIXELS } from "@marketone/core";
 import { must, ok, type Db, type Json, type Row } from "@marketone/core/db";
 import type { BrandKit, FontFile, OverlayText, RenderedImage } from "@marketone/renderer";
 import { getMedia, putMedia } from "@/server/media.ts";
 import { memo } from "@/server/memo.ts";
-import { nearestMaster, type AssetPlan } from "./aspects.ts";
+import { assetPlan, nearestMaster, safeAreaFor, type AssetPlan } from "./aspects.ts";
 import { metaOf } from "./asset-meta.ts";
 import type { GenContext, GenDeps } from "./context.ts";
 import { stableId } from "./ids.ts";
+import { drawOwnPhoto, ownPhotoLayout } from "./own-photo.ts";
 
 const kits = memo<BrandKit>(5 * 60_000, 50);
 /** The brand's colours, fonts and logo as the renderer needs them. A missing logo or font never stops an ad. */
@@ -63,6 +63,10 @@ export function masters(raw: Row<"assets">[], position = 0): Row<"assets">[] {
   return finished.length ? finished : [...byAspect.values()];
 }
 
+/** The look that was planned, or one that keeps the words off the photo when the picture is the owner's own. */
+const overlayFor = (spec: VisualSpec, aspect: AspectRatio, source: Row<"assets">): VisualSpec["overlay"] =>
+  metaOf(source).stage === "own_photo" && source.width && source.height ? { ...spec.overlay, template: ownPhotoLayout(spec.overlay.template, aspect, { width: source.width, height: source.height }) } : spec.overlay;
+
 /** Draws the text, logo and panel on the pictures, once per shape the platforms need, and replaces what was there before. */
 export async function composeImages(deps: GenDeps, ctx: GenContext, adId: string, plan: AssetPlan, o: { only?: AspectRatio[]; draft?: boolean; words?: AdCopy } = {}): Promise<string[]> {
   const files = await adFiles(deps.db, adId, o.words);
@@ -77,14 +81,14 @@ export async function composeImages(deps: GenDeps, ctx: GenContext, adId: string
       const frames = carouselFrames(files.copy, files.ad, positions.length);
       const sources = positions.map((p) => nearestMaster(masters(files.raw, p), need.aspect)).filter((a): a is Row<"assets"> => a !== null);
       if (!sources.length) throw new Error("No picture to draw on");
-      const rendered = await deps.image.carousel({ photos: await Promise.all(sources.map(read)), aspect: need.aspect, overlay: files.spec.overlay, frames, closing: overlayText(files.copy), brand: kit });
+      const rendered = await deps.image.carousel({ photos: await Promise.all(sources.map(read)), aspect: need.aspect, overlay: overlayFor(files.spec, need.aspect, sources[0] as Row<"assets">), frames, closing: overlayText(files.copy), brand: kit, safeArea: safeAreaFor(ctx, need.platforms) });
       const kept = await Promise.all(rendered.map((r, i) => saveImage(deps, ctx, adId, "carousel_frame", need.aspect, i, r, sources[Math.min(i, sources.length - 1)] as Row<"assets">, o.draft)));
       out.push(...kept);
       continue;
     }
     const source = nearestMaster(masters(files.raw), need.aspect);
     if (!source) throw new Error("No picture to draw on");
-    const r = await deps.image.ad({ photo: await read(source), aspect: need.aspect, overlay: files.spec.overlay, text: overlayText(files.copy), brand: kit, safeZones: need.aspect === "9:16" });
+    const r = await deps.image.ad({ photo: await read(source), aspect: need.aspect, overlay: overlayFor(files.spec, need.aspect, source), text: overlayText(files.copy), brand: kit, safeZones: need.aspect === "9:16", safeArea: safeAreaFor(ctx, need.platforms) });
     out.push(await saveImage(deps, ctx, adId, "image", need.aspect, 0, r, source, o.draft));
   }
   return out;
@@ -106,41 +110,16 @@ async function saveImage(deps: GenDeps, ctx: GenContext, adId: string, kind: "im
   return id;
 }
 
-/** Shops often save ordinary photos with an alpha channel that is full everywhere; only a picture with real see-through areas is a cut-out. */
-export const isCutout = async (photo: Sharp): Promise<boolean> => { const { channels } = await photo.clone().stats(); return (channels.length === 2 || channels.length === 4) && (channels.at(-1)?.mean ?? 255) < 245; };
-
 /** A picture stored as a source for the renderer without any image model: the brand's own photo, or a plain brand colour. */
 export async function saveOwnPhoto(deps: GenDeps, ctx: GenContext, adId: string, o: { aspect: AspectRatio; position: number; photo: Row<"brand_assets"> | null; why: string; attempt?: number }): Promise<string> {
-  const { width, height } = ASPECT_PIXELS[o.aspect];
   const colour = (role: string) => ctx.brand.card.colors.find((c) => c.role === role)?.hex;
-  const ground = colour("secondary") ?? colour("accent") ?? colour("primary") ?? "#E9E6DF";
-  const canvas = () => sharp({ create: { width, height, channels: 3, background: ground } });
-  let bytes: Buffer;
-  if (o.photo?.storage_path) {
-    const photo = sharp((await getMedia(o.photo.storage_path)).bytes).rotate();
-    const info = await photo.metadata();
-    const shape = (info.width ?? 1) / (info.height ?? 1), target = width / height;
-    const keeps = Math.min(shape, target) / Math.max(shape, target);
-    if (info.hasAlpha && (await isCutout(photo))) {
-      const cut = await photo.resize({ width: Math.round(width * 0.78), height: Math.round(height * 0.6), fit: "inside" }).png().toBuffer();
-      bytes = await canvas().composite([{ input: cut, gravity: "centre" }]).jpeg({ quality: 93 }).toBuffer();
-    } else if (keeps >= 0.75) bytes = await photo.resize({ width, height, fit: "cover", position: "centre" }).jpeg({ quality: 93 }).toBuffer();
-    else {
-      // Too different in shape to crop without losing the product: the photo stays whole and fades into a softened copy of itself.
-      // On tall placements it sits at the top, clear of the panel with the words.
-      const back = await photo.clone().resize({ width, height, fit: "cover" }).blur(38).modulate({ brightness: 0.92 }).toBuffer();
-      const front = await photo.clone().resize({ width, height, fit: "inside" }).removeAlpha().png().toBuffer({ resolveWithObject: true });
-      const tall = shape > target, fade = tall ? `<linearGradient id="f" x1="0" y1="0" x2="0" y2="1"><stop offset=".86" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` : "";
-      const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${front.info.width}" height="${front.info.height}"><defs>${fade}</defs><rect width="100%" height="100%" fill="${tall ? "url(#f)" : "#fff"}"/></svg>`);
-      const soft = await sharp(front.data).ensureAlpha().composite([{ input: mask, blend: "dest-in" }]).png().toBuffer();
-      bytes = await sharp(back).composite([{ input: soft, gravity: tall ? "north" : "centre" }]).jpeg({ quality: 93 }).toBuffer();
-    }
-  } else bytes = await canvas().jpeg({ quality: 93 }).toBuffer();
+  const { bytes, width, height } = await drawOwnPhoto(o.photo?.storage_path ? (await getMedia(o.photo.storage_path)).bytes : null, o.aspect, colour("secondary") ?? colour("accent") ?? colour("primary") ?? "#E9E6DF");
   const { path } = await putMedia({ workspaceId: ctx.workspace.id, brandId: ctx.brand.brand.id, folder: `ads/${adId}`, bytes: new Uint8Array(bytes), mime: "image/jpeg" });
-  const id = stableId(adId, "own", o.aspect, o.position);
+  // One row for each try: a try that is taken back must not take the photo of the one before with it
+  const attempt = o.attempt ?? 19, id = stableId(adId, "own", o.aspect, o.position, attempt);
   ok(await deps.db.from("assets").upsert({
     id, workspace_id: ctx.workspace.id, brand_id: ctx.brand.brand.id, campaign_id: ctx.campaign.id, ad_id: adId, kind: "raw_image", aspect: o.aspect, position: o.position, status: "ready", storage_path: path, mime: "image/jpeg", width, height,
-    params: { meta: { stage: "own_photo", why: o.why, attempt: o.attempt ?? 19, brandAssetId: o.photo?.id ?? null } },
+    params: { meta: { stage: "own_photo", why: o.why, attempt, brandAssetId: o.photo?.id ?? null } },
   }, { onConflict: "id" }));
   return id;
 }
@@ -152,9 +131,9 @@ export async function composeVideo(deps: GenDeps, ctx: GenContext, adId: string,
   const kit = await brandKit(deps, ctx);
   const read = async (path: string) => (await getMedia(path)).bytes;
   const [shots, voice, music] = await Promise.all([Promise.all(parts.shots.map(async (s) => ({ video: await read(s.path), seconds: s.seconds }))), parts.voice ? read(parts.voice.path) : null, parts.musicPath ? read(parts.musicPath) : null]);
-  const ids: string[] = [];
+  const ids: string[] = [], { videos } = assetPlan(ctx, "video");
   for (const [i, aspect] of aspects.entries()) {
-    const v = await deps.video.assemble({ shots, aspect, script: parts.script, voice: voice && parts.voice ? { bytes: voice, words: parts.voice.words } : null, music, endCard: overlayText(copy), brand: kit });
+    const v = await deps.video.assemble({ shots, aspect, script: parts.script, voice: voice && parts.voice ? { bytes: voice, words: parts.voice.words } : null, music, endCard: overlayText(copy), brand: kit, safeArea: safeAreaFor(ctx, videos.find((v) => v.aspect === aspect)?.platforms ?? []) });
     const [file, poster] = await Promise.all([
       putMedia({ workspaceId: ctx.workspace.id, brandId: ctx.brand.brand.id, folder: `ads/${adId}`, bytes: v.bytes, mime: v.mime }),
       putMedia({ workspaceId: ctx.workspace.id, brandId: ctx.brand.brand.id, folder: `ads/${adId}`, bytes: v.poster, mime: await mimeOf(v.poster) }),

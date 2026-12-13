@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { ASPECT_PIXELS } from "@marketone/core";
 import { createImageRenderer } from "../src/index.ts";
+import { readLogos } from "../src/image/logo.ts";
 import { ASPECTS, TEMPLATES, brand, offline, overlay, photos, picture, text } from "./helpers.ts";
 
 const renderer = createImageRenderer({ fonts: offline });
@@ -41,6 +42,59 @@ describe("ad", () => {
     const base = { aspect: "1:1" as const, overlay: overlay("bottom_panel"), brand: kit };
     await expect(renderer.ad({ ...base, photo: new Uint8Array([1, 2, 3]), text })).rejects.toThrow(/could not be read/);
     await expect(renderer.ad({ ...base, photo: await photos.white(), text: { ...text, headline: " " } })).rejects.toThrow(/headline/);
+  });
+});
+
+describe("what the words may cover", () => {
+  const red = async (bytes: Uint8Array) => {
+    const { data, info } = await sharp(bytes).raw().toBuffer({ resolveWithObject: true });
+    let n = 0;
+    for (let i = 0; i < info.width * info.height; i++) if ((data[i * 3] ?? 0) > 190 && (data[i * 3 + 1] ?? 0) < 70 && (data[i * 3 + 2] ?? 0) < 70) n++;
+    return n / (info.width * info.height);
+  };
+  // The product fills most of the frame and has a colour nothing else in the picture uses
+  const product = () => picture('<rect width="900" height="1600" fill="#e8e4dc"/><rect x="170" y="330" width="560" height="900" fill="#e01010"/>', 900, 1600);
+
+  it.each(["quote_card", "top_headline"] as const)("%s gives way to a layout beside the photo when it would hide the product", async (template) => {
+    const kit = await brand();
+    const asked = await renderer.ad({ photo: await product(), aspect: "9:16", overlay: overlay(template), text, brand: kit });
+    const panel = await renderer.ad({ photo: await product(), aspect: "9:16", overlay: overlay("bottom_panel"), text, brand: kit });
+    expect(await red(asked.bytes)).toBeCloseTo(await red(panel.bytes), 2);
+  });
+
+  it.each(["1:1", "4:5", "9:16"] as const)("never sets the small line across the product at %s", async (aspect) => {
+    const { width, height } = ASPECT_PIXELS[aspect];
+    // A busy edge keeps the picture from being pushed down, so the line would land on the red
+    const stripes = Array.from({ length: 12 }, (_, i) => `<rect x="${(i * width) / 12}" width="${width / 24}" height="${height}" fill="#8a8f99"/>`).join("");
+    const photo = await picture(`<rect width="${width}" height="${height}" fill="#b9bec8"/>${stripes}<rect x="${width * 0.2}" y="${height * 0.2}" width="${width * 0.6}" height="${height * 0.6}" fill="#e01010"/>`, width, height);
+    const kit = await brand(), words = { headline: "Two lines about the thing we sell", sub: "And a small one under it.", price: null, button: null };
+    const asked = await renderer.ad({ photo, aspect, overlay: overlay("top_headline"), text: words, brand: kit });
+    const panel = await renderer.ad({ photo, aspect, overlay: overlay("bottom_panel"), text: words, brand: kit });
+    expect(Buffer.from(asked.bytes).equals(Buffer.from(panel.bytes))).toBe(true);
+  });
+
+  it("shows a product on a plain ground whole", async () => {
+    const photo = await picture('<rect width="900" height="900" fill="#fbfbfb"/><rect x="90" y="110" width="720" height="690" fill="#e01010"/>');
+    const image = await renderer.ad({ photo, aspect: "1:1", overlay: overlay("bottom_panel"), text, brand: await brand() });
+    const { data, info } = await sharp(image.bytes).raw().toBuffer({ resolveWithObject: true });
+    const rows = new Set<number>(), columns = new Set<number>();
+    for (let i = 0; i < info.width * info.height; i++) if ((data[i * 3] ?? 0) > 190 && (data[i * 3 + 1] ?? 0) < 70) { rows.add(Math.floor(i / info.width)); columns.add(i % info.width); }
+    // Nothing is cut when the product keeps its proportions
+    expect(columns.size / rows.size).toBeCloseTo(720 / 690, 1);
+  });
+});
+
+describe("logo", () => {
+  const draw = async (fill: string, ink: string) => new Uint8Array(await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="${fill}"/><ellipse cx="200" cy="100" rx="150" ry="60" fill="${ink}"/></svg>`)).png().toBuffer());
+  it("keeps the coloured ground a logo stands on, whole", async () => {
+    const set = await readLogos(await brand({ logo: { bytes: await draw("#0058a3", "#ffdb00"), mime: "image/png" }, logoLight: null }));
+    expect(set?.aspect).toBeCloseTo(2, 2);
+    expect(set?.marks.normal?.tile).toBe("#0058a3");
+  });
+  it("still takes away the white paper around a one-colour mark", async () => {
+    const set = await readLogos(await brand({ logo: { bytes: await draw("#ffffff", "#114422"), mime: "image/png" }, logoLight: null }));
+    expect(set?.aspect).toBeCloseTo(2.5, 1);
+    expect(set?.marks.normal?.tile).toBeNull();
   });
 });
 

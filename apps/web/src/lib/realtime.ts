@@ -1,10 +1,14 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Database, Row } from "@marketone/core/db";
-import { applyChange, sortRows, type Change, type RowOrder } from "./realtime-rows.ts";
+import { applyChange, keepNewer, sortRows, type Change, type RowOrder } from "./realtime-rows.ts";
 import { browserDb } from "./supabase-browser.ts";
 
 type Table = keyof Database["public"]["Tables"];
+/** Written once, in order, and never changed. */
+const APPEND_ONLY: readonly Table[] = ["progress_events"];
+/** A page the server rendered can be this much older than what the live connection has already said. */
+const RENDER_MS = 10_000;
 export type LiveStatus = "connecting" | "live" | "polling";
 
 export interface RealtimeRowsOptions<T extends Table> {
@@ -39,14 +43,16 @@ export function useRealtimeRows<T extends Table>(o: RealtimeRowsOptions<T>): { r
   const latest = useRef(o);
   useEffect(() => { latest.current = o; });
   const keyOf = useCallback((row: Row<T>) => latest.current.keyOf?.(row) ?? String((row as { id?: string | number }).id), []);
-  useEffect(() => setRows(initial), [initial]);
 
+  const heard = useRef(0);
   const refresh = useCallback(async () => {
     const { refetch, order } = latest.current;
     try {
-      let next: Row<T>[];
-      if (refetch) next = await refetch();
-      else {
+      let next: Row<T>[] = [];
+      // A change that arrives while the rows are being read may not be in them, so they are read once more
+      for (let n = 0, asked = -1; n < 3 && asked !== heard.current; n++) {
+        asked = heard.current;
+        if (refetch) { next = await refetch(); continue; }
         let query = browserDb().from(table as "ads").select("*");
         if (column && value !== undefined) query = query.eq(column as "id", value);
         if (order) query = query.order(order.column as "id", { ascending: order.ascending ?? true });
@@ -57,6 +63,16 @@ export function useRealtimeRows<T extends Table>(o: RealtimeRowsOptions<T>): { r
       setRows(sortRows(next, order));
     } catch { /* offline: the next poll or reconnect tries again */ }
   }, [table, column, value, limit]);
+
+  // The server read these rows a moment ago. What came in over the live connection since then is not in them and must not get lost
+  const shown = useRef({ initial, value });
+  useEffect(() => {
+    const had = shown.current;
+    if (had.initial === initial) return;
+    shown.current = { initial, value };
+    setRows((current) => (had.value === value && APPEND_ONLY.includes(table) ? sortRows(keepNewer(current, initial, keyOf), latest.current.order) : initial));
+    if (Date.now() - heard.current < RENDER_MS) void refresh();
+  }, [initial, table, value, keyOf, refresh]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -69,6 +85,7 @@ export function useRealtimeRows<T extends Table>(o: RealtimeRowsOptions<T>): { r
 
     const channel = db.channel(`rows:${table}:${column ?? "all"}:${value ?? ""}:${crypto.randomUUID()}`);
     channel.on("postgres_changes", { event: "*", schema: "public", table, ...(column ? { filter: `${column}=eq.${value}` } : {}) }, (payload) => {
+      heard.current = Date.now();
       setRows((current) => sortRows(applyChange(current, payload as unknown as Change<Row<T>>, keyOf), latest.current.order));
     });
     // Joining the channel is answered a moment before changes start to flow. This message is the one that says they do

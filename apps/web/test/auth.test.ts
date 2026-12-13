@@ -7,7 +7,8 @@ import { encodeLocale, LOCALE_COOKIE } from "@/lib/locale.ts";
 import { routes } from "@/lib/routes.ts";
 
 const form = (fields: Record<string, string>) => { const f = new FormData(); for (const [k, v] of Object.entries(fields)) f.set(k, v); return f; };
-const base = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3200";
+// The settings on this computer can hold the live address, and a test must never reach that
+const set = process.env.NEXT_PUBLIC_APP_URL ?? "", base = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::|\/|$)/.test(set) ? set : "http://localhost:3200";
 
 describe.skipIf(!hasLocalDb)("signing up, in and out on the local auth server", () => {
   const address = `203.0.113.${Math.floor(Math.random() * 250)}-${randomUUID().slice(0, 6)}`;
@@ -84,7 +85,10 @@ describe.skipIf(!hasLocalDb)("signing up, in and out on the local auth server", 
     expect((await currentUser())?.id).toBe(person.id);
     browser.clear();
     expect(await path(link)).toBe(`${routes.signIn}?problem=link`);
-    expect(await path(`${base}/auth/callback?code=made-up`)).toBe(`${routes.signIn}?problem=link`);
+    // A code that this browser never asked for: somebody opened the link on another device
+    expect(await path(`${base}/auth/callback?code=made-up`)).toBe(`${routes.signIn}?problem=browser`);
+    expect(await path(`${base}/auth/callback?error=access_denied&error_code=otp_expired&error_description=Email+link+is+invalid+or+has+expired`)).toBe(`${routes.signIn}?problem=link`);
+    expect(await path(`${base}/auth/callback?error=server_error&error_code=unexpected_failure&error_description=Database+error+saving+new+user`)).toBe(`${routes.signIn}?problem=invite`);
     expect(await currentUser()).toBeNull();
   });
 

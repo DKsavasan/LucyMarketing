@@ -7,17 +7,17 @@ import type { GenContext, GenDeps } from "./context.ts";
 import { checkPicture } from "./critic.ts";
 import { seedFrom, stableId } from "./ids.ts";
 import { adConcept, pictureCount, writeImagePrompt } from "./look.ts";
-import { subjectPhotos } from "./photos.ts";
+import { ADD_PHOTO, subjectPhotos, unseenProduct } from "./photos.ts";
 import { saveOwnPhoto } from "./render.ts";
 import { usePrompts, type Line } from "./run.ts";
 import { outOfService, type Failure } from "./steps.ts";
 
 /** What the picture part of an ad needs to know, read once and then fixed for the whole run. */
-export interface PictureSetup { version: number; masters: AspectRatio[]; positions: number; hasPhotos: boolean; ownOnly: boolean; retries: number; waitSeconds: number }
+export interface PictureSetup { version: number; masters: AspectRatio[]; positions: number; hasPhotos: boolean; /** One product is on sale and none of our photos shows it, so the pictures leave it out. */ unseen: string | null; ownOnly: boolean; retries: number; waitSeconds: number }
 export async function pictureSetup(deps: GenDeps, ctx: GenContext, adId: string): Promise<PictureSetup> {
   const { ad, concept } = await adConcept(deps, adId);
   return {
-    version: ad.version, masters: assetPlan(ctx, concept.format).masters, positions: pictureCount(ctx, concept.format), hasPhotos: photosFor(ctx, concept).length > 0, ownOnly: ctx.brand.settings.ownPhotosOnly, retries: ctx.settings.criticRetries, waitSeconds: ctx.settings.imageWaitSeconds,
+    version: ad.version, masters: assetPlan(ctx, concept.format).masters, positions: pictureCount(ctx, concept.format), hasPhotos: photosFor(ctx, concept).length > 0, unseen: unseenProduct(ctx), ownOnly: ctx.brand.settings.ownPhotosOnly, retries: ctx.settings.criticRetries, waitSeconds: ctx.settings.imageWaitSeconds,
   };
 }
 const photosFor = (ctx: GenContext, c: { visualIdea: string; offer: string }) => subjectPhotos(ctx, `${c.visualIdea} ${c.offer}`);
@@ -126,17 +126,16 @@ export async function drawFinals(l: Line, s: PictureSetup, o: { round: number; n
   return good;
 }
 
-/** Puts the brand's own photo under the words. Used when the owner asked for it, or when nothing new can be made. */
+/** Puts the brand's own photo under the words, or a plain ground in their colours when there is none. Used when the owner asked for it, or when nothing new can be made. */
 export async function ownPhotos(l: Line, s: PictureSetup, failed: Failure | null, why: string): Promise<PictureResult> {
   const saved = await l.go(`own:${why}`, async (ctx) => {
     const { concept } = await adConcept(l.deps, l.adId);
     const photos = photosFor(ctx, concept);
-    if (!photos.length && failed && !outOfService(failed.kind)) return { saved: false };
     for (const aspect of s.masters) for (let position = 0; position < s.positions; position++) await saveOwnPhoto(l.deps, ctx, l.adId, { aspect, position, photo: photos[position % Math.max(1, photos.length)] ?? null, why: s.ownOnly ? OWN_ONLY : why, attempt: s.version * 10 + 9 });
-    return { saved: true };
+    return null;
   });
-  if (!saved.ok || !saved.value.saved) return { ok: false, made: false, notice: null, plain: failed?.plain ?? (saved.ok ? "No picture could be made for this ad." : saved.plain) };
-  const changed = why === "changed" ? "New scenes kept changing how your product looks, so this ad uses your own photo." : null;
+  if (!saved.ok) return { ok: false, made: false, notice: null, plain: failed?.plain ?? saved.plain };
+  const changed = why !== "changed" ? null : s.hasPhotos ? "New scenes kept changing how your product looks, so this ad uses your own photo." : `We have no photo of your product and a made-up one would mislead people, so this ad has a plain background in your colours. ${ADD_PHOTO}`;
   return { ok: true, made: false, plain: null, notice: s.ownOnly ? null : changed ?? (failed ? (s.hasPhotos ? ownNotice(failed) : `${ownNotice(failed).replace("uses your own photo instead", "uses a plain background").replace("uses your own photo", "uses a plain background in your colours")}`) : null) };
 }
 

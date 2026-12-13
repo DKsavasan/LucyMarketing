@@ -1,6 +1,7 @@
 import { ASPECT_PIXELS, type AspectRatio, type VisualSpec } from "@marketone/core";
 import { displayLeading, displayTracking, fitText, setText, type SetText } from "../text/typeset.ts";
 import type { BrandType, Typeface } from "../text/typeface.ts";
+import { USUAL_SAFE_AREA, type SafeArea } from "../safe-area.ts";
 import type { OverlayText } from "../types.ts";
 import type { Box } from "./analyse.ts";
 import { logoSize } from "./logo.ts";
@@ -103,7 +104,12 @@ export class Stage {
   readonly text: OverlayText;
   readonly overlay: VisualSpec["overlay"];
   readonly held: Held;
-  readonly safe: { top: number; bottom: number; left: number; right: number; lowerRight: number };
+  /** Where type may go. Below `buttons`, a line has to end at `lowerRight`, left of the app's button column. */
+  readonly safe: { top: number; bottom: number; left: number; right: number; lowerRight: number; buttons: number };
+  /** The parts of the frame the app draws over. Only on vertical. */
+  readonly hidden: Box[];
+  /** The app covers so much of the foot that a panel down there would push the picture out of sight. */
+  readonly deepFoot: boolean;
   /** Attention inside a box of a region of the canvas, once the photo is cropped to that region. */
   readonly busy: (region: Box, box: Box) => number;
   readonly #logoAspect: number | null;
@@ -117,6 +123,7 @@ export class Stage {
     logoAspect: number | null;
     name: string;
     safeZones: boolean;
+    safeArea?: SafeArea | null;
     held?: Held;
     busy: (region: Box, box: Box) => number;
   }) {
@@ -132,14 +139,19 @@ export class Stage {
     this.#logoAspect = i.logoAspect;
     this.#name = i.name;
     const m = this.scale.margin;
-    const vertical = i.aspect === "9:16" && i.safeZones;
+    const area = i.aspect === "9:16" && i.safeZones ? (i.safeArea ?? USUAL_SAFE_AREA) : null;
+    const { W, H } = this;
+    const right = area ? Math.min(W - m, Math.floor(W * (1 - area.right))) : W - m;
     this.safe = {
-      top: vertical ? Math.ceil(this.H * 0.14) + 12 : m,
-      bottom: vertical ? Math.floor(this.H * 0.8) : this.H - m,
-      left: m,
-      right: this.W - m,
-      lowerRight: vertical ? Math.floor(this.W * 0.88) : this.W - m,
+      top: area ? Math.ceil(H * area.top) : m,
+      bottom: area ? Math.floor(H * (1 - area.bottom)) : H - m,
+      left: area ? Math.max(m, Math.ceil(W * area.left)) : m,
+      right,
+      lowerRight: area ? Math.min(right, Math.floor(W * (1 - area.buttons.width))) : right,
+      buttons: area ? Math.floor(H * (1 - area.buttons.height)) : H,
     };
+    this.hidden = area ? [{ x: 0, y: 0, width: W, height: H * area.top }, { x: 0, y: this.safe.bottom, width: W, height: H - this.safe.bottom }, { x: this.safe.lowerRight, y: this.safe.buttons, width: W - this.safe.lowerRight, height: this.safe.bottom - this.safe.buttons }] : [];
+    this.deepFoot = area !== null && area.bottom > 0.28;
   }
 
   get full(): Box {

@@ -1,5 +1,6 @@
 import { isRtl } from "../text/scripts.ts";
 import type { BrandType } from "../text/typeface.ts";
+import type { SafeArea } from "../safe-area.ts";
 import type { OverlayText } from "../types.ts";
 import type { AspectRatio, VisualSpec } from "@marketone/core";
 import { mirror } from "./paint.ts";
@@ -8,7 +9,7 @@ import { Stage, type Geometry } from "./stage.ts";
 
 /** The last frame of a carousel or video: logo, offer and button on the brand's colour, with room around them. */
 export function closingGeometry(
-  i: { aspect: AspectRatio; overlay: VisualSpec["overlay"]; type: BrandType; logo: LogoSet | null; name: string; safeZones: boolean },
+  i: { aspect: AspectRatio; overlay: VisualSpec["overlay"]; type: BrandType; logo: LogoSet | null; name: string; safeZones: boolean; safeArea?: SafeArea | null },
   text: OverlayText,
   withPhoto: boolean,
 ): Geometry {
@@ -21,10 +22,10 @@ export function closingGeometry(
   const bottom = vertical ? s.safe.bottom : H - (wide ? m * 0.9 : m);
 
   const panelWidth = withPhoto && wide ? Math.round(W * 0.54) : W;
-  const panelHeight = withPhoto && !wide ? Math.round(H * (vertical ? 0.58 : 0.56)) : H;
+  const panelHeight = withPhoto && !wide ? Math.round(vertical ? Math.min(H * 0.58, bottom - H * 0.08) : H * 0.56) : H;
   const end = withPhoto && !wide ? panelHeight - (vertical ? 70 : m) : bottom;
-  const left = m;
-  const right = withPhoto && wide ? panelWidth - m * 0.8 : vertical && !withPhoto ? s.safe.lowerRight : W - m;
+  const left = vertical ? s.safe.left : m;
+  const right = withPhoto && wide ? panelWidth - m * 0.8 : vertical ? s.safe.lowerRight : W - m;
   const width = right - left;
 
   const mark = s.signature(scale.logo * 1.2, width * 0.5);

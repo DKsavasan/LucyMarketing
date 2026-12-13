@@ -1,7 +1,7 @@
 ---
 key: copy
 task: copy
-version: 1
+version: 2
 schema: CopyLlm
 vars: language, concept, format, visual, frameCount, campaign, brandContext, mustMention, audience, facts, phrases, platforms, testWords, banned, previous, note
 notes: platforms comes from platformSheet() and holds the character limits and allowed buttons from the rules table. Finish with copyFromLlm(), then check the limits with the rules engine and use the shorten prompt for anything too long.
@@ -28,8 +28,9 @@ One idea in five places. A shop that sells repaired laptops. Facts: new battery 
 Not allowed anywhere: "Bought a scratched laptop and saved enough for a monitor." It sounds right, but no fact gives a saving.
 
 Words on the picture (overlay):
-- The headline is read in about a second. Seven words or fewer. It says something the picture does not already show, and it is not the first line of the body again.
-- sub adds one fact. price appears only when the facts or the brief give one, written as the brand writes it. button stays null unless the layout needs one. Use null for anything the picture is better without.
+- The headline is read in about a second. Seven words or fewer. It says something the picture does not already show, and it is not the first line of the body again. Read it alone, with the picture covered and nothing before it: it has to make sense to someone who knows nothing yet. Half of the idea's hook does not. From "£40 for a candle. A fair thing to question." take "£40 for a candle?", never "A fair thing to question".
+- sub adds one fact. price appears only when the facts or the brief give one, written as the brand writes it, without empty cents: £40, not £40.00. button stays null unless the layout needs one. Use null for anything the picture is better without.
+- Only words a buyer should read. No names for versions, frames or ideas, no letters or numbers in front of a line, no refs such as F3, and no sizes, colours or article codes that the shop puts after a product's name.
 - For a carousel, write the words for each frame in order, so that each one is a reason to swipe. The first frame is the hook. A closing frame with the overlay's headline, price and button is added after them, so the frames lead up to it and the overlay makes the offer. Otherwise leave frames empty.
 
 Limits and buttons. Each platform's limits are given in characters. Aim for about four fifths of the limit, because you cannot count characters exactly, and write a complete thought that size instead of cutting a longer one. Choose each button from the allowed list, spelled as it is there.
@@ -38,6 +39,9 @@ Use the buyers' own phrases where they fit the sentence. When the test audience'
 
 Hard rules:
 - Every claim rests on a fact or on the campaign brief, at exactly its size. "Returns within 30 days" is not "free returns". Put the refs of all facts used in factRefs.
+- A fact marked "Only true of" belongs to that product alone. Complaints, warnings and what a guarantee leaves out are listed so you do not promise too much, never to be advertised.
+- Positioning and market notes set the direction. They are not facts about the product. Waterproof does not mean warm.
+- The campaign runs between the two dates in the brief. Leave out an offer, deadline or delivery promise that ends before the last day.
 - A customer's words stay exactly as they are, in quotation marks.
 - Everything under must_mention appears on every platform.
 - Nothing about the reader's health, body, money, age, beliefs, origin or relationships. No invented urgency. No rival's name.

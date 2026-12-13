@@ -6,7 +6,6 @@ import { sendEmail, simpleEmail } from "@/server/email.ts";
 import { UserError } from "@/server/errors.ts";
 import { createInvite, type InviteRole } from "@/server/invites.ts";
 import { PRODUCT_NAME } from "@/lib/product.ts";
-import { routes } from "@/lib/routes.ts";
 import { learningRpc } from "@/server/learning/tables.ts";
 
 export interface Member { userId: string; name: string | null; email: string; role: Role; isYou: boolean; joinedAt: string; /** What the person looking may change about this one. */ canChange: boolean; canRemove: boolean }
@@ -40,24 +39,16 @@ export async function changeMember(i: Who & { userId: string; role: Role | null 
   if (answer === "last_owner") throw new UserError("A workspace needs at least one owner. Make someone else an owner first.");
 }
 
-export interface Invited { kind: "added" | "invited"; /** Shown once. Share it yourself when no email went out. */ link: string | null; emailed: boolean }
-/** Someone with an account joins right away. Someone new gets a link that works once, for that address. */
+export interface Invited { /** Shown once. Share it yourself when no email went out. */ link: string; emailed: boolean }
+/** Everyone gets a link that works once, for that address, and joins by opening it. An account alone does not prove who holds the address. */
 export async function inviteMember(i: Who & { email: string; role: InviteRole; workspaceName: string; actorEmail: string }): Promise<Invited> {
-  const db = serviceDb(), email = i.email.trim().toLowerCase();
-  // Compared in code, because "_" and "%" are ordinary letters in an address but wildcards in a search
-  const person = must(await db.from("profiles").select("id, email").ilike("email", email.replace(/[\\%_]/g, "\\$&")).limit(2)).find((p) => p.email?.toLowerCase() === email);
+  const email = i.email.trim().toLowerCase(), { link } = await createInvite({ workspaceId: i.workspaceId, actorId: i.actorId, email, role: i.role });
   // Without email set up, sendEmail keeps the text as a notification, which would show the secret link to everyone in the workspace
-  const env = serverEnv(), canEmail = !!env.RESEND_API_KEY && !!env.RESEND_FROM;
-  const tell = async (href: string, button: string, key: string) => canEmail && (await sendEmail({
+  const env = serverEnv();
+  if (!env.RESEND_API_KEY || !env.RESEND_FROM) return { link, emailed: false };
+  const { sent } = await sendEmail({
     workspaceId: i.workspaceId, to: [email], subject: `${i.actorEmail} invited you to ${i.workspaceName}`,
-    ...simpleEmail({ title: `Join ${i.workspaceName} on ${PRODUCT_NAME}`, body: `${i.actorEmail} asked you to work on their ads together.`, href, button }), idempotencyKey: key,
-  })).sent;
-  if (person) {
-    const had = ok(await db.from("workspace_members").select("role").eq("workspace_id", i.workspaceId).eq("user_id", person.id).maybeSingle());
-    if (had) throw new UserError("That person is already in this workspace.", "email");
-    ok(await db.from("workspace_members").insert({ workspace_id: i.workspaceId, user_id: person.id, role: i.role }));
-    return { kind: "added", link: null, emailed: await tell(routes.results, "Open the workspace", `member-${i.workspaceId}-${person.id}-${new Date().toISOString().slice(0, 10)}`) };
-  }
-  const { link } = await createInvite({ workspaceId: i.workspaceId, actorId: i.actorId, email, role: i.role });
-  return { kind: "invited", link, emailed: await tell(link, "Accept the invite", `invite-${i.workspaceId}-${link.slice(-16)}`) };
+    ...simpleEmail({ title: `Join ${i.workspaceName} on ${PRODUCT_NAME}`, body: `${i.actorEmail} asked you to work on their ads together.`, href: link, button: "Accept the invite" }), idempotencyKey: `invite-${i.workspaceId}-${link.slice(-16)}`,
+  });
+  return { link, emailed: sent };
 }

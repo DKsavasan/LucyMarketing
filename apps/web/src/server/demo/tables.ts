@@ -31,6 +31,7 @@ interface Functions {
   demo_clock_start: { args: { p_workspace: string; p_run: string; p_days: number; p_seconds: number; p_ticks: number; p_campaign: string | null }; returns: ClockRun | null };
   demo_clock_tick: { args: { p_workspace: string; p_run: string; p_tick: number }; returns: (ClockRun & { now: string }) | null };
   demo_clock_stop: { args: { p_workspace: string; p_status: string; p_run: string | null }; returns: string };
+  remove_examples: { args: { p_workspace: string }; returns: { campaigns: number; lessons: number } };
   demo_reset: { args: { p_workspace: string; p_keep_scan: boolean; p_keep_connections: boolean }; returns: { campaigns: number; lessons: number } };
 }
 type Rpc = <N extends keyof Functions>(name: N, args: Functions[N]["args"]) => PromiseLike<{ data: Functions[N]["returns"]; error: { message: string; details?: string | null } | null }>;

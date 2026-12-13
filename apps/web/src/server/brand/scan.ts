@@ -8,12 +8,15 @@ import { ok, serviceDb } from "@/server/db.ts";
 import { routes } from "@/lib/routes.ts";
 import { saveLogoFrom, savePhotos, saveScreenshot, type BrandRef, type PhotoCandidate } from "./assets.ts";
 import { designOf, positioningOf, wholeCard } from "./corrections.ts";
+import { describedOf } from "./described.ts";
 import { embedMissing } from "./embeddings.ts";
 import { batchesOf, batchStatus, findPages, FIRST_PAGES, hashOf, maxAge, MAX_PAGES, plainPick, readHome, readPage, startBatch, storeBatch, type ReadPage, type SitePage } from "./pages.ts";
 import { loosePhotos, readFacts, readingGroups, readOffers, saveBlankCard, saveFirstLook, saveKeyPages, siteName, writeCard, writeDesign, writePositioning } from "./read-brand.ts";
-import { retireEndedOffers } from "./offers.ts";
+import { readDescribed } from "./read-described.ts";
+import { photosInOrder, retireEndedOffers } from "./offers.ts";
 import { attempt, createProblems, type Steps } from "./steps.ts";
 import { patchBrand } from "./store.ts";
+import { many } from "./text.ts";
 import { publicOrigin } from "./urls.ts";
 
 export interface ScanRequest extends BrandRef { url: string; refresh: boolean }
@@ -34,15 +37,18 @@ export async function scanBrand(i: ScanRequest, s: Steps, o: ScanOptions = {}): 
   const host = siteName(i.url);
   const maxPages = Math.min(o.maxPages ?? MAX_PAGES, MAX_PAGES);
 
-  await s.run("begin", async () => {
-    await patchBrand(b.workspaceId, b.brandId, () => ({ status: "scanning", scan_error: null }));
-    await progress({ workspaceId: b.workspaceId, subject: { type: "brand", id: b.brandId }, step: "scan", label: i.refresh ? `Checking ${host} for changes` : `Reading ${host}` });
+  const told = await s.run("begin", async () => {
+    const brand = await patchBrand(b.workspaceId, b.brandId, () => ({ status: "scanning", scan_error: null })), described = describedOf(brand);
+    await progress({ workspaceId: b.workspaceId, subject: { type: "brand", id: b.brandId }, step: "scan", label: described ? "Reading what you told us" : i.refresh ? `Checking ${host} for changes` : `Reading ${host}` });
+    return described;
   });
+  // Someone without a website told us about their work, so there is no site to open
+  if (told) return readDescribed(i, told, s, o);
 
   const result = await s.sideBySide(async () => {
     const opening = attempt(s, b, { id: "home", label: "Opening the home page", done: "Home page read" }, () => readHome(b, i.url, i.refresh));
-    const looking = opening.then((home) => home && attempt(s, b, { id: "look", label: "Finding your colours and fonts", done: `Found ${home.look.colors.length} colours and ${home.look.fonts.length} fonts` }, () => saveFirstLook(b, home.look, i.url, home.language)));
-    const listing = attempt(s, b, { id: "pages", label: "Listing the pages", done: (p) => (p.length ? `Picked ${p.length} pages to read` : "This site is a single page") }, () => findPages(b, i.url, { max: maxPages }));
+    const looking = opening.then((home) => home && attempt(s, b, { id: "look", label: "Finding your colours and fonts", done: `Found ${many(home.look.colors.length, "colour")} and ${many(home.look.fonts.length, "font")}` }, () => saveFirstLook(b, home.look, i.url, home.language)));
+    const listing = attempt(s, b, { id: "pages", label: "Listing the pages", done: (p) => (p.length ? `Picked ${many(p.length, "page")} to read` : "This site is a single page") }, () => findPages(b, i.url, { max: maxPages }));
     const logo = opening.then((home) => home && attempt(s, b, { id: "logo", label: "Saving the logo", done: (a) => (a ? "Logo saved" : "No logo found"), instead: "We could not save the logo. You can upload it." }, async () => (await saveLogoFrom(b, home.look.logoUrls))?.id ?? null));
     const picture = opening.then((home) => (home?.screenshotUrl ? attempt(s, b, { id: "screenshot", label: "Taking a picture of the site", quiet: true }, () => saveScreenshot(b, home.screenshotUrl!)) : null));
     const design = Promise.all([opening, picture]).then(([home, shot]) => home && attempt(s, b, { id: "design", label: "Studying how your brand looks", done: "Look and feel described" }, () => writeDesign(b, home.look, shot?.path ?? null)));
@@ -87,8 +93,8 @@ export async function scanBrand(i: ScanRequest, s: Steps, o: ScanOptions = {}): 
       const groups = readingGroups(fresh);
       return groups.map((group, n) => {
         const id = `${name}-${n + 1}`;
-        const offers = attempt(s, b, { id: `offers-${id}`, label: "Listing what you sell", done: (r) => (r.products ? `Found ${r.products} products and offers` : "No products on these pages") }, () => readOffers(b, i.url, group));
-        const facts = offers.then(() => attempt(s, b, { id: `facts-${id}`, label: "Collecting proof you can use in ads", done: (r) => `Saved ${r.facts} facts with their source` }, () => readFacts(b, group)));
+        const offers = attempt(s, b, { id: `offers-${id}`, label: "Listing what you sell", done: (r) => (r.products ? (r.products === 1 ? "Found one thing you sell" : `Found ${r.products} products and offers`) : "No products on these pages") }, () => readOffers(b, i.url, group));
+        const facts = offers.then(() => attempt(s, b, { id: `facts-${id}`, label: "Collecting proof you can use in ads", done: (r) => (r.facts === 1 ? "Saved 1 fact with its source" : `Saved ${r.facts} facts with their source`) }, () => readFacts(b, group)));
         return { offers, facts };
       });
     };
@@ -96,7 +102,7 @@ export async function scanBrand(i: ScanRequest, s: Steps, o: ScanOptions = {}): 
     const offered = studied.then((groups) => Promise.all(groups.map((g) => g.offers)));
     const photos = Promise.all([opening, first, rest, offered]).then(([home, firstPages, restPages, offers]) => {
       const found: PhotoCandidate[] = [...offers.flatMap((o) => o?.photos ?? []), ...loosePhotos([...(home ? [slim(home)] : []), ...firstPages, ...restPages])];
-      return found.length ? attempt(s, b, { id: "photos", label: "Saving your photos", done: (r) => `Saved ${r.saved} photos` }, () => savePhotos(b, found)) : null;
+      return found.length ? attempt(s, b, { id: "photos", label: "Saving your photos", done: (r) => `Saved ${many(r.saved, "photo")}` }, async () => savePhotos(b, await photosInOrder(b, found, [...firstPages, ...restPages].map((p) => p.url)))) : null;
     });
 
     const [home, frontPages, restPages, groups] = await Promise.all([opening, front, rest, studied, card, positioning, photos, logo, design]);
@@ -142,7 +148,7 @@ export async function finishScan(b: BrandRef, i: ScanRequest, r: { opened: boole
   }
   await progress({
     workspaceId: b.workspaceId, subject: { type: "brand", id: b.brandId }, step: "scan", status: "done", detail: { pages: r.pages.length, products, facts } as Json,
-    label: r.pages.length === 0 ? `We could not read ${host}` : `Read ${r.pages.length} pages of ${host}`,
+    label: r.pages.length === 0 ? `We could not read ${host}` : `Read ${many(r.pages.length, "page")} of ${host}`,
   });
   if (!i.refresh && r.pages.length === 0) await notify({ workspaceId: b.workspaceId, kind: "scan_partial", title: `We could not read ${host}`, body: reason ?? undefined, href: routes.brand, dedupeKey: `scan-partial:${b.brandId}:${new Date().toISOString().slice(0, 10)}` });
   return { status: brand.status as ScanResult["status"], reason, pages: r.pages.length, products, facts };

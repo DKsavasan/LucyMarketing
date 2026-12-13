@@ -136,10 +136,33 @@ describe("the check before publishing", () => {
     for (const s of after.specs) { const url = new URL(s.groups[0]!.ads[0]!.link); expect([url.searchParams.get("utm_source"), url.searchParams.get("utm_medium"), url.pathname]).toEqual([s.platform, "paid", "/new"]); }
   });
 
+  it("asks where the ads run once for every platform, right there, and takes countries only", async () => {
+    const needs = rule("country_needed", "targeting.countries", { kind: "min_count", min: 1 }, "ask", { level: "group", question: "Which countries should these ads run in?" });
+    const data = launch({ countries: [], groups: 2, setups: [{ platform: "meta", rules: [needs] }, { platform: "reddit", rules: [needs] }] });
+    data.workspace = { settings: { country: "GB" } } as unknown as LaunchData["workspace"];
+    const { state } = await run(data), q = state.questions[0]!;
+    expect(state.questions).toHaveLength(1);
+    // It is settled on the page itself: the plan of a campaign with finished ads no longer takes a new audience
+    expect(q).toMatchObject({ id: "meta|targeting.countries", text: "Which countries should these ads run in?", href: null, options: [], input: { kind: "countries", suggested: ["GB"] } });
+    expect(readAnswer(q, "GB, IE,GB")).toBe("GB,IE");
+    for (const wrong of ["Britain", "gb", "GB;US"]) expect(() => readAnswer(q, wrong), wrong).toThrow("Pick countries from the list.");
+    data.groups[0]!.targeting.countries = ["GB"];
+    expect((await run(data)).state.questions[0]!.detail).toBe("Audience 2 has none yet, and nobody sees an ad without one.");
+  });
+
   it("handles a missing connection, a broken one and an unanswered category", async () => {
     const { state } = await run(launch({ special: null, setups: [{ platform: "meta" }, { platform: "tiktok", status: null }, { platform: "reddit", status: "expired" }] }));
     expect(state.questions.map((q) => q.id).sort()).toEqual(["meta|campaign.specialCategories", "reddit|connect", "tiktok|connect"]);
-    expect(state.questions.find((q) => q.platform === "tiktok")!.href?.to).toBe("/connections");
+    const q = state.questions.find((x) => x.platform === "tiktok")!;
+    expect(q).toMatchObject({ text: "TikTok is not connected yet. Connect it, or leave it out?", detail: "It is a sample account for trying things out. You need no password, and no real money is spent.", options: [{ value: "leave_out" }] });
+    // The way back to this campaign
+    expect(q.href?.to).toMatch(/^\/connections\?campaign=.+/);
+  });
+  it("offers only to connect when there is no other platform to fall back on", async () => {
+    const { state } = await run(launch({ setups: [{ platform: "meta", status: null }] }));
+    expect(state.questions).toMatchObject([{ id: "meta|connect", text: "Meta is not connected yet. Connect it to publish this campaign.", options: [] }]);
+    expect(state.notes).toEqual([]);
+    expect(state.approvedDailyTotal).toBeGreaterThan(0);
   });
 
   it("counts a rule for some countries only where the ads are shown", async () => {
@@ -182,6 +205,17 @@ describe("the check before publishing", () => {
     expect(state.questions).toEqual([]);
     expect(specs[0]!.groups[0]!.ads[0]!.media.map((m) => m.aspect)).toEqual(["9:16"]);
     expect(state.fixes[0]!.label).toBe("Made a 9:16 version of the picture for Snapchat.");
+  });
+  it("sends the picture of an ad whose video could not be finished", async () => {
+    const data = launch({ aspect: "9:16", setups: [{ platform: "snapchat", formats: ["video"] }] });
+    data.ads[0]!.format = "video";
+    const ad = (await run(data)).specs[0]!.groups[0]!.ads[0]!;
+    expect(ad.format).toBe("image");
+    expect(ad.media.map((m) => [m.kind, m.aspect])).toEqual([["image", "9:16"]]);
+    const picture = data.assets.get(data.ads[0]!.id)![0]!;
+    data.assets.set(data.ads[0]!.id, [picture, { ...picture, id: "film", kind: "video", mime: "video/mp4" }]);
+    const finished = (await run(data)).specs[0]!.groups[0]!.ads[0]!;
+    expect([finished.format, finished.media.map((m) => m.kind)]).toEqual(["video", ["video"]]);
   });
 });
 

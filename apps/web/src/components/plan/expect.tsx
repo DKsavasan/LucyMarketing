@@ -2,6 +2,7 @@
 import { useRef, useState } from "react";
 import { Button, cn, Field, money, MoneyInput, Popover } from "@marketone/ui";
 import { Blank } from "./blank.tsx";
+import { Notes } from "./notes.tsx";
 import type { PlanEditor } from "./use-plan.ts";
 import { costRange, countRange } from "./words.ts";
 
@@ -37,10 +38,11 @@ export function Expect({ editor, editable }: { editor: PlanEditor; editable: boo
         {known && more.length > 0 && <> <Popover aria-label="About this estimate" trigger={<button type="button" className="rounded-[4px] font-[560] text-accent-ink hover:underline">Good to know</button>}><p className="type-note">{more.join(" ")}</p></Popover></>}
       </p>
       <p className="type-note mt-3 text-ink-2">
-        {byReach ? "Going well means 1,000 people for " : `Going well means a ${goal.singular} for `}
+        {byReach ? "Going well means 1,000 people for " : `Going well means ${/^[aeiou]/i.test(goal.singular) ? "an" : "a"} ${goal.singular} for `}
         {editable ? <TargetField editor={editor} /> : money(plan.successTarget.value, plan.currency)} or less.
         {chosen.targetCost !== null && editable && <> <button type="button" onClick={() => void editor.commit({ targetCost: null })} className="rounded-[4px] font-[560] text-accent-ink hover:underline">Use Lucy’s figure</button></>}
       </p>
+      <Notes editor={editor} place="expect" editable={editable} className="mt-3" />
     </section>
   );
 }

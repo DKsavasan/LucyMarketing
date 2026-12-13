@@ -12,6 +12,14 @@ export interface CallOptions<T> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const LONGEST_WAIT_MS = 45_000;
+/** A service that counts requests per minute says when to come back. Asking sooner only uses up the tries. Null when it did not say, or when it is too long to wait for. */
+export function askedToWait(error: IntegrationError): number | null {
+  const said = error.kind === "rate_limited" ? /(?:retry|try again)[^.\d]{0,20}(\d+(?:\.\d+)?)\s*(ms|s|sec|seconds)\b/i.exec(error.message) : null;
+  const ms = said ? Number(said[1]) * (said[2]!.toLowerCase() === "ms" ? 1 : 1000) : null;
+  return ms !== null && ms <= LONGEST_WAIT_MS ? ms : null;
+}
+
 export function classify(vendor: Vendor, e: unknown, timedOut: boolean): IntegrationError {
   if (e instanceof IntegrationError) return e;
   const err = e as { status?: number; statusCode?: number; code?: string | number; message?: string; name?: string };
@@ -66,7 +74,8 @@ export async function callVendor<T>(deps: IntegrationDeps, o: CallOptions<T>): P
       const error = (e instanceof IntegrationError ? e : o.toError?.(e)) ?? classify(o.vendor, e, timedOut);
       await deps.recordUsage({ ...o.ctx, vendor: o.vendor, task: o.task, modelId: o.modelId ?? null, units: {}, costUsd: 0, latencyMs: now() - started, cached: false, ok: false, error: error.message.slice(0, 500) });
       if (!error.retryable || attempt >= attempts) throw error;
-      await sleep(Math.min(8000, 500 * 2 ** (attempt - 1)) * (0.75 + Math.random() * 0.5));
+      const asked = askedToWait(error);
+      await sleep(asked === null ? Math.min(8000, 500 * 2 ** (attempt - 1)) * (0.75 + Math.random() * 0.5) : asked + 500 + Math.random() * 2500);
     } finally { clearTimeout(timer); }
   }
 }

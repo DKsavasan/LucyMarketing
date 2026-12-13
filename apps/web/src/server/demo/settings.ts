@@ -4,8 +4,11 @@ import { Platform } from "@marketone/core";
 import { must, ok, serviceDb } from "@/server/db.ts";
 import { demoDb, type ClockRun, type DemoSettingsRow } from "./tables.ts";
 
-/** demo_settings.account_profile. Everything but the age is worked out from the brand unless it is set here. */
-export const AccountProfileSetting = z.object({ age: z.enum(["new", "established"]).default("established"), industry: z.string().nullish(), country: z.string().length(2).nullish(), aov: z.number().positive().nullish(), dailyBudget: z.number().positive().nullish() });
+/**
+ * demo_settings.account_profile. Everything but the age is worked out from the brand unless it is set here.
+ * `past` is true once somebody asked for sample results, so a reset brings them back. Nobody gets them without asking.
+ */
+export const AccountProfileSetting = z.object({ age: z.enum(["new", "established"]).default("established"), industry: z.string().nullish(), country: z.string().length(2).nullish(), aov: z.number().positive().nullish(), dailyBudget: z.number().positive().nullish(), past: z.boolean().default(false) });
 export type AccountProfileSetting = z.infer<typeof AccountProfileSetting>;
 
 export interface DemoSettings {
@@ -23,7 +26,7 @@ export async function demoSettings(workspaceId: string): Promise<DemoSettings> {
   }
   const platform = Platform.safeParse(row.reject_platform);
   return {
-    seed: Number(row.seed), profile: AccountProfileSetting.catch({ age: "established" }).parse(row.account_profile), clockSpeed: Number(row.clock_speed), rejectPlatform: platform.success ? platform.data : null,
+    seed: Number(row.seed), profile: AccountProfileSetting.catch({ age: "established", past: false }).parse(row.account_profile), clockSpeed: Number(row.clock_speed), rejectPlatform: platform.success ? platform.data : null,
     showApiRequests: row.show_api_requests, replayMode: row.replay_mode, historySeeded: row.history_seeded, run: (row.clock_run ?? null) as unknown as ClockRun | null, historyPlan: row.history_plan,
   };
 }

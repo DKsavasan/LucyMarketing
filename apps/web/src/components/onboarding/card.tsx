@@ -16,6 +16,7 @@ import { count, primaryOf } from "../brand/words.ts";
 import { Body, Foot } from "./foot.tsx";
 import { stepHref } from "./steps.ts";
 
+const LINK = "text-ink underline decoration-line-strong underline-offset-4";
 /** The brand filling in while the website is read, then one question: does it look right? */
 export function Card({ view, canEdit, currency }: { view: BrandView; canEdit: boolean; currency: string }) {
   const router = useRouter();
@@ -38,31 +39,33 @@ export function Card({ view, canEdit, currency }: { view: BrandView; canEdit: bo
     if (!r.ok) return toast.bad(r.error.message);
     move(() => router.push(stepHref("questions")));
   };
-  const doing = nowDoing(view.progress);
+  const doing = nowDoing(view.progress), told = view.described !== null, saying = told ? "Reading what you told us" : `Reading ${view.host}`;
   return (
     <EditBrand view={view} canEdit={canEdit}>
       <Body className="pb-14 pt-6 md:pt-9">
         <div className="grid items-end gap-x-16 gap-y-6 lg:grid-cols-[minmax(0,1fr)_280px]">
           <div className="min-w-0">
-            <div className={cn("type-display", !ready && "text-ink-2")}><Line className="[&>*]:pb-[0.14em]" field="card.name" value={view.name} label="Business name" required maxLength={120} /></div>
+            <div className={cn("type-display", !ready && "text-ink-2")}><Line className="[&>*]:pb-[0.14em]" field="card.name" value={view.name} label="Your name" required maxLength={120} /></div>
             <div className="mt-4 max-w-[44ch] text-xl leading-[1.35] font-[480]"><Line field="card.oneLiner" value={view.card.oneLiner} label="What you do, in one sentence" multiline required maxLength={400} placeholder="Say in one sentence what you sell and who it is for" /></div>
           </div>
           <div className="min-w-0 self-end pb-1">
             {scanning ? (
-              <div><ProgressLine value={shareDone(view.progress, "scan")} label={`Reading ${view.host}`} /><p className="mt-2.5 text-ink-2" aria-live="polite">{doing ?? `Reading ${view.host}`}</p></div>
+              <div><ProgressLine value={shareDone(view.progress, "scan")} label={saying} /><p className="mt-2.5 text-ink-2" aria-live="polite">{doing ?? saying}</p></div>
             ) : view.status === "failed" ? (
-              <p className="text-ink-2">Fill in what you know below, or <Link href={stepHref("website")} className="text-ink underline decoration-line-strong underline-offset-4">try another address</Link>.</p>
+              <p className="text-ink-2">Fill in what you know below, or {told ? <Link href={stepHref("website")} className={LINK}>change what you told us</Link> : <><Link href={stepHref("website")} className={LINK}>try another address</Link>, or <Link href={`${stepHref("website")}&without`} className={LINK}>tell us what you do</Link> instead</>}.</p>
+            ) : told ? (
+              <p className="text-ink-2">Made from <Link href={stepHref("website")} className={LINK}>what you told us</Link>. Tap any line to change it.</p>
             ) : (
-              <p className="text-ink-2">Read from <a href={view.url ?? undefined} target="_blank" rel="noreferrer noopener" className="text-ink underline decoration-line-strong underline-offset-4">{view.host}</a>. Tap any line to change it.</p>
+              <p className="text-ink-2">Read from <a href={view.url ?? undefined} target="_blank" rel="noreferrer noopener" className={LINK}>{view.host}</a>. Tap any line to change it.</p>
             )}
           </div>
         </div>
         {!scanning && view.reason && (
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-panel bg-warn-soft px-4 py-3 text-warn-ink">
-            <p className="max-w-reading flex-1 basis-72">{view.reason}</p><Button size="sm" loading={reading} onClick={() => void tell(rescanBrand({}))}>Read it again</Button>
+            <p className="max-w-reading flex-1 basis-72">{view.reason}</p><Button size="sm" loading={reading} onClick={() => void tell(rescanBrand({}))}>{told ? "Try again" : "Read it again"}</Button>
           </div>
         )}
-        <div className="mt-8"><BrandLineup view={view} height={330} scanning={scanning} /></div>
+        <div className="mt-8"><BrandLineup view={view} height={384} scanning={scanning} /></div>
         {!ready ? <Found lines={view.progress} working className="mt-9 max-w-reading" /> : <Sheet view={view} currency={currency} />}
       </Body>
       <Foot

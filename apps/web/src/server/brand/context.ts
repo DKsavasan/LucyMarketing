@@ -3,6 +3,7 @@ import { CreativeSettings, OnboardingAnswers, type BrandCard } from "@marketone/
 import type { Row } from "@marketone/core/db";
 import { must, serviceDb } from "@/server/db.ts";
 import { positioningOf, designOf, wholeCard } from "./corrections.ts";
+import { describedOf } from "./described.ts";
 import { productMeta } from "./offers.ts";
 import { loadBrand } from "./store.ts";
 
@@ -49,7 +50,7 @@ export function describeBrand(brand: Row<"brands">, card: BrandCard, settings: C
   const places = answers.locations;
 
   part("The business", [
-    row("Name", card.name), row("Website", brand.url), row("In one sentence", card.oneLiner), row("What they sell", card.whatTheySell), row("Who it is for", join(card.whoItsFor)),
+    row("Name", card.name), row(describedOf(brand) ? "No website. Link people go to" : "Website", brand.url), row("In one sentence", card.oneLiner), row("What they sell", card.whatTheySell), row("Who it is for", join(card.whoItsFor)),
     row("Industry", card.industry.replaceAll("_", " ")), row("Serves", [...(places?.cities ?? []), ...(places?.countries?.length ? places.countries : card.countries)].join(", ")), row("Site languages", card.languages.join(", ")),
   ]);
   if (positioning) part("Where it stands", [

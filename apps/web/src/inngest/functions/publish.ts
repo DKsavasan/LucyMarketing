@@ -2,8 +2,8 @@ import { cron, type InngestFunction } from "inngest";
 import { routes } from "@/lib/routes.ts";
 import { checkHealth, syncWorkspace, watchedWorkspaces } from "@/server/publish/health.ts";
 import type { RunRef } from "@/server/publish/ledger.ts";
-import { abandonRun, applyFix, publishRun, retryRun, type Steps } from "@/server/publish/run.ts";
-import { releaseFix } from "@/server/publish/rejection.ts";
+import { abandonRun, applyFix, dropFix, publishRun, retryRun, type Steps } from "@/server/publish/run.ts";
+import { freeStuck } from "@/server/publish/stuck.ts";
 import { closeEndedCampaigns } from "@/server/results/status.ts";
 import { inngest, on } from "../client.ts";
 import { jobDefaults, onFailed, plainMessage } from "../defaults.ts";
@@ -33,15 +33,16 @@ const retry = inngest.createFunction(
 const fix = inngest.createFunction(
   {
     id: "publish-fix", name: "Swap a rejected ad", triggers: [on("publish/fix.accepted")], retries: 3, concurrency: { limit: 1, key: "event.data.campaignId", scope: "fn" },
-    onFailure: async ({ event, error }) => { const d = event.data.event.data; await releaseFix(refOf(d), d, plainMessage(error)); },
+    onFailure: async ({ event, error }) => { const d = event.data.event.data; await dropFix(refOf(d), d, plainMessage(error)); },
   },
   ({ event, step }) => applyFix(stepsOf(step), refOf(event.data), event.data),
 );
 
-/** Every hour: where live ads stand, campaigns whose last day is over, and connections, payments and pixels that stopped working. */
+/** Every hour: launches that stopped half way, where live ads stand, campaigns whose last day is over, and connections, payments and pixels that stopped working. */
 const hourly = inngest.createFunction(
   { id: "publish-hourly", name: "Check live ads and connections", triggers: [cron("35 * * * *")], retries: 2 },
   async ({ step }) => {
+    await step.run("stuck", () => freeStuck());
     const workspaces = await step.run("workspaces", () => watchedWorkspaces());
     const settled = await Promise.allSettled(workspaces.map(async (id) => {
       await step.run(`sync-${id}`, () => syncWorkspace(id));

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-[ -f "${TMPDIR:-/tmp}/demo-deadline.txt" ] && cat "${TMPDIR:-/tmp}/demo-deadline.txt"
 # Starts the whole local app once, in the background, and waits until it answers. Safe to call from several jobs at a time.
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"; LOG="${TMPDIR:-/tmp}/marketone-dev.log"; LOCK="${TMPDIR:-/tmp}/marketone-app.lock"
 up() { curl -fsS -m 5 -o /dev/null http://localhost:3200/signin 2>/dev/null; }

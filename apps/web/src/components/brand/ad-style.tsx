@@ -35,7 +35,7 @@ export function AdStyle({ view }: { view: BrandView }) {
       <Row label="Always mention"><Words items={s.mustMention} onSave={(mustMention) => put({ mustMention })} label="Always mention" add="Add a line" max={10} empty="Nothing has to be in every ad" /></Row>
       <Row label="Pictures and claims" wide>
         <div className="flex max-w-reading flex-col gap-4">
-          <Switch side="end" disabled={!canEdit} checked={s.realPeople} onChange={(realPeople) => flip({ realPeople })} label="Show people in ads" hint="Generated people, or your own team when they have agreed." />
+          <Switch side="end" disabled={!canEdit} checked={s.realPeople} onChange={(realPeople) => flip({ realPeople })} label="Show people in ads" hint="Generated people, or real ones from your photos when they have agreed." />
           <Switch side="end" disabled={!canEdit} checked={s.ownPhotosOnly} onChange={(ownPhotosOnly) => flip({ ownPhotosOnly })} label="Use only our own photos" hint="Ads are then made from photos you have here, with nothing generated." />
           <Switch side="end" disabled={!canEdit} checked={s.claimStrictness === "strict"} onChange={(on) => flip({ claimStrictness: on ? "strict" : "standard" })} label="Claim only what is in your facts" hint="Anything else is taken out before you see the ad." />
         </div>

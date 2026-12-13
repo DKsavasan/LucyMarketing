@@ -4,12 +4,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, useTransition, type ReactNode } from "react";
 import { DotsThreeIcon } from "@phosphor-icons/react/dist/ssr/DotsThree";
 import type { AspectRatio, CampaignStatus } from "@marketone/core";
-import { Badge, Button, cn, EmptyState, formatRange, FRAME_SHAPES, IconButton, money, number, PageHeader, PlatformMarks, StatusShape, Tabs, toast, ToneShape, WorkingMark } from "@marketone/ui";
+import { Badge, Button, cn, DayRange, EmptyState, FRAME_SHAPES, IconButton, money, number, PageHeader, PlatformMarks, StatusShape, Tabs, toast, ToneShape, WorkingMark } from "@marketone/ui";
 import { useRealtimeRows } from "@/lib/realtime.ts";
 import { routes } from "@/lib/routes.ts";
 import { createFromTemplate } from "@/server/plan/actions.ts";
 import type { CampaignSummary } from "@/server/plan/campaigns.ts";
 import { CampaignMenu } from "./plan-menu.tsx";
+import { RemoveExamples } from "./remove-examples.tsx";
 import { lowerFirst } from "./words.ts";
 
 export type ListView = "campaigns" | "templates" | "archived";
@@ -20,12 +21,13 @@ const GROUPS: { title: string; of: CampaignStatus[] }[] = [
   { title: "Finished", of: ["ended"] },
 ];
 
-export function CampaignList({ workspaceId, campaigns, templates, archived, view: first }: { workspaceId: string; campaigns: CampaignSummary[]; templates: CampaignSummary[]; archived: CampaignSummary[]; view: ListView }) {
+export function CampaignList({ workspaceId, campaigns, templates, archived, view: first, canRemoveExamples }: { workspaceId: string; campaigns: CampaignSummary[]; templates: CampaignSummary[]; archived: CampaignSummary[]; view: ListView; canRemoveExamples: boolean }) {
   const [view, setView] = useState(first);
   useEffect(() => setView(first), [first]);
   useLiveList(workspaceId, campaigns);
   const open = (next: ListView) => { setView(next); window.history.replaceState(null, "", next === "campaigns" ? routes.campaigns : `${routes.campaigns}?view=${next}`); };
   const tabs = [{ value: "campaigns" as const, label: "Campaigns", count: campaigns.length }, { value: "templates" as const, label: "Templates", count: templates.length }, ...(archived.length || view === "archived" ? [{ value: "archived" as const, label: "Archived", count: archived.length }] : [])];
+  const examples = [...campaigns, ...archived].filter((c) => c.isExample).length, clear = (rows: CampaignSummary[]) => canRemoveExamples && rows.some((c) => c.isExample) && <RemoveExamples count={examples} />;
   const extra = templates.length > 0 || archived.length > 0 || view !== "campaigns";
 
   return (
@@ -36,7 +38,7 @@ export function CampaignList({ workspaceId, campaigns, templates, archived, view
         <div className="mt-8 flex flex-col gap-11">
           {GROUPS.map(({ title, of }) => {
             const rows = campaigns.filter((c) => of.includes(c.status));
-            return rows.length > 0 && <Group key={title} title={title}>{rows.map((c, i) => <CampaignRow key={c.id} campaign={c} lead={i === 0 && title === "Waiting for you"} />)}</Group>;
+            return rows.length > 0 && <Group key={title} title={title} action={clear(rows)}>{rows.map((c, i) => <CampaignRow key={c.id} campaign={c} lead={i === 0 && title === "Waiting for you"} />)}</Group>;
           })}
           {!campaigns.length && <EmptyState size="section" title="Nothing here right now" action={<Button asChild variant="primary"><Link href={routes.newCampaign}>New campaign</Link></Button>}>Start one from a sentence, or from a template you saved.</EmptyState>}
         </div>
@@ -45,7 +47,7 @@ export function CampaignList({ workspaceId, campaigns, templates, archived, view
         ? <Group className="mt-8" title="Start again from a plan you liked">{templates.map((c) => <CampaignRow key={c.id} campaign={c} />)}</Group>
         : <EmptyState size="section" className="mt-6" title="No templates yet">When a plan works, open its menu and choose “Save as template”. It keeps the people, platforms and budget, ready to run again.</EmptyState>)}
       {view === "archived" && (archived.length
-        ? <Group className="mt-8" title="Put away, with their results still counted">{archived.map((c) => <CampaignRow key={c.id} campaign={c} />)}</Group>
+        ? <Group className="mt-8" title="Put away, with their results still counted" action={clear(archived)}>{archived.map((c) => <CampaignRow key={c.id} campaign={c} />)}</Group>
         : <EmptyState size="section" className="mt-6" title="Nothing archived">Finished campaigns you archive are kept here.</EmptyState>)}
     </div>
   );
@@ -61,13 +63,13 @@ function useLiveList(workspaceId: string, shown: CampaignSummary[]) {
   useEffect(() => { if (!read || now === was) return; const t = setTimeout(() => router.refresh(), 600); return () => clearTimeout(t); }, [read, now, was, router]);
 }
 
-function Group({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
-  return <section className={className}><h2 className="type-subheading">{title}</h2><ul className="mt-1">{children}</ul></section>;
+function Group({ title, action, children, className }: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return <section className={className}><div className="flex items-center justify-between gap-4"><h2 className="type-subheading">{title}</h2>{action}</div><ul className="mt-1">{children}</ul></section>;
 }
 
 const STEP: Record<CampaignStatus, (c: CampaignSummary) => string> = {
   draft: () => "Open", planning: () => "Open", plan_ready: () => "Look over the plan", generating: () => "Watch", review: (c) => (c.ads.waiting ? `Review ${c.ads.waiting} ${c.ads.waiting === 1 ? "ad" : "ads"}` : "Publish the ads"),
-  publishing: () => "Watch", live: () => "See results", paused: () => "See results", ended: () => "See results", failed: () => "Take a look",
+  publishing: () => "Watch", live: () => "See results", paused: () => "See results", ended: (c) => (c.href === routes.publish(c.id) ? "Open" : "See results"), failed: () => "Take a look",
 };
 
 /** One campaign, its ads standing on the line under it. */
@@ -85,7 +87,7 @@ function CampaignRow({ campaign: c, lead }: { campaign: CampaignSummary; /** The
       <div className="flex min-w-0 items-end gap-4 self-stretch md:gap-5">
         <Thumbs campaign={c} />
         <div className="min-w-0 flex-1 self-center py-3.5">
-          <h3 className="truncate"><Link href={href} className="type-subheading outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:outline-accent-ink">{c.name}</Link></h3>
+          <h3 className="line-clamp-2 [overflow-wrap:anywhere]"><Link href={href} className="type-subheading outline-none after:absolute after:inset-0 after:rounded-control focus-visible:after:outline-2 focus-visible:after:outline-accent-ink">{c.name}</Link></h3>
           <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-ink-2">
             {!c.isTemplate && <Status campaign={c} />}
             {c.isExample && <Badge>Example</Badge>}
@@ -133,7 +135,7 @@ function Status({ campaign: c }: { campaign: CampaignSummary }) {
 
 function Money({ campaign: c }: { campaign: CampaignSummary }) {
   if (c.totalBudget === null) return null;
-  const dates = c.startsOn && c.endsOn && !c.isTemplate ? formatRange({ from: c.startsOn, to: c.endsOn }) : null;
+  const dates = c.startsOn && c.endsOn && !c.isTemplate ? <DayRange from={c.startsOn} to={c.endsOn} /> : null;
   return (
     <div className="min-w-0 max-w-[220px] text-sm">
       <p className="tabular truncate">{c.spend > 0 ? <><span className="font-[600]">{money(c.spend, c.currency)}</span> <span className="text-ink-2">of {money(c.totalBudget, c.currency)}</span></> : <><span className="font-[600]">{money(c.totalBudget, c.currency)}</span> <span className="text-ink-2">to {lowerFirst(c.goal.label)}</span></>}</p>

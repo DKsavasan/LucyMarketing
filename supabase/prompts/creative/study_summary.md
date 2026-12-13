@@ -1,7 +1,7 @@
 ---
 key: study_summary
 task: study_summary
-version: 1
+version: 2
 schema: StudySummaryLlm
 vars: group, goalAction, items, answers
 notes: items and answers come from studySheet(). Finish with studySummaryFromLlm(), which removes any phrase the person did not write and counts people for each reason. Scores and ranks are worked out in code and are not asked for here.
@@ -24,6 +24,8 @@ Weak reason: "Engaging visual storytelling."
 Strong reason: "The crumbs on the table made it look like a real breakfast."
 Weak objection: "Price concerns."
 Strong objection: "They could not tell whether 12 is per month or per year."
+
+The letters of the ads and the refs of the people are for you only. In reasons, objections and the summary, name an ad by its opening words, never by its letter.
 
 summary: two or three plain sentences to the owner. Which ad did best with this group and the main reason, what held people back overall, and the one change most worth making.
 

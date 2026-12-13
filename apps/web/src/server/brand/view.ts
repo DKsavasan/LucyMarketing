@@ -6,8 +6,10 @@ import { must, serviceDb } from "@/server/db.ts";
 import { signedUrls } from "@/server/media.ts";
 import { answersOf, settingsOf } from "./context.ts";
 import { correctionsOf, designOf, positioningOf, wholeCard, type EditableField } from "./corrections.ts";
+import { describedOf } from "./described.ts";
 import { marketOf, type SavedGap } from "./market.ts";
 import { productMeta } from "./offers.ts";
+import { freeStoppedScans } from "./refresh.ts";
 import { hostOf } from "./urls.ts";
 
 /** Everything here is safe to hand to the browser: plain values, signed links, no internal rows. */
@@ -16,6 +18,8 @@ export interface PictureView { id: string; kind: string; url: string; width: num
 export interface ProductView { id: string; name: string; kind: string; description: string | null; price: number | null; currency: string | null; priceText: string | null; url: string | null; bestSeller: boolean; features: string[]; code: string | null; endsOn: string | null; photo: string | null; source: "website" | "user" }
 export interface FactView { id: string; kind: string; text: string; quote: string | null; attribution: string | null; rating: number | null; sourceUrl: string | null; sourceHost: string | null; source: "website" | "user"; productId: string | null }
 export interface BrandView {
+  /** Set for someone without a website: what they wrote about their work. `url` is then the link people go to. */
+  described: { name: string; offer: string } | null;
   id: string; url: string | null; host: string; name: string; status: "scanning" | "ready" | "partial" | "failed"; reason: string | null; lastReadAt: string | null; nextReadAt: string | null;
   /** False while the card has no sentence yet, so the screen can show lines as still being read. */
   cardReady: boolean; card: BrandCard; toCheck: { line: string; reason: string }[]; positioning: Positioning | null; design: DesignProfile | null;
@@ -54,15 +58,17 @@ const productView = (p: Row<"products">, photos: PictureView[]): ProductView => 
   };
 };
 
-export async function brandView(brand: Row<"brands">): Promise<BrandView> {
+export async function brandView(saved: Row<"brands">): Promise<BrandView> {
   const db = serviceDb();
+  const stopped = saved.status === "scanning" && (await freeStoppedScans({ brandId: saved.id })).length > 0;
+  const brand = stopped ? must(await db.from("brands").select("*").eq("id", saved.id).single()) : saved;
   const mine = { brand_id: brand.id, workspace_id: brand.workspace_id };
   const [assets, products, facts, progress] = await Promise.all([
     db.from("brand_assets").select("*").match({ ...mine, usable: true }).order("created_at").then(must), db.from("products").select("*").match({ ...mine, active: true }).order("best_seller", { ascending: false }).order("created_at").then(must),
     db.from("facts").select("*").match({ ...mine, active: true }).order("created_at").then(must), progressOf(brand.id, "scan"),
   ]);
   const links = await signedUrls(assets.map((a) => a.storage_path));
-  const card = wholeCard(brand);
+  const card = wholeCard(brand), told = describedOf(brand);
   const pictures = assets.flatMap((a): PictureView[] => {
     const url = a.storage_path && links[a.storage_path];
     const tone = (a.meta as { tone?: string } | null)?.tone;
@@ -72,11 +78,12 @@ export async function brandView(brand: Row<"brands">): Promise<BrandView> {
   const views = products.map((p) => productView(p, pictures));
   const raw = (brand.card ?? {}) as { toCheck?: BrandView["toCheck"] };
   return {
-    id: brand.id, url: brand.url, host: hostOf(brand.url ?? ""), name: card.name || brand.name, status: brand.status as BrandView["status"], reason: brand.scan_error, lastReadAt: brand.last_scanned_at, nextReadAt: brand.next_scan_at,
+    described: told && { name: told.name, offer: told.offer }, id: brand.id, url: brand.url, host: hostOf(brand.url ?? ""), name: card.name || brand.name, status: brand.status as BrandView["status"], reason: brand.scan_error, lastReadAt: brand.last_scanned_at, nextReadAt: brand.next_scan_at,
     cardReady: card.oneLiner !== "", card, toCheck: raw.toCheck ?? [], positioning: positioningOf(brand), design: designOf(brand),
     edited: Object.fromEntries(Object.entries(correctionsOf(brand)).map(([k, c]) => [k, { was: c.was, at: c.at }])), logo: logos.find((l) => l.chosen) ?? logos[0] ?? null, logos,
     photos: pictures.filter((p) => ["product_photo", "photo", "person", "upload", "product_cutout"].includes(p.kind)), products: views.filter((p) => p.kind !== "offer"), offers: views.filter((p) => p.kind === "offer"),
-    facts: facts.map((f) => ({ id: f.id, kind: f.kind, text: f.text, quote: f.quote, attribution: f.attribution, rating: f.rating === null ? null : Number(f.rating), sourceUrl: f.source_url, sourceHost: f.source_url ? hostOf(f.source_url) : null, source: f.source as FactView["source"], productId: f.product_id })),
+    // What someone told us about their own work has no page behind it. It is their own word
+    facts: facts.map((f) => ({ id: f.id, kind: f.kind, text: f.text, quote: f.quote, attribution: f.attribution, rating: f.rating === null ? null : Number(f.rating), sourceUrl: f.source_url, sourceHost: f.source_url ? hostOf(f.source_url) : null, source: told && !f.source_url ? "user" : (f.source as FactView["source"]), productId: f.product_id })),
     answers: answersOf(brand), settings: settingsOf(brand), progress,
   };
 }

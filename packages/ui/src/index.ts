@@ -2,6 +2,7 @@ export * from "./theme.ts";
 export { cn } from "./lib/cn.ts";
 export { money, number, percent, currencySymbol, type FormatOptions } from "./lib/format.ts";
 export * from "./lib/dates.ts";
+export * from "./lib/use-dates.tsx";
 export { sentenceType } from "./lib/sentence-type.ts";
 export { useCountTo, useIsMobile, useMediaQuery, usePrefersReducedMotion } from "./lib/hooks.ts";
 export type { LinkComponent, LinkProps } from "./lib/link.tsx";

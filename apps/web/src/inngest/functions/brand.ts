@@ -2,9 +2,10 @@ import { cron, type GetStepTools, type InngestFunction } from "inngest";
 import { EVENTS } from "@marketone/core";
 import { routes } from "@/lib/routes.ts";
 import { readCompetitorSafely } from "@/server/brand/read-competitor.ts";
-import { claimDueRefreshes, markScanFailed } from "@/server/brand/refresh.ts";
+import { claimDueRefreshes, freeStoppedScans, markScanFailed } from "@/server/brand/refresh.ts";
 import { markUnread } from "@/server/brand/competitors.ts";
 import { mapMarket, writeMarketMap } from "@/server/brand/market.ts";
+import { ensureProductPhotos } from "@/server/brand/product-photos.ts";
 import { scanBrand } from "@/server/brand/scan.ts";
 import type { CompetitorRead, Steps } from "@/server/brand/steps.ts";
 import { jobDefaults, onFailed } from "../defaults.ts";
@@ -47,7 +48,7 @@ function durable({ step, group }: Tools): Steps {
 const scan = inngest.createFunction(
   {
     id: "brand-scan", triggers: [on("brand/scan.requested")], singleton: { key: "event.data.brandId", mode: "skip" }, ...jobDefaults({ provider: "firecrawl", perWorkspace: 20, retries: 2 }),
-    onFailure: onFailed("brand/scan.requested", { step: "scan", title: "Reading your website stopped", subject: (d) => ({ type: "brand", id: d.brandId }), href: () => routes.brand, mark: markScanFailed }),
+    onFailure: onFailed("brand/scan.requested", { step: "scan", title: "Writing your brand card stopped", subject: (d) => ({ type: "brand", id: d.brandId }), href: () => routes.brand, mark: markScanFailed }),
   },
   async ({ event, step, group }) => {
     const { workspaceId, brandId, url, refresh } = event.data;
@@ -66,14 +67,21 @@ const market = inngest.createFunction(
   },
 );
 
+/** A plan settled on a product: its photos are looked up while the owner reads the plan. Making the ads looks again, so this one may fail quietly. */
+const productPhotos = inngest.createFunction(
+  { id: "brand-product-photos", triggers: [on("product/photos.requested")], singleton: { key: "event.data.productId", mode: "skip" }, ...jobDefaults({ provider: "firecrawl", perWorkspace: 5, retries: 1 }) },
+  async ({ event, step }) => { const { workspaceId, brandId, productId, campaignId } = event.data; return step.run("find", () => ensureProductPhotos({ workspaceId, brandId, productId, campaignId })); },
+);
+
 /** Each brand is read again a week after its last reading. Looking every hour spreads the work over the week. */
 const refresh = inngest.createFunction(
   { id: "brand-weekly-refresh", triggers: [cron("17 * * * *")], ...jobDefaults({ perWorkspace: null, retries: 2 }) },
   async ({ step }) => {
+    await step.run("free", () => freeStoppedScans());
     const due = await step.run("claim", () => claimDueRefreshes(new Date()));
     if (due.length) await step.sendEvent("scan", due.map((b) => ({ name: "brand/scan.requested", data: { ...b, refresh: true } })));
     return { brands: due.length };
   },
 );
 
-export const functions: InngestFunction.Any[] = [scan, market, competitorRead, refresh];
+export const functions: InngestFunction.Any[] = [scan, market, productPhotos, competitorRead, refresh];

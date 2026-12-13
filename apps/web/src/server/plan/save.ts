@@ -73,12 +73,17 @@ export function draftOf({ campaign, plan, groupIds }: SavedPlan): PlanDraft {
   };
 }
 
-/** The plan exactly as it was saved, for campaigns that can no longer be edited here. */
+/**
+ * The plan exactly as it was saved, for campaigns that can no longer be edited here. Every amount in it is the plan's own: the running budgets may have
+ * been changed since, and would not add up to the plan's total.
+ */
 export function stateOf({ campaign, plan, groupIds, split }: SavedPlan): PlanState {
-  const days = daysOf(plan), dailyTotal = split.reduce((s, a) => s + a.dailyBudget, 0) || plan.platforms.reduce((s, p) => s + p.dailyBudget, 0);
-  const daily = (p: CampaignPlan["platforms"][number]) => split.filter((a) => a.platform === p.platform).reduce((s, a) => s + a.dailyBudget, 0) || p.dailyBudget;
+  const days = daysOf(plan), dailyTotal = plan.platforms.reduce((s, p) => s + p.dailyBudget, 0) || split.reduce((s, a) => s + a.dailyBudget, 0);
+  const daily = (p: CampaignPlan["platforms"][number]) => p.dailyBudget || split.filter((a) => a.platform === p.platform).reduce((s, a) => s + a.dailyBudget, 0);
+  const shares = plan.groups.reduce((s, g) => s + g.budgetShare, 0), planned = shares > 0 && plan.platforms.some((p) => p.dailyBudget > 0);
+  const own = planned ? plan.platforms.flatMap((p) => plan.groups.flatMap((g, i) => (g.budgetShare > 0 ? [{ groupId: groupIds[i] as string, platform: p.platform, dailyBudget: (daily(p) * g.budgetShare) / shares, total: (daily(p) * g.budgetShare * days) / shares }] : []))) : split;
   return {
-    plan, groupIds, split, leftOut: [], chosen: planningOf(campaign).chosen, days, dailyTotal, totalForEverything: plan.totalBudget,
+    plan, groupIds, split: own, leftOut: [], chosen: planningOf(campaign).chosen, days, dailyTotal, totalForEverything: plan.totalBudget,
     byPlatform: plan.platforms.map((p) => ({ platform: p.platform, dailyBudget: daily(p), total: daily(p) * days, share: dailyTotal ? daily(p) / dailyTotal : 0 })),
   };
 }

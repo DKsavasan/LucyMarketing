@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PlatformCandidate, SplitInput } from "../../src/index.ts";
-import { PLATFORMS, choosePlatforms, createRandom, currencyDigits, forecast, splitBudget, splitWithFloors } from "../../src/index.ts";
+import { PLATFORMS, choosePlatforms, costGap, createRandom, currencyDigits, forecast, ownCost, splitBudget, splitWithFloors } from "../../src/index.ts";
 
 const base: SplitInput = {
   total: 3000, currency: "USD", start: "2026-12-12", end: "2026-12-25",
@@ -137,4 +137,37 @@ describe("choosePlatforms", () => {
     expect(r[0]!.platform).toBe("x");
     expect(r[0]!.reason).toContain("Your own ads have done well here");
   });
+});
+
+describe("a few results of their own", () => {
+  const words = { singular: "sale", plural: "sales" }, usual = { platform: "meta" as const, low: 20, mid: 30, high: 45, published: "2025" }, ask = { spend: [{ platform: "meta" as const, name: "Meta", amount: 300 }], benchmarks: [usual], currency: "GBP", words };
+  const after = (spend: number, results: number, historyFrom: "own" | "examples" = "own") => forecast({ ...ask, history: [{ platform: "meta", spend, results }], historyFrom })!;
+  it("move the cost in proportion to how many there are, and stand alone from twenty", () => {
+    expect(ownCost(null, 30)).toEqual({ cost: 30, own: 0 });
+    const at = [1, 5, 11, 20].map((n) => ownCost({ spend: n * 15, results: n }, 30).cost!);
+    expect(at).toEqual([...at].sort((a, b) => b - a)); expect(at[0]).toBeGreaterThan(26); expect(at[2]).toBeLessThan(18); expect(at[3]).toBe(15);
+    // Money that brought nothing makes a platform dearer, not unknown
+    expect(ownCost({ spend: 90, results: 0 }, 30).cost).toBe(48);
+    expect(ownCost({ spend: 90, results: 0 }, null).cost).toBeNull();
+  });
+  it("are named in the estimate for what they are", () => {
+    expect(forecast(ask)!.note).toContain("Based on published averages for businesses like yours (2025), not your own results");
+    expect(after(30, 2)).toMatchObject({ basis: "benchmarks" }); expect(after(30, 2).note).toContain("and a little on your own past campaigns, so treat it as a rough range.");
+    expect(after(165, 11).note).toContain("Based mostly on your own past campaigns, with published averages where they say too little.");
+    expect(after(600, 40).note).toContain("Based on your own past campaigns.");
+    expect(after(600, 40, "examples").note).toContain("Based on the example campaigns you added, not on ads you ran."); expect(after(600, 40, "examples").note).not.toContain("your own");
+    expect(after(165, 11).costPerResultHigh).toBeLessThan(forecast(ask)!.costPerResultHigh);
+  });
+  it("say how sure a gap is, also when one side brought nothing", () => {
+    expect(costGap({ spend: 154, results: 11 }, { spend: 380, results: 6 })!.sure).toBeGreaterThan(2);
+    expect(Math.abs(costGap({ spend: 53, results: 1 }, { spend: 80, results: 3 })!.sure)).toBeLessThan(0.6);
+    expect(costGap({ spend: 150, results: 0 }, { spend: 154, results: 11 })!.sure).toBeLessThan(-1.9);
+    expect(costGap({ spend: 0, results: 0 }, { spend: 10, results: 1 })).toBeNull();
+  });
+});
+
+it("keeps a platform that must stay whenever its minimum fits, and drops others for it", () => {
+  const platforms = [{ platform: "meta" as const, name: "Meta", weight: 0.4, minPerGroup: 1 }, { platform: "tiktok" as const, name: "TikTok", weight: 0.35, minPerGroup: 20 }, { platform: "snapchat" as const, name: "Snapchat", weight: 0.25, minPerGroup: 5 }];
+  const on = (daily: number, keep: boolean) => splitBudget({ total: daily * 10, currency: "GBP", start: "2026-12-12", end: "2026-12-21", groups: [{ id: "a", name: "A", share: 1 }], platforms: platforms.map((p) => ({ ...p, keep: keep && p.platform === "tiktok" })) }).byPlatform.map((b) => b.platform);
+  expect(on(20, false)).toEqual(["meta", "snapchat"]); expect(on(20, true)).toEqual(["tiktok"]); expect(on(22, true)).toEqual(["meta", "tiktok"]); expect(on(18, true)).toEqual(["meta", "snapchat"]);
 });

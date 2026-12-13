@@ -11,7 +11,10 @@ const FROM_LABEL: Partial<Record<StatusFilter, string>> = { winner: "Winner", le
 /** Catalogue entries as columns. Results and cost per result carry the goal's own words: "Sign-ups", "Cost per sign-up". */
 export function columnsFor(catalogue: CatalogEntry[], goal: GoalRow, platform: Platform | null): Column[] {
   const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-  return catalogue.filter((c) => c.kind !== "platform" || c.platform === platform).map((c) => ({
+  // A platform's own cost per result and return on spend come as one figure a day and only on days with results, so no average of them is right.
+  // The app's own columns divide the real totals and stay
+  const addsUp = (c: CatalogEntry) => c.format !== "money" && c.format !== "ratio";
+  return catalogue.filter((c) => c.kind !== "platform" || (c.platform === platform && addsUp(c))).map((c) => ({
     key: c.key, meaning: c.meaning, format: c.format, better: c.better, platform: c.platform, label: c.key === "results" ? upper(goal.result_plural) : c.key === "cost_per_result" ? upper(goal.cost_label) : c.label,
   }));
 }

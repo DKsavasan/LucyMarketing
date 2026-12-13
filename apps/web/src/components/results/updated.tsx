@@ -2,7 +2,7 @@
 import { useState, type ReactNode } from "react";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ArrowsClockwise";
 import { WarningIcon } from "@phosphor-icons/react/dist/ssr/Warning";
-import { Button, cn, formatDay, PlatformMark, Popover, toast, Unsettled } from "@marketone/ui";
+import { Button, cn, PlatformMark, Popover, toast, Unsettled, useDates } from "@marketone/ui";
 import type { Freshness } from "@/server/results/types.ts";
 import { refreshNumbers } from "@/server/results/actions.ts";
 
@@ -10,7 +10,7 @@ const ago = (m: number) => (m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 2
 
 /** How fresh the numbers are, in one quiet line. The details per platform are a tap away. */
 export function Updated({ lead, freshness, firstOpenDay, campaignId, className }: { lead: ReactNode; freshness: Freshness[]; firstOpenDay: string | null; campaignId: string | null; className?: string }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(false), dates = useDates();
   const known = freshness.filter((f) => f.minutesAgo !== null), broken = freshness.filter((f) => f.problem);
   const oldest = known.length ? Math.max(...known.map((f) => f.minutesAgo!)) : null;
 
@@ -47,7 +47,7 @@ export function Updated({ lead, freshness, firstOpenDay, campaignId, className }
         </ul>
         <Button size="sm" className="mt-4" loading={busy} loadingLabel="Asking" icon={<ArrowsClockwiseIcon aria-hidden className="size-4" />} onClick={() => void refresh()}>Update now</Button>
       </Popover>}
-      {firstOpenDay && <span className="inline-flex items-center"><Unsettled title="These numbers can still change" /><span className="ml-1.5">Results since {formatDay(firstOpenDay)} can still change</span></span>}
+      {firstOpenDay && <span className="inline-flex items-center"><Unsettled title="These numbers can still change" /><span className="ml-1.5">Results since {dates.day(firstOpenDay)} can still change</span></span>}
     </div>
   );
 }

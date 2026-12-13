@@ -6,6 +6,7 @@ import { closingGeometry } from "../src/image/closing.ts";
 import { lineBoxes, mirror } from "../src/image/paint.ts";
 import type { Box } from "../src/image/analyse.ts";
 import { resolveBrandType } from "../src/text/typeface.ts";
+import type { SafeArea } from "../src/safe-area.ts";
 import type { OverlayText } from "../src/types.ts";
 import { ASPECTS, TEMPLATES, brand, offline, overlay, text } from "./helpers.ts";
 
@@ -20,9 +21,9 @@ const variants: Record<string, OverlayText> = {
   },
 };
 
-async function stageFor(aspect: AspectRatio, template: (typeof TEMPLATES)[number], t: OverlayText, logoAspect: number | null) {
+async function stageFor(aspect: AspectRatio, template: (typeof TEMPLATES)[number], t: OverlayText, logoAspect: number | null, safeArea: SafeArea | null = null) {
   const type = await resolveBrandType(await brand(), [t.headline, t.sub, t.price, t.button, "“"], offline);
-  return new Stage({ aspect, type, text: t, overlay: overlay(template), logoAspect, name: "Acme", safeZones: true, busy: () => 0 });
+  return new Stage({ aspect, type, text: t, overlay: overlay(template), logoAspect, name: "Acme", safeZones: true, safeArea, busy: () => 0 });
 }
 
 const overlaps = (a: Box, b: Box, slack = 1) => a.x + a.width > b.x + slack && b.x + b.width > a.x + slack && a.y + a.height > b.y + slack && b.y + b.height > a.y + slack;
@@ -68,6 +69,38 @@ describe.each(ASPECTS)("layouts at %s", (aspect) => {
         items.forEach((a, i) => items.slice(i + 1).forEach((b) => expect(a.boxes.some((x) => b.boxes.some((y) => overlaps(x, y))), `${a.name} over ${b.name}`).toBe(false)));
       }
     }
+  });
+});
+
+describe("vertical pictures in different apps", () => {
+  const light: SafeArea = { top: 0.08, bottom: 0.18, left: 0.06, right: 0.06, buttons: { width: 0.06, height: 0 } };
+  const heavy: SafeArea = { top: 0.12, bottom: 0.35, left: 0.11, right: 0.11, buttons: { width: 0.17, height: 0.56 } };
+  describe.each([["light", light], ["heavy", heavy]] as const)("with a %s interface", (_name, area) => {
+    it.each(TEMPLATES)("%s keeps every word and the logo where the app draws nothing", async (template) => {
+      for (const t of Object.values(variants)) {
+        for (const logoAspect of [null, 3.2, 1]) {
+          const stage = await stageFor("9:16", template, t, logoAspect, area);
+          const items = contents(LAYOUTS[template](stage));
+          for (const item of items) {
+            for (const box of item.boxes) {
+              expect(box.y, `${item.name} top`).toBeGreaterThanOrEqual(stage.H * area.top - 2);
+              expect(box.y + box.height, `${item.name} bottom`).toBeLessThanOrEqual(stage.H * (1 - area.bottom) + 26);
+              expect(box.x, `${item.name} left`).toBeGreaterThanOrEqual(stage.W * area.left - 2);
+              const right = box.y + box.height > stage.safe.buttons + 26 ? stage.safe.lowerRight : stage.safe.right;
+              expect(box.x + box.width, `${item.name} right`).toBeLessThanOrEqual(right + 2);
+            }
+          }
+          items.forEach((a, i) => items.slice(i + 1).forEach((b) => expect(a.boxes.some((x) => b.boxes.some((y) => overlaps(x, y))), `${a.name} over ${b.name}`).toBe(false)));
+        }
+      }
+    });
+    it.each(["bottom_panel", "side_split", "big_number"] as const)("%s never lays its panel over the photo", async (template) => {
+      for (const t of Object.values(variants)) {
+        const g = LAYOUTS[template](await stageFor("9:16", template, t, 3.2, area));
+        for (const shape of g.shapes) expect(overlaps(shape.box, g.photo, 2)).toBe(false);
+        expect(g.photo.height).toBeGreaterThan(1920 * 0.36);
+      }
+    });
   });
 });
 

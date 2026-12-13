@@ -67,7 +67,7 @@ export async function importBrox(i: { workspaceId: string; campaignId: string; t
 async function rescore(groupId: string, items: BroxItemResult[]): Promise<void> {
   const db = serviceDb(), picked = new Set(must(await db.from("ads").select("id").eq("group_id", groupId).not("judge_rank", "is", null).in("id", items.map((x) => x.itemId))).map((a) => a.id));
   let place = 0;
-  for (const item of items) ok(await db.from("ads").update({ judge_score: item.score, ...(picked.has(item.itemId) ? { judge_rank: ++place } : {}) }).eq("id", item.itemId).eq("group_id", groupId));
+  for (const item of items) ok(await db.from("ads").update({ judge_score: item.score, tested: null, ...(picked.has(item.itemId) ? { judge_rank: ++place } : {}) }).eq("id", item.itemId).eq("group_id", groupId));
 }
 
 /** What to send to Brox: one row per finished ad, with the id the results have to come back under. */

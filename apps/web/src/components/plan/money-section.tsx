@@ -5,7 +5,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
 import type { Platform } from "@marketone/core";
-import { BudgetBar, Button, cn, IconButton, money, percent, PLATFORM_NAMES, PlatformMark, PlatformMarks, Segmented, type BudgetSegment } from "@marketone/ui";
+import { BudgetBar, Button, cn, IconButton, money, percent, PLATFORM_NAMES, PlatformMark, PlatformMarks, Segmented, useDates, type BudgetSegment } from "@marketone/ui";
 import { routes } from "@/lib/routes.ts";
 import { setPlatformIncluded } from "@/server/plan/actions.ts";
 import type { PlanChange } from "@/server/plan/change.ts";
@@ -16,10 +16,15 @@ import type { PlanEditor } from "./use-plan.ts";
 import { listOf, moneyStep, perDay, plural } from "./words.ts";
 
 /** Where the money goes and why. One bar, cut by platform or by people; drag a divider and everything follows. */
-export function MoneySection({ editor, editable }: { editor: PlanEditor; editable: PlanScreen["editable"] }) {
-  const { view, inputs, commit, preview } = editor, { plan, byPlatform, groupIds, split, chosen, days, dailyTotal } = view;
-  const [by, setBy] = useState<"platform" | "people">("platform");
+export function MoneySection({ editor, editable, budgetNow, leftOutLater: gone }: { editor: PlanEditor; editable: PlanScreen["editable"] } & Pick<PlanScreen, "budgetNow" | "leftOutLater">) {
+  const { view, inputs, commit, preview } = editor, { plan, byPlatform, groupIds, split, chosen, days } = view;
+  const [by, setBy] = useState<"platform" | "people">("platform"), dates = useDates();
   const open = editable !== "none", funded = plan.groups.map((g, i) => ({ g, id: groupIds[i]! })).filter(({ g }) => g.budgetShare > 0), people = by === "people" && funded.length > 1;
+
+  const since = budgetNow?.changedOn ? ` on ${dates.day(budgetNow.changedOn)}` : "", strong = (text: string) => <b className="font-[620] text-ink">{text}</b>;
+  const now = budgetNow && (Math.abs(budgetNow.total - plan.totalBudget) < 0.005
+    ? <>The daily budget was changed to {strong(`about ${perDay(budgetNow.perDay, plan.currency)}`)}{since}. The amount in all stayed the same.</>
+    : <>The budget was changed to {strong(`${money(budgetNow.total, plan.currency)} in all`)}{since}, about {perDay(budgetNow.perDay, plan.currency)} until {dates.day(plan.endsOn)}.</>);
 
   const platformMin = (p: Platform) => { const goal = inputs.platforms.find((x) => x.platform === p)?.goals[plan.goal]; return Math.max((goal?.minPerGroup ?? 0) * new Set(split.filter((s) => s.platform === p).map((s) => s.groupId)).size, goal?.minPerCampaign ?? 0) * days; };
   const groupMin = (id: string) => split.filter((s) => s.groupId === id).reduce((n, s) => n + (inputs.platforms.find((x) => x.platform === s.platform)?.goals[plan.goal]?.minPerGroup ?? 0), 0) * days;
@@ -34,9 +39,12 @@ export function MoneySection({ editor, editable }: { editor: PlanEditor; editabl
   return (
     <section aria-labelledby="money">
       <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <h2 id="money" className="type-heading">Where the money goes</h2>
-          <p className="tabular text-ink-2">About {perDay(dailyTotal, plan.currency)} for {plural(days, "day")}</p>
+        <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-0.5">
+          <h2 id="money" className="type-title tabular">{Number.isInteger(plan.totalBudget / Math.max(1, days)) ? "" : "About "}{perDay(plan.totalBudget / Math.max(1, days), plan.currency)} for {plural(days, "day")}</h2>
+          <p className="tabular text-ink-2">{money(plan.totalBudget, plan.currency)} in all{budgetNow && ", as first planned"}</p>
+          {budgetNow ? <p className="basis-full text-ink-2">{now}</p> : gone && gone.planned > plan.totalBudget && (
+            <p className="basis-full text-ink-2">You left {listOf(gone.platforms.map((p) => PLATFORM_NAMES[p]))} out, so {strong(money(gone.planned - plan.totalBudget, plan.currency))} of the {money(gone.planned, plan.currency)} you planned is not spent.</p>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {moved && open && <Button size="sm" variant="ghost" onClick={() => void commit(people ? { groupShares: null } : { platformShares: null })}>Use Lucy’s split</Button>}
@@ -44,10 +52,10 @@ export function MoneySection({ editor, editable }: { editor: PlanEditor; editabl
         </div>
       </header>
       <BudgetBar
-        key={by} label={people ? "Budget by people" : "Budget by platform"} segments={segments} currency={plan.currency} step={moneyStep(plan.totalBudget)} className={cn("mt-4", !people ? "[&>ul]:hidden" : funded.every(({ g }) => g.budgetShare >= 0.2) && "md:[&>ul]:hidden")}
+        key={by} size="lg" label={people ? "Budget by people" : "Budget by platform"} segments={segments} currency={plan.currency} step={moneyStep(plan.totalBudget)} className={cn("mt-4", !people ? "[&>ul]:hidden" : funded.every(({ g }) => g.budgetShare >= 0.2) && "md:[&>ul]:hidden")}
         onChange={open && segments.length > 1 ? (next) => preview(change(next)) : undefined} onCommit={(next) => void commit(change(next))}
       />
-      <Notes editor={editor} place="money" className="mt-4" />
+      <Notes editor={editor} place="money" editable={open} className="mt-4" />
       <PlatformRows editor={editor} editable={editable} />
     </section>
   );

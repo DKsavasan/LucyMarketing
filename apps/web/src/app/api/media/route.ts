@@ -3,6 +3,7 @@ import { must, ok, serviceDb } from "@/server/db.ts";
 import { requireWorkspace } from "@/server/access.ts";
 import { plainError } from "@/server/action.ts";
 import { audit } from "@/server/audit.ts";
+import { readBody } from "@/server/body.ts";
 import { UserError } from "@/server/errors.ts";
 import { rateLimit } from "@/server/limits.ts";
 import { putMedia, signedUrl } from "@/server/media.ts";
@@ -21,13 +22,14 @@ const Fields = z.object({
 export async function POST(request: Request): Promise<Response> {
   try {
     const { user, workspace, brand } = await requireWorkspace("editor");
-    if (!brand) throw new UserError("Add your website first, then upload pictures for it.");
+    if (!brand) throw new UserError("Set up your brand first, then add pictures to it.");
     const limit = await rateLimit(`upload:${user.id}`, 60, 600);
     if (!limit.allowed) return Response.json({ error: { message: "Too many uploads in a short time. Try again in a few minutes." } }, { status: 429, headers: { "retry-after": String(limit.retryAfter) } });
     // The whole form may be a little larger than the picture in it
-    if (Number(request.headers.get("content-length") ?? 0) > MAX_UPLOAD_BYTES + 100_000) throw new UserError(`That picture is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MB. Choose a smaller one.`, "file");
+    const sent = await readBody(request, MAX_UPLOAD_BYTES + 100_000);
+    if (!sent) throw new UserError(`That picture is larger than ${MAX_UPLOAD_BYTES / 1024 / 1024} MB. Choose a smaller one.`, "file");
 
-    const form = await request.formData().catch(() => { throw new UserError("The upload did not arrive in one piece. Try again."); });
+    const form = await new Response(sent, { headers: { "content-type": request.headers.get("content-type") ?? "" } }).formData().catch(() => { throw new UserError("The upload did not arrive in one piece. Try again."); });
     const file = form.get("file");
     if (!(file instanceof File)) throw new UserError("Choose a picture to upload.", "file");
     const fields = Fields.safeParse(Object.fromEntries(["kind", "description", "productId"].flatMap((k) => (typeof form.get(k) === "string" && form.get(k) !== "" ? [[k, form.get(k)]] : []))));

@@ -2,6 +2,7 @@ import "server-only";
 import type { Json, Row } from "@marketone/core/db";
 import { must, ok, serviceDb } from "@/server/db.ts";
 import { UserError } from "@/server/errors.ts";
+import { chooseCountries } from "@/server/plan/places.ts";
 import { decide, NONE_APPLY, readAnswer, type Decision, type Makers } from "./decide.ts";
 import { loadLaunch, type LaunchData } from "./launch.ts";
 import { makersFor } from "./makers.ts";
@@ -61,7 +62,7 @@ export async function runPreflight(i: PreflightInput): Promise<PreflightResult> 
 }
 
 /** Takes one answer and checks again. Answers about the business are kept for the next campaign. */
-export async function answerPreflight(i: { workspaceId: string; runId: string; questionId: string; value: string; makers?: Makers }): Promise<PreflightResult> {
+export async function answerPreflight(i: { workspaceId: string; runId: string; questionId: string; value: string; userId?: string | null; makers?: Makers }): Promise<PreflightResult> {
   const db = serviceDb();
   const run = ok(await db.from("publish_runs").select("*").eq("id", i.runId).eq("workspace_id", i.workspaceId).in("status", OPEN).maybeSingle());
   const state = run ? stateOf(run) : null;
@@ -71,7 +72,10 @@ export async function answerPreflight(i: { workspaceId: string; runId: string; q
   const value = readAnswer(question, i.value);
   if (i.questionId.endsWith("|campaign.specialCategories") && value !== "leave_out") await saveCategories(run, value === NONE_APPLY ? [] : [value]);
   if (i.questionId.endsWith("|campaign.advertiserLegalName") && value !== "leave_out") await saveLegalName(run.workspace_id, value);
-  return resultOf((await check(run, { ...state.answers, [i.questionId]: value }, i.makers)).run)!;
+  // Kept in the plan itself, so there is no answer to forget when the check starts over
+  const inPlan = i.questionId.endsWith("|targeting.countries");
+  if (inPlan) await chooseCountries({ workspaceId: run.workspace_id, campaignId: run.campaign_id, countries: value.split(","), userId: i.userId ?? null });
+  return resultOf((await check(run, { ...state.answers, ...(inPlan ? {} : { [i.questionId]: value }) }, i.makers)).run)!;
 }
 
 const objectOf = (v: Json | null | undefined): Record<string, Json> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, Json>) : {});

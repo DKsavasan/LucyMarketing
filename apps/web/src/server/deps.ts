@@ -7,22 +7,25 @@ import { memo } from "./memo.ts";
 import { cached } from "./reference.ts";
 import { reportError } from "./report.ts";
 import { rpc } from "./rpc.ts";
+import { budgetError, checkSiteBudget, money, unitPrice } from "./spending.ts";
 
-const money = (usd: number) => `$${usd.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-const budgetError = (plain: string) => new IntegrationError({ vendor: "llm", kind: "budget", message: plain, plain, retryable: false });
 const setupError = (message: string) => new IntegrationError({ vendor: "llm", kind: "not_configured", message, plain: "A part of the app is not set up yet. Ask the person who runs it to check the admin page.", retryable: false });
 
 /** A failed write here must not fail the paid call it describes, so it is reported instead of thrown. */
 async function recordUsage(u: UsageRecord): Promise<void> {
-  const { error } = await serviceDb().from("usage_costs").insert({
-    workspace_id: u.workspaceId, campaign_id: u.campaignId ?? null, ad_id: u.adId ?? null, vendor: u.vendor, task: u.task, model_id: u.modelId,
-    units: u.units, cost_usd: u.costUsd, latency_ms: Math.round(u.latencyMs), cached: u.cached, ok: u.ok, error: u.error ?? null,
+  const save = (about: { workspace_id: string | null; campaign_id: string | null; ad_id: string | null }) => serviceDb().from("usage_costs").insert({
+    ...about, vendor: u.vendor, task: u.task, model_id: u.modelId, units: u.units, cost_usd: u.costUsd, latency_ms: Math.round(u.latencyMs), cached: u.cached, ok: u.ok, error: u.error ?? null,
   });
+  let { error } = await save({ workspace_id: u.workspaceId, campaign_id: u.campaignId ?? null, ad_id: u.adId ?? null });
+  // The ad, the campaign or the whole workspace was deleted while this ran. It was paid for all the same, so it still counts
+  if (error?.code === "23503") ({ error } = await save({ workspace_id: u.workspaceId, campaign_id: null, ad_id: null }));
+  if (error?.code === "23503") ({ error } = await save({ workspace_id: null, campaign_id: null, ad_id: null }));
   if (error) reportError(new Error(`usage_costs: ${error.message}`), "record usage", { vendor: u.vendor });
 }
 
-/** Two caps: what the workspace may spend on making ads this month, and what one campaign may spend in total when that cap is set. */
+/** Three caps: what the whole site may spend today, what the workspace may spend this month, and what one campaign may spend in total when that cap is set. */
 async function assertBudget(ctx: CallContext): Promise<void> {
+  const most = await checkSiteBudget();
   if (!ctx.workspaceId) return;
   const db = serviceDb();
   const [workspace, campaign, spent] = await Promise.all([
@@ -31,9 +34,9 @@ async function assertBudget(ctx: CallContext): Promise<void> {
     rpc("generation_spend", { p_workspace: ctx.workspaceId, p_campaign: ctx.campaignId ?? null }),
   ]);
   if (!workspace) throw new Error("Budget check: workspace not found");
-  const monthly = Number(workspace.monthly_generation_cap_usd);
+  const monthly = Math.min(Number(workspace.monthly_generation_cap_usd), most);
   const { workspace_month = 0, campaign_total = 0 } = spent[0] ?? {};
-  if (Number(workspace_month) >= monthly) throw budgetError(`This workspace has reached its ${money(monthly)} limit for making ads this month. Raise the limit in settings to carry on.`);
+  if (Number(workspace_month) >= monthly) throw budgetError(`This workspace has reached its ${money(monthly)} limit for making ads this month. ${monthly < most ? "An owner or admin can raise it in Settings." : "It starts again on the 1st."}`);
   const campaignCap = capFrom(campaign?.advanced, "generationCapUsd") ?? capFrom(workspace.settings, "campaignGenerationCapUsd");
   if (ctx.campaignId && campaignCap !== null && Number(campaign_total) >= campaignCap) throw budgetError(`This campaign has reached its ${money(campaignCap)} limit for making ads. Raise the limit in settings to carry on.`);
 }
@@ -74,6 +77,7 @@ export function createDeps(workspaceId: string | null): IntegrationDeps {
   return {
     recordUsage,
     assertBudget,
+    unitPrice,
     cache: {
       async get(key) {
         const r = ok(await serviceDb().from("integration_cache").select("response, expires_at").eq("key", key).maybeSingle());

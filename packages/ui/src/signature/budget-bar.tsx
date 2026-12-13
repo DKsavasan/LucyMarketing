@@ -91,7 +91,7 @@ export function BudgetBar({ segments, onChange, onCommit, currency, per, step = 
           const share = s.amount / total;
           const tint = s.platform ? `color-mix(in oklab, ${platformColor(s.platform)} ${large ? 30 : 17}%, var(--surface))` : `color-mix(in oklab, var(--mark) ${GROUP_STEPS[i % GROUP_STEPS.length]}%, var(--surface))`;
           const strip = s.platform ? platformColor(s.platform) : "var(--accent-ink)";
-          const amount = money(s.amount, currency), long = amount.length > 4;
+          const amount = money(large && s.amount >= 20 ? Math.round(s.amount) : s.amount, currency), long = amount.length > 4;
           const draggable = Boolean(onChange) && i < segments.length - 1 && !s.locked && !segments[i + 1]!.locked;
           return (
             <div key={s.id} className="relative min-w-0" style={{ width: `${share * 100}%` }}>

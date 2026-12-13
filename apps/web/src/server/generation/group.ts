@@ -2,12 +2,14 @@ import "server-only";
 import { must, ok } from "@marketone/core/db";
 import { progress } from "@/server/progress.ts";
 import type { Built } from "./ad.ts";
-import { planCalls, settleConcepts, writeConcepts } from "./concepts.ts";
+import { bringBack, nextCall, planCalls, settleConcepts, writeConcepts } from "./concepts.ts";
 import { groupOf, loadContext, type GenContext, type GenDeps } from "./context.ts";
 import type { FilmResult } from "./film.ts";
 import { finaliseGroup, releaseFilm } from "./finalise.ts";
 import { runStudy } from "./judge.ts";
 import { adItems, ideaItems, openAds, openEarly, openReplacements } from "./select.ts";
+import { NOTHING_TO_SAY, NO_IDEA_HELD } from "./shortfall.ts";
+import { isFinished, STOPPED } from "./stalled.ts";
 import { attempt, type Attempt, type Steps } from "./steps.ts";
 
 /** Who does the work on one ad. In the app each call is its own job, so one ad crashing never touches another. */
@@ -32,7 +34,10 @@ export async function makeGroup(deps: GenDeps, steps: Steps, crew: Crew, job: { 
     return { ready: 0, stopped: null, plain: ideas.plain };
   }
   await steps.parallel<unknown>([
-    () => runStudy(deps, steps, "round1", load, { groupId, round: 1, items: async () => ideaItems(deps, await load(), groupId) }, ideas.value.waitSeconds).then((r) => testLine(go, say, 1, r)),
+    async () => {
+      const open = await go("round1:open", async (ctx) => (await ideaItems(deps, ctx, groupId)).length);
+      if (!open.ok || open.value > 0) await runStudy(deps, steps, "round1", load, { groupId, round: 1, items: async () => ideaItems(deps, await load(), groupId) }, ideas.value.waitSeconds).then((r) => testLine(go, say, 1, r));
+    },
     async () => early,
   ]);
 
@@ -43,22 +48,29 @@ export async function makeGroup(deps: GenDeps, steps: Steps, crew: Crew, job: { 
   });
   if (!opened.ok) return { ready: 0, stopped: null, plain: opened.plain };
   const { adIds, keep, wanted, stopped } = opened.value;
+  let filmsWanted = opened.value.films;
 
   // Films run beside the rest and join at the end: nobody waits for a video to see the pictures
   const films: Promise<unknown>[] = [];
   const [result] = await steps.parallel([async (): Promise<GroupResult> => {
     const make = async (id: string): Promise<{ id: string; pass: boolean }> => {
-      const built = await crew.build(id).catch((): Built => ({ grade: "fail", plain: null, film: false }));
+      const built = await crew.build(id).catch(async (): Promise<Built> => {
+        // The job around the ad got lost or took too long. If the ad itself is finished it still counts
+        const seen = await go(`lost:${id}`, () => asBuilt(deps, id));
+        return seen.ok ? seen.value : { grade: "fail", plain: null, film: false };
+      });
       if (built.grade === "fail") await go(`left-out:${id}`, async () => { ok(await deps.db.from("ads").update({ status: "failed", error: built.plain ?? "This ad could not be finished." }).eq("id", id).eq("status", "generating")); return null; });
-      else if (built.film) films.push(crew.film(id).catch((): FilmResult => ({ ok: false, notice: null })).then((r) => go(`film:${id}`, (ctx) => releaseFilm(deps, ctx, id, r))));
+      else if (built.film) { filmsWanted--; films.push(crew.film(id).catch((): FilmResult => ({ ok: false, notice: null })).then((r) => go(`film:${id}`, (ctx) => releaseFilm(deps, ctx, id, r)))); }
       return { id, pass: built.grade === "pass" };
     };
     const made = await steps.parallel(adIds.map((id) => () => make(id)));
     const finished = [...keep, ...made.map((m) => m.id)];
     let passed = made.filter((m) => m.pass).length;
-    if (!stopped && passed + keep.length < wanted && made.length) {
+    // A film that was asked for and fell through gets one more idea, even when there are enough pictures
+    const short = Math.max(0, wanted - passed - keep.length), filmsShort = Math.max(0, filmsWanted);
+    if (!stopped && short + filmsShort > 0 && made.length) {
       const extra = await go("replace", async (ctx) => {
-        const ids = await openReplacements(deps, ctx, groupId, wanted - passed - keep.length);
+        const ids = await openReplacements(deps, ctx, groupId, short, filmsShort);
         if (ids.length) await say(ctx, "replace", `${ids.length === 1 ? "One idea did" : `${ids.length} ideas did`} not work out, so the next best ${ids.length === 1 ? "is" : "are"} being made`, { count: ids.length });
         return ids;
       });
@@ -71,12 +83,18 @@ export async function makeGroup(deps: GenDeps, steps: Steps, crew: Crew, job: { 
     if (ids.length > 1) await runStudy(deps, steps, "round2", load, { groupId, round: 2, items: async () => adItems(deps, await load(), ids) }, ideas.value.waitSeconds).then((r) => testLine(go, say, 2, r));
     const final = await go("final", (ctx) => finaliseGroup(deps, ctx, groupId, ids));
     if (!final.ok) return { ready: 0, stopped, plain: final.plain };
-    return { ready: final.value.ready + final.value.waiting, stopped, plain: final.value.ready + final.value.waiting ? null : "None of the ads for this group could be finished." };
+    return { ready: final.value.ready + final.value.waiting, stopped, plain: null };
   }]);
   await Promise.all(films);
   // A film and the final ranking can finish at the same moment; by now both are done, so nothing is left waiting
   if (films.length) await go("films:settle", async () => { ok(await deps.db.from("ads").update({ status: "ready" }).eq("group_id", groupId).eq("status", "generating").not("judge_rank", "is", null)); return null; });
   return result as GroupResult;
+}
+
+async function asBuilt(deps: GenDeps, adId: string): Promise<Built> {
+  const ad = must(await deps.db.from("ads").select("copy, traits, format, critic").eq("id", adId).single());
+  if (!isFinished(ad)) return { grade: "fail", plain: STOPPED, film: false };
+  return { grade: (ad.critic as { pass?: boolean } | null)?.pass === false ? "weak" : "pass", plain: null, film: ad.format === "video" };
 }
 
 type Go = <T>(id: string, fn: (ctx: GenContext) => Promise<T>) => Promise<Attempt<T>>;
@@ -91,10 +109,11 @@ const testLine = (go: Go, say: Say, round: 1 | 2, r: Attempt<unknown>) => go(`ro
 async function findIdeas(steps: Steps, go: Go, deps: GenDeps, groupId: string, say: Say, firstIn: () => void): Promise<Attempt<{ waitSeconds: number }>> {
   const plan = await go("ideas:plan", async (ctx) => {
     await say(ctx, "ideas", `Writing ideas for ${groupOf(ctx, groupId).row.name}`);
-    return { calls: planCalls(ctx), waitSeconds: ctx.settings.judgeWaitSeconds };
+    const calls = planCalls(ctx);
+    return { calls, next: await nextCall(deps, groupId, calls.length), facts: ctx.brand.facts.length, waitSeconds: ctx.settings.judgeWaitSeconds };
   });
   if (!plan.ok) return plan;
-  const { calls, waitSeconds } = plan.value;
+  const { calls, next, facts, waitSeconds } = plan.value;
   const wrote = await steps.parallel(calls.map((c) => async () => {
     const done = await go(`ideas:write:${c.call}`, (ctx) => writeConcepts(deps, ctx, groupId, { ...c, calls: calls.length }));
     if (done.ok && done.value.saved) firstIn();
@@ -106,13 +125,14 @@ async function findIdeas(steps: Steps, go: Go, deps: GenDeps, groupId: string, s
   for (let n = 0; n < 2 && left.ok && (left.value.missing > 0 || left.value.missingNew > 0); n++) {
     const { missing, missingNew } = left.value;
     const count = Math.max(missing, missingNew);
-    const more = await go(`ideas:more:${n}`, (ctx) => writeConcepts(deps, ctx, groupId, { call: calls.length + n, calls: 1, count, explores: missingNew }));
+    const more = await go(`ideas:more:${n}`, (ctx) => writeConcepts(deps, ctx, groupId, { call: next + n, calls: 1, count, explores: missingNew }));
     if (!more.ok) break;
     left = await go(`ideas:settle:${n + 1}`, (ctx) => settleConcepts(deps, ctx, groupId));
   }
+  if (left.ok && left.value.short > 0 && left.value.repeats > 0) { const back = await go("ideas:back", (ctx) => bringBack(deps, ctx, groupId)); if (back.ok) left = back; }
   if (!left.ok) return left;
   const { kept, repeats } = left.value;
-  if (!kept) return { ok: false, kind: "invalid_output", plain: "No usable ideas came back for this group." };
+  if (!kept) return { ok: false, kind: "invalid_output", plain: facts ? NO_IDEA_HELD : NOTHING_TO_SAY };
   await go("ideas:line", async (ctx) => { await say(ctx, "ideas", `${kept} ${kept === 1 ? "idea" : "ideas"} for ${groupOf(ctx, groupId).row.name}${repeats ? `, ${repeats} dropped for repeating another` : ""}`, { count: kept, repeats }, "done"); return null; });
   return { ok: true, value: { waitSeconds } };
 }

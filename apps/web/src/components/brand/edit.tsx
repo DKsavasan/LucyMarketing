@@ -9,18 +9,18 @@ import type { BrandView } from "@/server/brand/view.ts";
 import { useSave } from "./hooks.ts";
 import { lineName } from "./words.ts";
 
-interface Editing { canEdit: boolean; ready: boolean; edited: BrandView["edited"]; toCheck: BrandView["toCheck"] }
-const EditingContext = createContext<Editing>({ canEdit: false, ready: true, edited: {}, toCheck: [] });
+interface Editing { canEdit: boolean; ready: boolean; /** No website: everything comes from what the person told us. */ told: boolean; edited: BrandView["edited"]; toCheck: BrandView["toCheck"] }
+const EditingContext = createContext<Editing>({ canEdit: false, ready: true, told: false, edited: {}, toCheck: [] });
 
 /** Tells every line below whether it can be changed, what was changed before, and which lines need a second look. */
 export function EditBrand({ view, canEdit, children }: { view: BrandView; canEdit: boolean; children: ReactNode }) {
-  return <EditingContext value={{ canEdit, ready: view.cardReady || view.status !== "scanning", edited: view.edited, toCheck: view.toCheck }}>{children}</EditingContext>;
+  return <EditingContext value={{ canEdit, ready: view.cardReady || view.status !== "scanning", told: view.described !== null, edited: view.edited, toCheck: view.toCheck }}>{children}</EditingContext>;
 }
 export const useEditing = () => useContext(EditingContext);
 
 /** One line of the brand: its name on the left, what we know on the right. */
 export function Row({ label, hint, field, fields, children, className, wide }: { label: string; hint?: ReactNode; field?: EditableField; fields?: EditableField[]; children: ReactNode; className?: string; wide?: boolean }) {
-  const { edited, toCheck, canEdit } = useEditing();
+  const { edited, toCheck, canEdit, told } = useEditing();
   const { tell, busy } = useSave();
   const [undoing, setUndoing] = useState(false);
   const mine = [...(field ? [field] : []), ...(fields ?? [])];
@@ -36,8 +36,8 @@ export function Row({ label, hint, field, fields, children, className, wide }: {
       <div className={cn("min-w-0", !wide && "max-w-reading")}>
         {children}
         {changed.length > 0 && (
-          <button type="button" disabled={undoing || busy} className="type-note mt-1.5 text-ink-3 underline decoration-line-strong underline-offset-4 hover:text-ink disabled:no-underline" onClick={() => { setUndoing(true); void tell(Promise.all(changed.map((f) => resetBrandField({ field: f }))).then((r) => r.find((x) => !x.ok) ?? r[0]!), "Back to what your website says").finally(() => setUndoing(false)); }}>
-            {undoing || busy ? "Putting it back" : "You changed this. Use what the website says"}
+          <button type="button" disabled={undoing || busy} className="type-note mt-1.5 text-ink-3 underline decoration-line-strong underline-offset-4 hover:text-ink disabled:no-underline" onClick={() => { setUndoing(true); void tell(Promise.all(changed.map((f) => resetBrandField({ field: f }))).then((r) => r.find((x) => !x.ok) ?? r[0]!), told ? "Back to what we wrote" : "Back to what your website says").finally(() => setUndoing(false)); }}>
+            {undoing || busy ? "Putting it back" : told ? "You changed this. Use what we wrote" : "You changed this. Use what the website says"}
           </button>
         )}
       </div>
@@ -47,10 +47,10 @@ export function Row({ label, hint, field, fields, children, className, wide }: {
 
 /** A sentence of the brand, changed where it stands. */
 export function Line({ field, value, label, multiline, className, placeholder, maxLength, required }: { field: EditableField; value: string; label: string; multiline?: boolean; className?: string; placeholder?: string; maxLength?: number; required?: boolean }) {
-  const { canEdit, ready } = useEditing();
+  const { canEdit, ready, told } = useEditing();
   const { save } = useSave();
   if (!ready && !value) return <Skeleton lines={multiline ? 2 : 1} className="max-w-[420px] py-1.5" />;
-  return <EditableText value={value} label={label} multiline={multiline} required={required} disabled={!canEdit} className={className} placeholder={placeholder ?? "Not found on your website. Add it here"} maxLength={maxLength} onSave={async (next) => { await save(editBrandField({ field, value: next })); }} />;
+  return <EditableText value={value} label={label} multiline={multiline} required={required} disabled={!canEdit} className={className} placeholder={placeholder ?? (told ? "Not known yet. Add it here" : "Not found on your website. Add it here")} maxLength={maxLength} onSave={async (next) => { await save(editBrandField({ field, value: next })); }} />;
 }
 
 /** Short words: who it is for, adjectives, moods. */
@@ -69,8 +69,8 @@ export function Words({ items, onSave, label, add, max = 8, maxLength = 120, emp
   return (
     <div>
       <ul aria-label={label} className="flex flex-wrap items-center gap-1.5">
-        {shown.map((item) => (
-          <li key={item} className={cn("flex min-h-8 max-w-full items-center gap-1 rounded-control py-1 pl-3 font-[520]", canEdit ? "pr-1" : "pr-3", tone === "soft" && "bg-accent-soft", tone === "good" && "bg-good-soft text-good-ink", tone === "bad" && "bg-bad-soft text-bad-ink")}>
+        {shown.map((item, i) => (
+          <li key={`${i}-${item}`} className={cn("flex min-h-8 max-w-full items-center gap-1 rounded-control py-1 pl-3 font-[520]", canEdit ? "pr-1" : "pr-3", tone === "soft" && "bg-accent-soft", tone === "good" && "bg-good-soft text-good-ink", tone === "bad" && "bg-bad-soft text-bad-ink")}>
             <span className="min-w-0 break-words">{item}</span>
             {canEdit && <button type="button" aria-label={`Remove ${item}`} onClick={() => void change(shown.filter((x) => x !== item))} className="flex size-6 shrink-0 items-center justify-center rounded-chip text-[13px] opacity-60 hover:bg-ink/10 hover:opacity-100"><XIcon weight="bold" /></button>}
           </li>
@@ -115,7 +115,7 @@ export function Lines({ items, onSave, label, add, max = 8, maxLength = 300, emp
     <div>
       <ul aria-label={label} className="flex flex-col gap-1">
         {items.map((item, i) => (
-          <li key={item} className="group/line flex items-start gap-2.5">
+          <li key={`${i}-${item}`} className="group/line flex items-start gap-2.5">
             {marker ?? <span aria-hidden className="mt-[7px] h-[11px] w-[7px] shrink-0 rounded-[2px] bg-accent-line" />}
             <div className="min-w-0 flex-1"><EditableText value={item} label={`${label}, ${i + 1}`} multiline maxLength={maxLength} disabled={!canEdit} onSave={async (next) => { await onSave(next ? items.map((x, n) => (n === i ? next : x)) : items.filter((_, n) => n !== i)); }} /></div>
             {canEdit && <IconButton label={`Remove: ${item}`} size="sm" className="size-6 text-[13px] opacity-0 focus-visible:opacity-100 group-hover/line:opacity-100 max-md:opacity-60" onClick={() => void onSave(items.filter((_, n) => n !== i)).catch(() => {})}><XIcon /></IconButton>}
@@ -163,5 +163,5 @@ export function OtherChecks({ shown }: { shown: string[] }) {
   const { toCheck, edited } = useEditing();
   const rest = toCheck.filter((c) => !shown.includes(lineName(c.line)) && !Object.keys(edited).some((f) => lineName(f) === lineName(c.line)));
   if (!rest.length) return null;
-  return <Row label="Worth checking"><ul className="flex flex-col gap-2">{rest.map((c) => <li key={c.line}><span className="font-[560]">{lineName(c.line)}.</span> <span className="text-ink-2">{c.reason}</span></li>)}</ul></Row>;
+  return <Row label="Worth checking"><ul className="flex flex-col gap-2">{rest.map((c, i) => <li key={`${i}-${c.line}`}><span className="font-[560]">{lineName(c.line)}.</span> <span className="text-ink-2">{c.reason}</span></li>)}</ul></Row>;
 }

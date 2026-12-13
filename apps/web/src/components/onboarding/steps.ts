@@ -4,7 +4,7 @@ import type { OnboardingState } from "@/server/brand/loaders.ts";
 /** The order people go through. Accounts covers both setting them up and connecting them. */
 export const STEPS = ["website", "card", "questions", "market", "accounts", "campaign"] as const;
 export type Step = (typeof STEPS)[number];
-export const STEP_NAMES: Record<Step, string> = { website: "Your website", card: "Your brand", questions: "Five questions", market: "Your market", accounts: "Your ad accounts", campaign: "First campaign" };
+export const STEP_NAMES: Record<Step, string> = { website: "About you", card: "Your brand", questions: "Five questions", market: "Your market", accounts: "Your ad accounts", campaign: "First campaign" };
 export const stepHref = (step: Step): string => `${routes.onboarding}?step=${step}`;
 
 const OPENS: Record<OnboardingState["step"], Step> = { website: "website", card: "card", questions: "questions", setup: "accounts", connect: "accounts", first_campaign: "campaign", done: "campaign" };

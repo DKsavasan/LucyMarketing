@@ -8,29 +8,36 @@ import { send } from "@/inngest/client.ts";
 import { action, UserError } from "@/server/action.ts";
 import { must, ok, serviceDb } from "@/server/db.ts";
 import { integrationsFor } from "@/server/integrations.ts";
+import { notTwice } from "@/server/limits.ts";
 import { getMedia } from "@/server/media.ts";
+import { fillPlans } from "@/server/plan/places.ts";
 import { reportError } from "@/server/report.ts";
+import { mustBeOpenToday } from "@/server/spending.ts";
 import { saveLogo, type BrandRef } from "./assets.ts";
 import { categoryRows } from "./budgets.ts";
 import { answersOf, settingsOf } from "./context.ts";
 import { EditableField, withCorrection, withoutCorrection, wholeCard } from "./corrections.ts";
+import { describedOf, isOwnPage } from "./described.ts";
 import { embedMissing } from "./embeddings.ts";
 import { nameFromHost } from "./first-look.ts";
 import { cleanLogo } from "./images.ts";
 import { marketOf } from "./market.ts";
 import { productMeta, type ProductMeta } from "./offers.ts";
 import { onboardingOf, saveOnboarding } from "./onboarding.ts";
+import { countriesOf, moveBuyers, withCountries } from "./places.ts";
+import { forgetTold } from "./read-described.ts";
 import { asJson, patchBrand } from "./store.ts";
-import { hostOf, publicSiteUrl, sameSite } from "./urls.ts";
+import { hostOf, publicSiteUrl } from "./urls.ts";
 import { isWorking, MOST_COMPETITORS, progressOf } from "./view.ts";
 
+const MOST_PHOTOS = 5;
 const id = z.uuid("That item is no longer there. Refresh the page.");
 const words = (max: number, empty = "This cannot be empty.") => z.string().trim().min(1, empty).max(max, `Keep this under ${max} characters.`);
 const maybe = (max: number) => z.string().trim().max(max, `Keep this under ${max} characters.`).nullish().transform((v) => v || null);
 const list = (max: number, each = 200) => z.array(words(each)).max(max, `Keep this to ${max} at most.`);
 const link = z.url({ protocol: /^https?$/, error: "Use a full web address that starts with https." }).max(2000).nullish();
 
-const needBrand = (brand: Row<"brands"> | null): Row<"brands"> => { if (!brand) throw new UserError("Add your website first."); return brand; };
+const needBrand = (brand: Row<"brands"> | null): Row<"brands"> => { if (!brand) throw new UserError("Set up your brand first."); return brand; };
 const ref = (brand: Row<"brands">): BrandRef => ({ workspaceId: brand.workspace_id, brandId: brand.id });
 const gone = (what: string) => new UserError(`That ${what} is no longer there. Refresh the page.`);
 const withoutUndefined = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
@@ -45,34 +52,76 @@ export const startScan = action({ name: "brand.scan", input: z.object({ url: wor
   const url = await publicSiteUrl(typed, { lookUp: !doubled("firecrawl") });
   const same = brand?.url && hostOf(brand.url) === hostOf(url) ? brand : null;
   if (same?.status === "scanning" && isWorking(await progressOf(same.id, "scan"), "scan")) return { brandId: same.id };
+  await mustBeOpenToday();
+  await notTwice(`scan:${workspace.id}`, [url]);
   const row = same
-    ? await patchBrand(workspace.id, same.id, () => ({ url, status: "scanning", scan_error: null }))
+    ? await patchBrand(workspace.id, same.id, (now) => ({ url, status: "scanning", scan_error: null, ...(now.described !== null && { described: null }) }))
     : must(await db.from("brands").insert({ workspace_id: workspace.id, url, name: nameFromHost(url), status: "scanning" }).select("*").single());
   await begin(ref(row), url, false);
   return { brandId: row.id };
 });
 
+/**
+ * For someone without a website: their name, what they offer in their own words, and the link people should go to. With photos on
+ * the way the brand is only made here, so there is something to add them to, and `readDescription` starts the reading after that.
+ */
+export const describeBrand = action({
+  name: "brand.describe", limit: { max: 10, seconds: 3600 },
+  input: z.object({ name: words(80, "What should we call you or your business?"), offer: words(600, "Say what you offer in a sentence or two.").refine((v) => v.split(/\s+/).length >= 4, "Say a little more, such as what it is and who it is for."), link: words(500, "Add the link people should go to."), photos: z.number().int().min(0).max(MOST_PHOTOS).default(0) }),
+}, async (i, { db, workspace, brand }) => {
+  const url = await publicSiteUrl(i.link, { lookUp: !doubled("firecrawl"), as: "link" });
+  const before = brand && describedOf(brand);
+  const same = before && before.name === i.name && before.offer === i.offer && brand.url === url;
+  if (before && brand.status === "scanning" && isWorking(await progressOf(brand.id, "scan"), "scan")) {
+    if (same && !i.photos) return { brandId: brand.id, started: true };
+    throw new UserError("We are still writing your brand card. Give it a minute, then change this.");
+  }
+  await mustBeOpenToday();
+  // Until the photos are in, nothing is being read yet. Someone who leaves halfway then finds a card they can finish
+  const state = i.photos ? { status: "failed", scan_error: "Your photos were still on their way when this stopped. Try again to write your brand card." } : { status: "scanning", scan_error: null };
+  const away = before ? [...new Set([...before.away, ...(same ? [] : await forgetTold(ref(brand), i))])] : [];
+  const described = asJson({ name: i.name, offer: i.offer, at: new Date().toISOString(), away });
+  const row = before
+    ? await patchBrand(workspace.id, brand.id, () => ({ url, described, name: i.name, ...state }))
+    : must(await db.from("brands").insert({ workspace_id: workspace.id, url, described, name: i.name, ...state }).select("*").single());
+  if (!i.photos) await begin(ref(row), url, false);
+  return { brandId: row.id, started: !i.photos };
+});
+
+/** Starts writing the brand card once the photos have been added. Photos that did not arrive never hold it up. */
+export const readDescription = action({ name: "brand.read_description", input: z.object({}), limit: { max: 20, seconds: 3600 } }, async (_i, { brand: current }) => {
+  const brand = needBrand(current);
+  if (!brand.url || !describedOf(brand)) throw new UserError("Tell us what you offer first.");
+  if (isWorking(await progressOf(brand.id, "scan"), "scan")) return { brandId: brand.id };
+  await patchBrand(brand.workspace_id, brand.id, () => ({ status: "scanning", scan_error: null }));
+  await begin(ref(brand), brand.url, false);
+  return { brandId: brand.id };
+});
+
 /** Reads the website again now, instead of waiting for the weekly refresh. Edits stay. */
 export const rescanBrand = action({ name: "brand.rescan", input: z.object({}), limit: { max: 6, seconds: 3600 } }, async (_i, { workspace, brand: current }) => {
   const brand = needBrand(current);
-  if (!brand.url) throw new UserError("Add your website address first.", "url");
+  if (!brand.url) throw new UserError("Add your website or your link first.", "url");
   if (brand.status === "scanning" && isWorking(await progressOf(brand.id, "scan"), "scan")) return { brandId: brand.id };
+  await mustBeOpenToday();
   await patchBrand(workspace.id, brand.id, () => ({ status: "scanning", scan_error: null }));
-  await begin(ref(brand), brand.url, true);
+  // What someone told us has not changed by itself, so asking again means writing the card again
+  await begin(ref(brand), brand.url, !describedOf(brand));
   return { brandId: brand.id };
 });
 
 async function begin(b: BrandRef, url: string, refresh: boolean): Promise<void> {
   try { await send("brand/scan.requested", { ...b, url, refresh }); } catch (e) {
     reportError(e, "start scan");
-    await patchBrand(b.workspaceId, b.brandId, (now) => ({ status: now.card ? "partial" : "failed", scan_error: "We could not start reading your website. Try again in a moment." }));
-    throw new UserError("We could not start reading your website. Try again in a moment.");
+    await patchBrand(b.workspaceId, b.brandId, (now) => ({ status: now.card ? "partial" : "failed", scan_error: "We could not start writing your brand card. Try again in a moment." }));
+    throw new UserError("We could not start writing your brand card. Try again in a moment.");
   }
 }
 
 /** Looks for competitors, buyers' words and buyer groups again. */
 export const refreshMarket = action({ name: "brand.market", input: z.object({}), limit: { max: 6, seconds: 3600 } }, async (_i, { brand: current }) => {
   const brand = needBrand(current);
+  await mustBeOpenToday();
   if (!isWorking(await progressOf(brand.id, "market"), "market")) await send("brand/market.requested", ref(brand));
   return {};
 });
@@ -82,15 +131,23 @@ export const refreshMarket = action({ name: "brand.market", input: z.object({}),
 /** One line of the card. It shows straight away and stays through every later reading of the website. */
 export const editBrandField = action({ name: "brand.edit", input: z.object({ field: EditableField, value: z.unknown() }) }, async ({ field, value }, { workspace, brand, user }) => {
   if (field === "card.logoAssetId") throw new UserError("Choose a logo from your pictures.");
-  await patchBrand(workspace.id, needBrand(brand).id, (now) => withCorrection(now, field, value, user.id));
+  const saved = await patchBrand(workspace.id, needBrand(brand).id, (now) => { const patch = withCorrection(now, field, value, user.id); return field === "card.countries" ? { ...patch, ...withCountries(now, value as string[]) } : patch; });
+  if (field === "card.countries") await sellingIn(saved);
   return { field };
 });
 
 /** Goes back to what the website says. */
 export const resetBrandField = action({ name: "brand.reset_field", input: z.object({ field: EditableField }) }, async ({ field }, { workspace, brand }) => {
-  await patchBrand(workspace.id, needBrand(brand).id, (now) => withoutCorrection(now, field));
+  const saved = await patchBrand(workspace.id, needBrand(brand).id, (now) => { const patch = withoutCorrection(now, field); return patch && field === "card.countries" ? { ...patch, ...withCountries(now, countriesOf({ answers: {}, card: patch.card })) } : patch; });
+  if (field === "card.countries") await sellingIn(saved);
   return { field };
 });
+/** The groups of buyers follow where the brand sells, and plans that had no country yet get one. */
+async function sellingIn(brand: Row<"brands">) {
+  const job = { workspaceId: brand.workspace_id, brandId: brand.id, countries: countriesOf(brand) };
+  await moveBuyers({ ...job, cities: answersOf(brand).locations?.cities, all: true });
+  await fillPlans(job);
+}
 
 export const pickColors = action({ name: "brand.colors", input: z.object({ colors: z.array(BrandColor).min(1, "Pick at least one colour.").max(12, "Keep this to 12 at most.") }) }, async ({ colors }, { workspace, brand, user }) => {
   await patchBrand(workspace.id, needBrand(brand).id, (now) => withCorrection(now, "card.colors", colors, user.id));
@@ -217,7 +274,7 @@ async function putAway(table: "facts" | "phrases" | "personas", what: string, ro
 export const addCompetitor = action({ name: "brand.competitor", input: z.object({ url: words(500, "Paste their website address."), name: maybe(120) }), limit: { max: 20, seconds: 3600 } }, async (i, { db, workspace, brand: current }) => {
   const brand = needBrand(current);
   const url = new URL(await publicSiteUrl(i.url, { lookUp: !doubled("firecrawl") })).origin;
-  if (brand.url && sameSite(url, brand.url)) throw new UserError("That is your own website.", "url");
+  if (isOwnPage(url, brand)) throw new UserError("That is your own page. Add someone buyers compare you with.", "url");
   const rows = must(await db.from("competitors").select("id, url, status").eq("brand_id", brand.id));
   const had = rows.find((r) => hostOf(r.url) === hostOf(url));
   if (had && had.status !== "removed") throw new UserError("That competitor is already in your list.", "url");
@@ -280,16 +337,13 @@ const Answers = OnboardingAnswers.extend({
   specialCategories: z.array(z.string().max(60)).max(10).nullish(),
 });
 /** Saves the answers given so far; one at a time is fine. What the owner says wins over what the website suggests. */
-export const saveAnswers = action({ name: "brand.answers", input: Answers }, async (i, { db, workspace, brand: current }) => {
+export const saveAnswers = action({ name: "brand.answers", input: Answers }, async (i, { workspace, brand: current, user }) => {
   const brand = needBrand(current);
   if (i.specialCategories?.length) { const known = new Set((await categoryRows()).map((c) => c.key)); if (!i.specialCategories.every((c) => known.has(c))) throw new UserError("Pick from the list.", "specialCategories"); }
   const given = withoutUndefined(i);
-  const saved = await patchBrand(workspace.id, brand.id, (now) => ({ answers: asJson({ ...answersOf(now), ...given }) }));
-  const places = i.locations;
-  if (places) {
-    const groups = must(await db.from("personas").select("id, targeting").eq("brand_id", brand.id).eq("source", "ai").eq("active", true));
-    for (const g of groups) ok(await db.from("personas").update({ targeting: asJson({ ...(g.targeting as object), countries: places.countries, cities: places.cities }) }).eq("id", g.id));
-  }
+  // A website that names no country leaves the line "Where you sell" empty, so the answer is written there too
+  const saved = await patchBrand(workspace.id, brand.id, (now) => ({ ...(i.locations && !wholeCard(now).countries.length ? withCorrection(now, "card.countries", i.locations.countries, user.id) : {}), answers: asJson({ ...answersOf(now), ...given }) }));
+  if (i.locations) await sellingIn(saved);
   return { answers: answersOf(saved) };
 });
 

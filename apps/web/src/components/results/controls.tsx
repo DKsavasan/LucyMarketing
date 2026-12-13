@@ -1,10 +1,11 @@
 "use client";
+import type { ReactNode } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/ssr/CaretLeft";
 import { ChatCircleTextIcon } from "@phosphor-icons/react/dist/ssr/ChatCircleText";
 import { FunnelSimpleIcon } from "@phosphor-icons/react/dist/ssr/FunnelSimple";
 import { XIcon } from "@phosphor-icons/react/dist/ssr/X";
-import { Button, cn, DateRangePicker, Field, Menu, PlatformMark, Popover, RANGE_PRESETS, Segmented, Select, type DateRangeValue, type MenuEntry, type RangePreset } from "@marketone/ui";
+import { Badge, Button, cn, DateRangePicker, Field, Menu, PlatformMark, Popover, RANGE_PRESETS, Segmented, Select, type DateRangeValue, type MenuEntry, type RangePreset } from "@marketone/ui";
 import type { Platform } from "@marketone/core";
 import type { StatusFilter } from "@/lib/results-params.ts";
 import { STATUS_FILTERS, zoomTo } from "@/lib/results-params.ts";
@@ -12,14 +13,17 @@ import type { ResultsView } from "@/server/results/types.ts";
 import { useResults, ZoomLink } from "./nav.tsx";
 import { filterCount, FORMAT_WORDS, STATUS_FILTER_WORDS } from "./words.ts";
 
-type ControlsView = Pick<ResultsView, "crumbs" | "level" | "filters" | "range" | "goal" | "title">;
+type ControlsView = Pick<ResultsView, "crumbs" | "level" | "filters" | "range" | "goal" | "title" | "examples">;
 
-export function Controls({ view, today, onAsk }: { view: ControlsView; today: string; onAsk: () => void }) {
+export function Controls({ view, today, onAsk, menu }: { view: ControlsView; today: string; onAsk: () => void; menu?: ReactNode }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex min-w-0 items-center justify-between gap-4">
         <Where view={view} />
-        <Button className="shrink-0" icon={<ChatCircleTextIcon aria-hidden className="size-[18px] text-ink-2" />} onClick={onAsk}><span className="sm:hidden">Ask</span><span className="max-sm:hidden">Ask a question</span></Button>
+        <div className="flex shrink-0 items-center gap-1.5">
+          <Button icon={<ChatCircleTextIcon aria-hidden className="size-[18px] text-ink-2" />} onClick={onAsk}><span className="sm:hidden">Ask</span><span className="max-sm:hidden">Ask a question</span></Button>
+          {menu}
+        </div>
       </div>
       <div className="flex items-center justify-between gap-2 max-md:justify-start">
         <Scope platforms={view.filters.platforms} />
@@ -42,7 +46,9 @@ function Where({ view }: { view: ControlsView }) {
   const here = view.crumbs.at(-1)!, above = view.crumbs.slice(0, -1), back = above.at(-1);
   const { campaigns, groups } = view.filters;
   const to = (zoom: Parameters<typeof zoomTo>[1]) => hrefWith(zoomTo(state, zoom));
-  const campaignItems: MenuEntry[] = campaigns.map((c) => ({ label: c.name, hint: CAMPAIGN_STATUS[c.status], checked: c.id === state.campaign, onSelect: () => go(to({ campaign: c.id })) }));
+  const item = (c: (typeof campaigns)[number]): MenuEntry => ({ label: c.name, hint: c.isExample ? "Example" : CAMPAIGN_STATUS[c.status], checked: c.id === state.campaign, onSelect: () => go(to({ campaign: c.id })) });
+  const own = campaigns.filter((c) => !c.isExample), examples = campaigns.filter((c) => c.isExample);
+  const campaignItems: MenuEntry[] = [...own.map(item), ...(own.length && examples.length ? [{ type: "heading" as const, label: "Examples, not counted in your results" }] : []), ...examples.map(item)];
   const groupItems: MenuEntry[] = groups.map((g) => ({ label: g.name, checked: g.id === state.group, onSelect: () => go(to({ campaign: state.campaign, group: g.id })) }));
   const items = view.level === "workspace" || view.level === "campaign" ? campaignItems : view.level === "group" ? groupItems : [];
   const name = <span className="truncate">{view.title}</span>;
@@ -64,6 +70,7 @@ function Where({ view }: { view: ControlsView }) {
             ? <Menu align="start" items={items} trigger={<button type="button" aria-current="page" className={cn(pick, "font-[640]")}>{name}<CaretDownIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-ink-3" /></button>} />
             : <span aria-current="page" className="truncate font-[640]">{here.name}</span>}
         </li>
+        {view.examples && <li className="ml-2.5 shrink-0"><Badge>{state.campaign ? "Example" : "Examples"}</Badge></li>}
         {view.level === "campaign" && groups.length > 0 && (
           <li className="hidden shrink-0 items-center sm:flex">
             <Slash />
@@ -87,11 +94,11 @@ function Scope({ platforms }: { platforms: ResultsView["filters"]["platforms"] }
   return (
     <>
       <Segmented
-        aria-label="Platform" className="hidden shrink-0 md:inline-flex" value={value} onChange={change}
+        aria-label="Platform" className="hidden shrink-0 lg:inline-flex" value={value} onChange={change}
         options={[{ value: "all", label: "All" }, ...platforms.map((p) => ({ value: p.key as string, label: state.platform === p.key ? <><PlatformMark platform={p.key} size={18} decorative />{p.name}</> : <PlatformMark platform={p.key} size={18} decorative />, "aria-label": p.name }))]}
       />
       <Select
-        aria-label="Platform" className="w-auto shrink-0 md:hidden" value={value} onChange={change}
+        aria-label="Platform" className="w-auto shrink-0 lg:hidden" value={value} onChange={change}
         options={[{ value: "all", label: "All platforms" }, ...platforms.map((p) => ({ value: p.key as string, label: p.name, icon: <PlatformMark platform={p.key} size={18} decorative /> }))]}
       />
     </>
@@ -127,7 +134,7 @@ function FilterButton({ view }: { view: ControlsView }) {
   return (
     <Popover
       align="end" aria-label="Filters" className="w-72"
-      trigger={<Button className="shrink-0 max-sm:px-3" icon={<FunnelSimpleIcon aria-hidden className="size-[18px] text-ink-2" />}><span className="max-sm:sr-only">Filter</span>{count > 0 && <span className="type-dense -mr-1 rounded-[5px] bg-accent px-1.5 font-[640] text-on-accent">{count}</span>}</Button>}
+      trigger={<Button className="shrink-0 max-sm:px-3" icon={<FunnelSimpleIcon aria-hidden className="size-[18px] text-ink-2" />}><span className="max-sm:sr-only">Filter</span>{count > 0 && <span className="type-dense -mr-1 rounded-[5px] max-sm:absolute max-sm:-right-0.5 max-sm:-top-1.5 bg-accent px-1.5 font-[640] text-on-accent">{count}</span>}</Button>}
     >
       <div className="flex flex-col gap-4">
         {showGoal && <Field label="Goal" hint="A sale and a sign-up cannot be added up, so one goal shows at a time."><Select value={view.goal.key} onChange={(goal) => set({ goal })} options={goals.map((g) => ({ value: g.key, label: g.label }))} /></Field>}

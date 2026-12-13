@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import type { ModelRegistryRow } from "@marketone/core";
 import { createIntegrations } from "../src/create.ts";
 import { createFalDouble } from "../src/doubles/fal.ts";
-import { buildFalInput, createFal, falCost, readFalOutput, readTimestamps, webhookMessage } from "../src/fal.ts";
+import { buildFalInput, checkMedia, createFal, falCost, readFalOutput, readTimestamps, webhookMessage } from "../src/fal.ts";
 import { IntegrationError, type IntegrationConfig, type IntegrationDeps, type UsageRecord } from "../src/types.ts";
 
 const config: IntegrationConfig = { llmProvider: "anthropic", falKey: "key-id:secret", memoryUrl: "", memoryToken: "", broxUrl: "", broxToken: "" };
@@ -66,15 +66,24 @@ describe("request mapping from the seeded rows", () => {
     expect(premium.input).toMatchObject({ image_url: "https://a/1.png", duration: "6s", aspect_ratio: "9:16" });
   });
 
-  it("voice and music: default voice, language, milliseconds, whole minutes", () => {
+  it("voice and music: default voice, language, seconds, and whole minutes for the fallback", () => {
     const voice = seeded("voiceover");
     const v = buildFalInput(voice.params, { task: "voiceover", text: "Hello there", extra: { language: "en" } });
     expect(v.input).toEqual({ text: "Hello there", voice: "Sarah", language_code: "en", timestamps: true, output_format: "mp3_44100_128" });
     expect(falCost(voice.price, v.input, v.used).costUsd).toBeCloseTo(0.0011, 10);
     const music = seeded("music");
-    const m = buildFalInput(music.params, { task: "music", prompt: "Calm piano", durationSeconds: 20 });
-    expect(m.input).toMatchObject({ music_length_ms: 20000, force_instrumental: true });
-    expect(falCost(music.price, m.input, m.used)).toEqual({ costUsd: 0.6, units: { minutes: 1 } });
+    const m = buildFalInput(music.params, { task: "music", prompt: "Calm piano", durationSeconds: 11.6 });
+    expect(m.input).toEqual({ prompt: "Calm piano", duration: 12, num_samples: 1 });
+    expect(falCost(music.price, m.input, m.used).costUsd).toBeCloseTo(0.029, 10);
+    const second = music.fallbackParams as { price: typeof music.price };
+    const f = buildFalInput(second as never, { task: "music", prompt: "Calm piano", durationSeconds: 20 });
+    expect(f.input).toMatchObject({ music_length_ms: 20000, force_instrumental: true });
+    expect(falCost(second.price, f.input, f.used)).toEqual({ costUsd: 0.6, units: { minutes: 1 } });
+  });
+
+  it("knows a sound file under the other names servers give it", () => {
+    const m4a = Uint8Array.from([0, 0, 0, 32, ...Buffer.from("ftypM4A ")]);
+    expect([checkMedia(m4a, "audio/x-m4a"), checkMedia(m4a, null), checkMedia(m4a, "audio/mp3")]).toEqual(["audio/mp4", "audio/mp4", "audio/mpeg"]);
   });
 
   it("says what is missing or not possible", () => {

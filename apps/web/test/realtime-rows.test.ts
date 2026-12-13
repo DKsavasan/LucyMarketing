@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyChange, sortRows } from "@/lib/realtime-rows.ts";
+import { applyChange, keepNewer, sortRows } from "@/lib/realtime-rows.ts";
 
 interface R { id: string; at: string | null; payload?: string }
 const key = (r: R) => r.id;
@@ -21,5 +21,10 @@ describe("rows kept up to date from live changes", () => {
     const list = [...rows, { id: "c", at: null }];
     expect(sortRows(list, { column: "at" }).map(key)).toEqual(["b", "a", "c"]);
     expect(sortRows(list, { column: "at", ascending: false }).map(key)).toEqual(["a", "b", "c"]);
+  });
+  it("keeps lines that arrived while the server was still rendering, and nothing older", () => {
+    const line = (id: number) => ({ id, at: null }), id = (r: { id: number }) => String(r.id);
+    expect(keepNewer([line(1), line(2), line(3)], [line(1), line(2)], id).map(id)).toEqual(["1", "2", "3"]);
+    expect(keepNewer([line(1), line(9)], [line(8), line(9), line(10)], id).map(id)).toEqual(["8", "9", "10"]);
   });
 });

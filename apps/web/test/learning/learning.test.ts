@@ -33,6 +33,7 @@ const { finishReview } = await import("@/server/learning/review.ts");
 const { loadLearning } = await import("@/server/learning/loaders.ts");
 const { toggleLesson } = await import("@/server/learning/actions.ts");
 const { rebuildMemory } = await import("@/server/learning/rebuild.ts");
+const { loadPlanInputs } = await import("@/server/plan/inputs.ts");
 const { enqueueMemory } = await import("@/server/outbox.ts");
 
 const lesson = (m: MadeCampaign, over: Partial<LessonSet["lessons"][number]> = {}): LessonSet["lessons"][number] => ({ adIds: m.ads.slice(0, 4), trait: "hookType", value: "question", platform: null, audience: null, direction: "does_better", confidence: "clear", text: "Ads that open with a question did better than the rest.", nextTime: "Open with a question again.", ...over });
@@ -85,7 +86,7 @@ describe.skipIf(!hasLocalDb)("learning", () => {
     expect(saved.map((l) => l.value).sort()).toEqual(["question", "statement"]);
     expect(saved.find((l) => l.value === "question")).toMatchObject({ text: "Ads that open with a question did better than the rest.", enabled: true, evidence: { with: { ads: 4 } } });
     // The invented price is replaced by what the numbers say
-    expect(saved.find((l) => l.value === "statement")!.text).toMatch(/^Ads that open with a plain statement did \d+% worse than the rest, and 0 of 3 beat this brand's average\.$/);
+    expect(saved.find((l) => l.value === "statement")!.text).toMatch(/^Ads that open with a plain statement did \d+% worse than the rest\. All 3 did worse than the usual ad without it\.$/);
     expect(world.asked.at(-1)!.vars.ads).toContain(m.ads[0]!);
     // Doing it again changes nothing
     expect(await learnFrom({ workspaceId: m.workspaceId, campaignId: m.campaignId, now: new Date() })).toMatchObject({ kept: 2 }); expect(await lessonsOf(m)).toHaveLength(2);
@@ -145,6 +146,18 @@ describe.skipIf(!hasLocalDb)("learning", () => {
     expect(r.kept).toBe(0); expect(r.verdict).toContain("None of the 7 ads spent enough");
   });
 
+  it("never plans from simulated results once the workspace uses real ones", async () => {
+    const ask = { workspaceId: m.workspaceId, brandId: m.brandId, audience: "Audience 1", platforms: ["meta" as const], goal: "leads" as const }, mode = async (ads_mode: string) => ok(await admin.from("workspaces").update({ ads_mode }).eq("id", m.workspaceId));
+    const brand = must(await admin.from("brands").select("*").eq("id", m.brandId).single()), screen = async () => loadLearning({ workspace: must(await admin.from("workspaces").select("*").eq("id", m.workspaceId).single()), brand, canEdit: true });
+    await mode("live");
+    expect(await recallFor(ask)).toEqual({ recall: null, lessons: [], similar: [], text: "" });
+    expect(await screen()).toMatchObject({ source: "live", lessons: [], judgedAds: 0 });
+    // The simulated days are not scored as if they were real either
+    expect(await scoreDueOutcomes({ workspaceId: m.workspaceId, campaignId: m.campaignId, now: new Date() })).toEqual({ scored: 0 });
+    await mode("demo");
+    expect((await recallFor(ask)).lessons).toHaveLength(2);
+  });
+
   it("a later campaign can undo an earlier lesson", async () => {
     const c = await makeCampaign({ label: "second", ads: QUESTIONS_WIN.map((a) => ({ ...a, results: a.hookType === "question" ? 1 : 4 })), days: 7, endedDaysAgo: 1, person: m.person, brandId: m.brandId });
     const before = (await lessonsOf(m)).find((l) => l.value === "question")!;
@@ -164,28 +177,64 @@ describe.skipIf(!hasLocalDb)("learning", () => {
       ...m.ads.map((_, n) => ({ workspaceId: m.workspaceId, kind: "lineage" as const, payload: lineage(n), idempotencyKey: `test-lineage:${m.ads[n]}` })),
       { workspaceId: m.workspaceId, kind: "brox_run", idempotencyKey: `test-run:${m.campaignId}`, payload: { studyId: "s", round: 2, adapter: "simulated", groupId: m.groups[0]!, campaignId: m.campaignId, items: m.ads.map((id, n) => ({ targetId: id, targetType: "ad", rank: n + 1, score: 90 - n, reasons: [], objections: [], feelings: [] })) } },
     ]);
-    // A running app on this machine may have sent some rows to its own memory, so everything is sent again to this one
-    await rebuildMemory(m.workspaceId); expect(await drainOutbox(m.workspaceId)).toBe(true);
-    const g = await gradeCampaign({ workspaceId: m.workspaceId, campaignId: m.campaignId, now: new Date() });
+    const grade = () => gradeCampaign({ workspaceId: m.workspaceId, campaignId: m.campaignId, now: new Date() });
+    // A running app on this machine may have sent some rows to its own memory, so everything is sent again until all of it came to this one
+    const fill = async () => {
+      let rebuilt = await rebuildMemory(m.workspaceId), done = await drainOutbox(m.workspaceId);
+      for (let n = 0; n < 3 && (!done || (await grade()).comparisons === 0); n++) { rebuilt = await rebuildMemory(m.workspaceId); done = await drainOutbox(m.workspaceId); }
+      expect(done).toBe(true);
+      return rebuilt;
+    };
+    await fill();
+    const g = await grade();
     expect(g.comparisons).toBeGreaterThan(0);
     await gradeCampaign({ workspaceId: m.workspaceId, campaignId: m.campaignId, now: new Date() });
     const rows = must(await admin.from("judge_grades").select("*").eq("campaign_id", m.campaignId));
     expect(rows).toHaveLength(1); expect(rows[0]).toMatchObject({ round: 2, comparisons: g.comparisons, matches: g.matches, sector: "other", source: "demo" });
     await finishReview({ workspaceId: m.workspaceId, campaignId: m.campaignId }, new Date(), { lessons: { kept: 2, refused: 0, retired: 0, verdict: "Questions won." }, graded: true });
     expect(must(await admin.from("campaigns").select("graded_at").eq("id", m.campaignId).single()).graded_at).not.toBeNull();
-    const rebuilt = await rebuildMemory(m.workspaceId);
-    expect(rebuilt.emptied).toBe(true); expect(rebuilt.queued).toBeGreaterThan(30); expect(await drainOutbox(m.workspaceId)).toBe(true);
-    expect((await gradeCampaign({ workspaceId: m.workspaceId, campaignId: m.campaignId, now: new Date() })).comparisons).toBe(g.comparisons);
-  });
+    const rebuilt = await fill();
+    expect(rebuilt.emptied).toBe(true); expect(rebuilt.queued).toBeGreaterThan(30);
+    expect((await grade()).comparisons).toBe(g.comparisons);
+  }, 60_000);
 
   it("puts it all on the learning screen", async () => {
     const [workspace, brand] = [must(await admin.from("workspaces").select("*").eq("id", m.workspaceId).single()), must(await admin.from("brands").select("*").eq("id", m.brandId).single())];
     const s = await loadLearning({ workspace, brand, canEdit: true });
     expect(s.judgedAds).toBe(7); expect(s.switchedOff[0]!.stopped!.reason).toBe("Questions lost this time.");
     const card = s.lessons.find((l) => l.about.includes("plain statement"))!;
-    expect(card).toMatchObject({ better: false, campaign: { id: m.campaignId } }); expect(card.evidence).toContain("0 of 3 ads with it beat this brand's average"); expect(card.proof.filter((p) => p.side === "with")).toHaveLength(3); expect(card.proof[0]!.href).toBe(`/campaigns/${m.campaignId}/ads/${card.proof[0]!.adId}`);
+    expect(card).toMatchObject({ better: false, campaign: { id: m.campaignId, isExample: false } }); expect(card.evidence).toBe("With it, £480 brought 24 enquiries, £20 each. Without it, £640 brought 128 enquiries, £5 each."); expect(card.sides).toEqual({ with: "With it", without: "Without it" }); expect(card.proof.filter((p) => p.side === "with")).toHaveLength(3); expect(card.proof[0]!.href).toBe(`/campaigns/${m.campaignId}/ads/${card.proof[0]!.adId}`);
     expect(s.panel.comparisons).toBeGreaterThan(0); expect(s.reviews[0]!.toTest[0]!.idea).toBe("A film of the product in use");
     expect(s.tried.find((t) => t.key === "format")!.never.map((n) => n.key)).toEqual(["carousel", "video", "text"]); expect(s.frameworks.find((f) => f.key === "problem_agitate_solve")).toMatchObject({ ads: 7, wins: 4 }); expect(s.playbooks[0]).toMatchObject({ key: "online_shop", ads: 7 });
+  });
+
+  it("marks what comes from an example campaign, and stops planning from it once the brand ran something itself", async () => {
+    const plan = () => loadPlanInputs({ workspaceId: m.workspaceId, brandId: m.brandId, currency: "GBP" }), ask = { workspaceId: m.workspaceId, brandId: m.brandId, audience: "", platforms: ["meta" as const], goal: "leads" as const };
+    expect(await plan()).toMatchObject({ historyFrom: "own", history: { leads: { meta: { spend: 1120, results: 152 } } } });
+    ok(await admin.from("campaigns").update({ is_history: true }).eq("id", m.campaignId));
+    expect(await plan()).toMatchObject({ historyFrom: "examples", history: { leads: { meta: { results: 152 } } } });
+    const r = await recallFor(ask);
+    expect(r.lessons.every((l) => l.example)).toBe(true); expect(r.text).toContain("Lessons from made-up example campaigns, not from ads this brand ran"); expect(r.text).not.toContain("this brand's own finished campaigns");
+    const [workspace, brand] = [must(await admin.from("workspaces").select("*").eq("id", m.workspaceId).single()), must(await admin.from("brands").select("*").eq("id", m.brandId).single())];
+    expect((await loadLearning({ workspace, brand, canEdit: true })).lessons.every((l) => l.campaign?.isExample)).toBe(true);
+    const c = await makeCampaign({ label: "mine", ads: QUESTIONS_WIN.slice(0, 1), days: 1, endedDaysAgo: 1, person: m.person, brandId: m.brandId });
+    expect(await plan()).toMatchObject({ historyFrom: "own", history: { leads: { meta: { spend: 20, results: 4 } } } });
+    ok(await admin.from("campaigns").delete().eq("id", c.campaignId)); ok(await admin.from("campaigns").update({ is_history: false }).eq("id", m.campaignId));
+  });
+
+  it("learns where results cost least by itself, and plans without it when that lesson is switched off", async () => {
+    const c = await makeCampaign({ label: "where", ads: QUESTIONS_WIN.slice(0, 4), days: 7, endedDaysAgo: 1, platforms: ["meta", "tiktok"] }), inputs = () => loadPlanInputs({ workspaceId: c.workspaceId, brandId: c.brandId, currency: "GBP" });
+    ok(await admin.from("metrics_rollup_daily").update({ results: 1 }).eq("campaign_id", c.campaignId).eq("platform", "meta"));
+    world.lessons = answer([]);
+    expect(await learnFrom({ workspaceId: c.workspaceId, campaignId: c.campaignId, now: new Date() })).toMatchObject({ kept: 1 });
+    const [l] = must(await admin.from("lessons").select("id, text, platform, evidence").eq("campaign_id", c.campaignId));
+    expect(l).toMatchObject({ platform: "tiktok", text: "Results cost 75% less on TikTok than on the other platforms.", evidence: { with: { cost: 5 }, without: { cost: 20 } } });
+    const sides = (l!.evidence as { ads: { platform: string; side: string }[] }).ads;
+    expect(sides).toHaveLength(8); expect(sides.every((a) => (a.platform === "tiktok") === (a.side === "with"))).toBe(true);
+    expect((await inputs()).history.leads).toMatchObject({ tiktok: { results: 112 }, meta: { results: 28 } });
+    await browser.signIn(c.person);
+    await toggleLesson({ lessonId: l!.id, enabled: false });
+    expect((await inputs()).history.leads).not.toHaveProperty("tiktok");
   });
 
   it("writes the week once, without invented numbers, and drafts a real campaign", async () => {

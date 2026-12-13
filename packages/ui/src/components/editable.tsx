@@ -70,7 +70,7 @@ export function EditableText({ value, onSave, label, placeholder = "Add text", m
   const over = softLimit !== undefined && text.length > softLimit;
   return (
     <span className="relative block min-w-0">
-      <span className={cn("group relative -mx-1.5 grid rounded-chip px-1.5 transition-[background-color,box-shadow] duration-140", !disabled && "hover:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)] focus-within:bg-raised focus-within:shadow-[0_0_0_2px_var(--accent-ink)] focus-within:hover:bg-raised", className)}>
+      <span className={cn("group relative -mx-1.5 grid grid-cols-[minmax(0,1fr)] rounded-chip px-1.5 transition-[background-color,box-shadow] duration-140", !disabled && "hover:bg-[color-mix(in_oklab,var(--ink)_5%,transparent)] focus-within:bg-raised focus-within:shadow-[0_0_0_2px_var(--accent-ink)] focus-within:hover:bg-raised", className)}>
         {/* The hidden copy sizes the box, so the editor is always exactly as tall as its text. */}
         <span aria-hidden className={cn("invisible col-start-1 row-start-1 break-words", multiline ? "whitespace-pre-wrap" : "whitespace-pre-wrap", !disabled && "pr-6")}>{(text || placeholder) + " "}</span>
         <textarea

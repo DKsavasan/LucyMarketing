@@ -91,6 +91,32 @@ describe("suggestMoves", () => {
     expect(move!.moneyAtStake).toBeLessThanOrEqual(move!.amountPerDay * 7);
     expect(move!.reason).toMatch(/chance that TikTok is really cheaper is 9\d%/);
   });
+  it("names the cost that was really paid, as the results show it", () => {
+    expect(suggestMoves([b("TikTok", "tiktok", 300, 60), b("X", "x", 300, 25)], o)[0]!.reason).toMatch(/^TikTok gets sign-ups for \$5(\.00)? each and X for \$12(\.00)?\. /);
+    expect(suggestMoves([b("TikTok", "tiktok", 300, 60), b("X", "x", 90, 0)], o)[0]!.reason).toMatch(/^TikTok gets sign-ups for \$5(\.00)? each\. X spent \$90(\.00)? without one\. /);
+  });
+  it("says what two budgets share once, and keeps the button short", () => {
+    const long = "People who hate throwing things away", short = "Commuters tired of leaks";
+    const side = (who: string, platform: "tiktok" | "snapchat", spend: number, results: number, several = true) => b(`${platform}.${who}`, platform, spend, results, 40, { groupId: who, audience: who, place: several ? { tiktok: "TikTok", snapchat: "Snapchat" }[platform] : null, name: `${who} on ${platform}` });
+    const say = (to: BudgetArm, from: BudgetArm) => suggestMoves([to, from], o)[0]!;
+    const times = (text: string, what: string) => text.split(what).length - 1;
+
+    const platforms = say(side(long, "tiktok", 300, 60), side(long, "snapchat", 300, 25));
+    expect(platforms).toMatchObject({ what: "For one audience, TikTok brings sign-ups for less than Snapchat.", label: "Move $20 a day from Snapchat to TikTok", names: { to: "TikTok", from: "Snapchat" } });
+    expect(platforms.reason).toMatch(/^For "People who hate throwing things away", TikTok gets sign-ups for \$5(\.00)? each and Snapchat for \$12(\.00)?\. The chance that TikTok is really cheaper is 9\d%\.$/);
+
+    const people = say(side(long, "tiktok", 300, 60), side(short, "tiktok", 90, 0));
+    expect(people).toMatchObject({ what: "One audience brings sign-ups for less than another on TikTok.", label: "Move $20 a day to the cheaper audience", names: { to: long, from: short } });
+    expect(people.reason).toMatch(/^On TikTok, "People who hate throwing things away" gets sign-ups for \$5(\.00)? each\. "Commuters tired of leaks" spent \$90(\.00)? without one\. The chance that the first one is really cheaper is 9\d%\.$/);
+    expect(say(side(long, "tiktok", 300, 60, false), side(short, "tiktok", 90, 0, false)).what).toBe("One audience brings sign-ups for less than another.");
+
+    const both = say(side(long, "tiktok", 300, 60), side(short, "snapchat", 300, 25));
+    expect(both).toMatchObject({ what: "One audience on TikTok brings sign-ups for less than another on Snapchat.", label: "Move $20 a day to the cheaper audience" });
+    for (const m of [platforms, people, both]) {
+      for (const who of [long, short]) expect(times(`${m.what} ${m.reason} ${m.label}`, who)).toBeLessThanOrEqual(1);
+      expect(m.label.length).toBeLessThanOrEqual(40);
+    }
+  });
   it("waits for enough spend, enough certainty and a live ad", () => {
     expect(suggestMoves([b("a", "tiktok", 15, 5), b("b", "x", 300, 25)], o)).toEqual([]);
     expect(suggestMoves([b("a", "tiktok", 60, 8), b("b", "x", 60, 7)], o)).toEqual([]);

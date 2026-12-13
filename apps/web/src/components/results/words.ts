@@ -1,7 +1,7 @@
 import { formatMetric, formatMoney, formatPercent, type Goal } from "@marketone/core";
 import type { Tone } from "@marketone/ui";
 import type { ResultsMetric, ResultsState, StatusFilter } from "@/lib/results-params.ts";
-import type { Change, Column, Numbers, ResultsView } from "@/server/results/types.ts";
+import type { AdResultView, Change, Column, Numbers, ResultsView } from "@/server/results/types.ts";
 
 /** The part of the view every block needs to write its numbers. */
 export interface Units { currency: string; goal: ResultsView["goal"]; target: number | null; costKey: CostKey; costLabel: string }
@@ -30,6 +30,17 @@ export const metricText = (v: number | null, c: Pick<Column, "format">, currency
 export function countWords(n: number | null, goal: ResultsView["goal"]): string {
   if (n === null) return "–";
   return `${formatMetric(n, "number", "USD")} ${Math.round(n) === 1 ? goal.singular : goal.plural}`;
+}
+
+const nth = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;
+/** Where the test panel put an ad and where buyers did. Buyers are only called real when the results are. */
+export function placeWords(ad: Pick<AdResultView, "judge" | "real">, view: Pick<ResultsView, "source" | "verdict">): { sentence: string; buyers: string; of: number } {
+  const simulated = view.source === "demo", buyers = simulated ? "Simulated buyers" : "Real buyers", said = ad.judge?.rank ?? null, came = ad.real.rank, of = Math.max(ad.real.of, said ?? 0, came ?? 0);
+  const sentence = said === null ? (came === null ? `${simulated ? "Simulated" : "Real"} results will show whether the panel was right.` : `It came ${nth(came)} of ${of} for this audience.`)
+    : view.verdict.state === "early" ? `The panel put it ${nth(said)} of ${of}. It is too early to say if ${buyers.toLowerCase()} agree.`
+    : came === null ? `${simulated ? "Simulated" : "Real"} results will show whether the panel was right.`
+    : said === came ? `The panel put it ${nth(said)} of ${of}, and that is where ${simulated ? "it came in the simulation" : "it came"}.` : `The panel put it ${nth(said)} of ${of}. ${buyers} put it ${nth(came)}.`;
+  return { sentence, buyers, of };
 }
 
 /** "12% less" in plain words. Null when there is nothing to compare with. */
@@ -77,3 +88,9 @@ export function agoWords(at: string | null, now: string): string {
 
 export const isAwareness = (goal: Goal) => goal === "awareness";
 export const filterCount = (s: ResultsState) => [s.goal, s.format, s.status].filter(Boolean).length;
+
+/** One that was undone is still in the list, with its story, but nothing is different because of it. */
+export function changesWords(changes: { status: "applied" | "undone" }[]): string {
+  const made = changes.filter((c) => c.status === "applied").length, n = made || changes.length;
+  return `${n} ${n === 1 ? "change" : "changes"} ${made ? "made lately" : "undone"}`;
+}

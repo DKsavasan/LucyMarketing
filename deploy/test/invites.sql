@@ -4,11 +4,11 @@ begin;
 set local client_min_messages = notice;
 
 -- What the auth server inserts: the provider is its own finding, the metadata is whatever the caller sent
-create function pg_temp.join_as(p_email text, p_provider text, p_invite text default null) returns text language plpgsql as $$
+create function pg_temp.join_as(p_email text, p_provider text, p_invite text default null, p_ticket text default null) returns text language plpgsql as $$
 declare v_id uuid := gen_random_uuid();
 begin
   insert into auth.users (id, aud, role, email, raw_app_meta_data, raw_user_meta_data)
-    values (v_id, 'authenticated', 'authenticated', p_email, jsonb_build_object('provider', p_provider, 'providers', jsonb_build_array(p_provider)), case when p_invite is null then '{}'::jsonb else jsonb_build_object('invite', p_invite) end);
+    values (v_id, 'authenticated', 'authenticated', p_email, jsonb_build_object('provider', p_provider, 'providers', jsonb_build_array(p_provider)), jsonb_strip_nulls(jsonb_build_object('invite', p_invite, 'ticket', p_ticket)));
   return 'in';
 exception when sqlstate 'PT403' then return 'refused';
 end $$;
@@ -39,8 +39,12 @@ begin
   perform pg_temp.want('invite: no address at all', pg_temp.join_as(null, 'phone'), 'refused');
   perform pg_temp.want('invite: an invented token', pg_temp.join_as('stranger2@t.example', 'email', 'made-up'), 'refused');
   perform pg_temp.want('a refusal leaves nothing behind', (select count(*)::text from auth.users where email = 'stranger2@t.example') || (select count(*)::text from public.profiles where email = 'stranger2@t.example'), '00');
-  perform pg_temp.want('invite: listed, password', pg_temp.join_as('listed@t.example', 'email'), 'in');
-  perform pg_temp.want('invite: listed, capitals', pg_temp.join_as('Listed2@T.example', 'email'), 'in');
+  perform pg_temp.want('invite: listed, a password of their own', pg_temp.join_as('listed@t.example', 'email'), 'refused');
+  insert into public.signup_tickets (token_hash, email) values (pg_temp.hash('t1'), 'listed@t.example'), (pg_temp.hash('t2'), 'listed2@t.example');
+  perform pg_temp.want('a ticket for another address', pg_temp.join_as('listed@t.example', 'email', null, 't2'), 'refused');
+  perform pg_temp.want('invite: listed, with the ticket the server wrote', pg_temp.join_as('listed@t.example', 'email', null, 't1'), 'in');
+  perform pg_temp.want('invite: listed, capitals', pg_temp.join_as('Listed2@T.example', 'email', null, 't2'), 'in');
+  perform pg_temp.want('a ticket works once', (select count(*)::text from public.signup_tickets where email like 'listed%@t.example'), '0');
   perform pg_temp.want('invite: listed, Google', pg_temp.join_as('listed3@t.example', 'google'), 'in');
 
   perform pg_temp.want('an editor cannot invite', public.create_workspace_invite(w, plain, 'a@t.example', null, pg_temp.hash('a')), 'not_admin');
@@ -82,7 +86,7 @@ do $$
 declare r text; t text;
 begin
   foreach r in array array['anon', 'authenticated'] loop
-    foreach t in array array['signup_settings', 'workspace_invites'] loop
+    foreach t in array array['signup_settings', 'workspace_invites', 'signup_tickets'] loop
       if has_table_privilege(r, 'public.' || t, 'select, insert, update, delete') then raise exception 'FAILED % can reach %', r, t; end if;
     end loop;
     if has_function_privilege(r, 'public.check_signup(text, text)', 'execute') or has_function_privilege(r, 'public.create_workspace_invite(uuid, uuid, text, text, text)', 'execute') then raise exception 'FAILED % can call the invite functions', r; end if;

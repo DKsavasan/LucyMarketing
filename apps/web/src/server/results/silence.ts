@@ -6,6 +6,8 @@ import { resultsRpc } from "./rpc.ts";
 const HOUR = 3_600_000, DAYS = 8;
 /** Results that should have come in by now before silence means anything. With 5 expected, none at all happens by chance less than once in a hundred times. */
 const EXPECTED = 5;
+/** Results it takes to know how often they come. One lucky early sale says nothing, and a small shop can go days without the next one. */
+const KNOWN = 5;
 
 /** Platforms that kept spending but stopped reporting results, and for how long. Counted over the whole workspace, because all its campaigns share one pixel. */
 export async function pixelSilence(i: { workspaceId: string; source: "demo" | "live"; platforms: Platform[]; now: Date }): Promise<{ platform: Platform; hours: number }[]> {
@@ -20,7 +22,9 @@ export function silentHours(rows: { date: string; hour: number; link_clicks: num
   const last = active.findLastIndex((r) => Number(r.results) > 0);
   if (last < 0) return null;
   const before = active.slice(0, last + 1), after = active.slice(last + 1);
+  const counted = before.reduce((s, r) => s + Number(r.results), 0);
+  if (counted < KNOWN) return null;
   const clicks = (list: typeof active) => list.reduce((s, r) => s + Number(r.link_clicks), 0);
-  const rate = before.reduce((s, r) => s + Number(r.results), 0) / clicks(before);
+  const rate = counted / clicks(before);
   return after.length > 0 && rate * clicks(after) >= EXPECTED ? after.length : null;
 }

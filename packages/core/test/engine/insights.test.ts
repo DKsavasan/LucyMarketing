@@ -84,8 +84,13 @@ describe("detectInsights", () => {
     expect(d.what).toBe("TikTok brings sign-ups for half the cost of X.");
     expect(d.actionLabel).toBe("Move $10 a day from X to TikTok");
     const stuck = only(calm((i) => { i.platforms[0]!.totals.results = 30; i.platforms[1]!.totals.results = 14; i.platforms[1]!.minDailyBudget = 20; }), "better_platform")!;
-    expect(stuck.action).toMatchObject({ type: "open" });
+    expect(stuck.action).toEqual({ type: "open", href: "/c/1?platform=x", label: "Look at X" });
     expect(stuck.why).toContain("already at its minimum");
+  });
+  it("never promises zero more results from a small move", () => {
+    const d = only(calm((i) => { i.platforms[0]!.totals.results = 3; i.platforms[1]!.totals.results = 1; i.platforms[1]!.minDailyBudget = 18; }), "better_platform")!;
+    expect(d.action).toMatchObject({ type: "move_budget", amountPerDay: 2 });
+    expect(d.why).toBe("$2 a day is a small step. It may not bring an extra sign-up over the next 7 days, but so far the same money goes further on TikTok.");
   });
   it("blames the page only when results are counted and the pixel works", () => {
     const leak = (change: (i: InsightInput) => void = () => {}) => calm((i) => { for (const p of i.platforms) p.totals.results = 3; change(i); });
@@ -94,6 +99,11 @@ describe("detectInsights", () => {
     expect(only(leak((i) => { i.problems = [{ kind: "pixel_silent", platform: "tiktok", silentHours: 40 }, { kind: "pixel_silent", platform: "x", silentHours: 40 }]; }), "landing_leak")).toBeUndefined();
     expect(only(leak((i) => { i.normal = {}; }), "landing_leak")).toBeUndefined();
     expect(only(leak((i) => { i.campaign.goal = "traffic"; }), "landing_leak")).toBeUndefined();
+  });
+  it("does not say \"only 20%\" where 20% is the usual", () => {
+    const near = (views: number) => only(calm((i) => { i.ads[0] = ad("a", 90, 12, { format: "video", totals: { spend: 90, results: 12, impressions: 10_000, link_clicks: 360, video_starts: 10_000, video_views_short: views } }); }), "weak_opening")?.what;
+    expect(near(1980)).toBe('Fewer than 20% of people keep watching "Ad a" past the opening.');
+    expect(near(1200)).toBe('Only 12% of people keep watching "Ad a" past the opening.');
   });
   it("spots a weak opening on video only", () => {
     const totals = { spend: 90, results: 12, impressions: 18_000, link_clicks: 360, video_starts: 15_000, video_views_short: 1800 };
@@ -201,6 +211,18 @@ describe("pace and verdict", () => {
     expect(going(0, "2026-12-01T00:00:00Z").state).toBe("not_started");
     expect(going(500, "2026-12-19T01:00:00Z").state).toBe("ended");
     expect(going(100, undefined, 0).state).toBe("on_track");
+    const evening = pace({ startsOn: "2026-12-05", endsOn: "2026-12-18", totalBudget: 100, spent: 13.3, now: new Date("2026-12-07T20:00:00Z"), timeZone: "UTC", tolerance: 0.15, from: { at: new Date("2026-12-05T20:00:00Z"), spent: 0 } });
+    expect(evening).toMatchObject({ state: "on_track", elapsedDays: 2 });
+    const raised = (spent: number) => pace({ startsOn: "2026-12-05", endsOn: "2026-12-18", totalBudget: 190, spent, now: new Date("2026-12-14T00:00:00Z"), timeZone: "UTC", tolerance: 0.15, from: { at: new Date("2026-12-12T00:00:00Z"), spent: 50 } });
+    expect(raised(90)).toMatchObject({ state: "on_track", expected: 90, elapsedDays: 2, remainingDays: 5, neededPerDay: 20, perDay: 20 });
+    expect(raised(50).state).toBe("slow");
+  });
+  it("gives a new budget time before calling the spending fast or slow", () => {
+    const raised = (now: string, spent = 601) => pace({ startsOn: "2026-12-05", endsOn: "2026-12-18", totalBudget: 4000, spent, now: new Date(now), timeZone: "UTC", tolerance: 0.15, minDays: 2, from: { at: new Date("2026-12-12T03:00:00Z"), spent: 600 } }).state;
+    expect(raised("2026-12-12T09:00:00Z")).toBe("on_track");
+    expect(raised("2026-12-14T02:00:00Z", 4000)).toBe("on_track");
+    expect(raised("2026-12-14T04:00:00Z")).toBe("slow");
+    expect(raised("2026-12-20T00:00:00Z")).toBe("ended");
   });
   it("says the sentence from the plan", () => {
     expect(say(256.2, 42)).toMatchObject({ state: "good", sentence: "You got 42 sign-ups at $6.10 each, under your $8 target. On track.", number: { text: "$6.10", label: "Cost per sign-up" }, spend: { text: "$256 of $500 spent" } });
@@ -216,6 +238,14 @@ describe("pace and verdict", () => {
     expect(say(250, 30, null)).toMatchObject({ state: "close" });
     expect(say(-4, -1).state).toBe("early");
     expect(say(20, 1).sentence).toContain("You got 1 sign-up for $20, over your $8 target");
+  });
+  it("ends with the caller's words when there is more to know than the numbers", () => {
+    const end = (spend: number, results: number, p = going(250)) => verdict(summarise([{ spend, results }]), target, p, { ...o, closing: { off: "No change is safe yet." } }).sentence;
+    expect(end(250, 10)).toBe("You got 10 sign-ups at $25 each, over your $8 target. No change is safe yet.");
+    expect(end(250, 28)).toContain("Nearly there.");
+    // The money and the end of the campaign still come first
+    expect(end(400, 10, going(400))).toContain("Spending is ahead of plan.");
+    expect(end(250, 10, going(500, "2026-12-19T01:00:00Z"))).toContain("The campaign has ended.");
   });
   it("judges by reach or by return when that is the target", () => {
     const reached = verdict(summarise([{ spend: 60, impressions: 20_000 }], { reach: 12_000, impressions: 20_000 }), { metric: "cpm_reach", value: 6 }, null, o);

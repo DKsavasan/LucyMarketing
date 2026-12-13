@@ -50,16 +50,19 @@ export interface AdResultView {
   /** Place among the ads of the same audience by real cost per result. Null until it has results. */
   real: { costPerResult: number | null; rank: number | null; of: number };
 }
-export interface Filters { goals: { key: Goal; label: string }[]; campaigns: { id: string; name: string; status: string }[]; groups: { id: string; name: string }[]; formats: AdFormat[]; platforms: { key: Platform; name: string }[] }
+export interface Filters { goals: { key: Goal; label: string }[]; campaigns: { id: string; name: string; status: string; isExample: boolean }[]; groups: { id: string; name: string }[]; formats: AdFormat[]; platforms: { key: Platform; name: string }[] }
 
 export interface ResultsView {
   state: ResultsState; level: ResultsLevel; source: "demo" | "live"; now: string; timeZone: string; currency: string;
   range: DateRange; previousRange: DateRange | null; crumbs: Crumb[]; title: string;
   /** Why there is nothing to show, if so. "not_found": the link points at something that is gone. */
   empty: "no_campaigns" | "no_numbers" | "not_found" | null;
+  /** The first day, while it is still to come for everything in view. */
+  startsOn: string | null;
   goal: { key: Goal; label: string; singular: string; plural: string; costLabel: string };
   /** The line to beat, in the workspace currency (or times, for return on spend), and how much has to be spent before anything is judged. */
   target: { metric: SuccessTarget["metric"]; value: number } | null; judgeAfter: number | null;
+  /** Everything in view is made up, so every part that shows it says so. */ examples: boolean; /** Nothing in view can be changed any more. */ ended: boolean; /** Nothing in view runs, but some of it can be started again. */ paused: boolean;
   verdict: Verdict; totals: Numbers; previousTotals: Numbers | null; billed: Billed | null;
   actions: ActionCard[]; moreActions: ActionCard[]; /** The ads those suggestions are about, as pictures by ad id. */ pictures: Record<string, string>; changes: Change[]; autopilot: { enabled: boolean; maxDailyMovePerPlatform: number };
   platforms: PlatformRow[]; table: TableView; trend: TrendView; funnel: Funnel | null; slices: SliceView[];

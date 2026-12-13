@@ -11,6 +11,7 @@ import { ask } from "./prompts.ts";
 import { answersText, searchesOf } from "./read-brand.ts";
 import { attempt, createProblems, type CompetitorRead, type Steps } from "./steps.ts";
 import { asJson, loadBrand, patchBrand } from "./store.ts";
+import { many } from "./text.ts";
 import { gatherVoices, saveVoices } from "./voice.ts";
 
 export interface SavedGap { title: string; evidence: string; angle: string; edited?: boolean }
@@ -40,16 +41,16 @@ export async function mapMarket(b: BrandRef, s: Steps): Promise<MarketResult> {
   const { competitors, voices } = await s.sideBySide(async () => {
     const finding = attempt(s, b, { id: "find-competitors", label: "Looking for your competitors", done: (r) => (r.length ? `Found ${r.map((c) => c.name).join(", ")}` : "No clear competitors found"), problems, instead: "We could not search for competitors. You can add the ones you know." }, () => findCompetitors(b, searches));
     const reading = finding.then((found) => Promise.all((found ?? []).map((c) => s.readCompetitor(`read-${c.id}`, { ...b, competitorId: c.id }).catch((): CompetitorRead => ({ competitorId: c.id, ok: false, name: c.name, reason: null })))));
-    const listening = finding.then((found) => attempt(s, b, { id: "voices", label: "Listening to what buyers say", done: (r) => (r.phrases ? `Saved ${r.phrases} things buyers said, word for word` : "No new buyer comments found"), problems, instead: "We could not collect buyer comments this time." },
+    const listening = finding.then((found) => attempt(s, b, { id: "voices", label: "Listening to what buyers say", done: (r) => (r.phrases ? `Saved ${many(r.phrases, "thing")} buyers said, word for word` : "No new buyer comments found"), problems, instead: "We could not collect buyer comments this time." },
       async () => saveVoices(b, await gatherVoices(b, searches, (found ?? []).map((c) => c.name)))));
     const [read, heard] = await Promise.all([reading, listening]);
     return { competitors: read, voices: heard };
   });
 
   const ready = competitors.filter((c) => c.ok).length;
-  const map = ready > 0 ? await attempt(s, b, { id: "market-map", label: "Comparing you with them", done: (g) => (g.gaps ? `Found ${g.gaps} openings for your ads` : "Comparison ready"), problems, instead: "We could not compare you with your competitors this time." }, () => writeMarketMap(b)) : null;
+  const map = ready > 0 ? await attempt(s, b, { id: "market-map", label: "Comparing you with them", done: (g) => (g.gaps ? `Found ${many(g.gaps, "opening")} for your ads` : "Comparison ready"), problems, instead: "We could not compare you with your competitors this time." }, () => writeMarketMap(b)) : null;
   if (ready === 0) problems.add("We did not find competitors we could read. Add one or two and we will compare them.");
-  const personas = await attempt(s, b, { id: "personas", label: "Describing your buyers", done: (r) => (r.made ? `Described ${r.total} groups of buyers` : "Your buyer groups are up to date"), problems, instead: "We could not describe your buyers this time. You can add a group yourself." }, () => writePersonas(b));
+  const personas = await attempt(s, b, { id: "personas", label: "Describing your buyers", done: (r) => (r.made ? `Described ${r.total} ${r.total === 1 ? "group" : "groups"} of buyers` : "Your buyer groups are up to date"), problems, instead: "We could not describe your buyers this time. You can add a group yourself." }, () => writePersonas(b));
   await attempt(s, b, { id: "phrase-meaning", label: "Sorting buyer comments by meaning", quiet: true }, () => embedMissing(b, "phrases"));
 
   const reason = problems.list().slice(0, 2).join(" ") || null;

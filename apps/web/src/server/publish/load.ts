@@ -7,6 +7,7 @@ import { platformRows } from "./launch.ts";
 import { mask } from "./mask.ts";
 import { CAN_PUBLISH, resultOf, stateOf } from "./preflight.ts";
 import { rejectionsOf } from "./rejection.ts";
+import { costWithout } from "./running.ts";
 import type { AdStatusView, PlatformView, PublishView, StepView } from "./types.ts";
 import { plainWord, platformWord } from "./words.ts";
 
@@ -33,6 +34,9 @@ export async function buildPublishView(i: { campaignId: string; workspaceId: str
   const run = (CAN_PUBLISH.includes(campaign.status) ? open : null) ?? launches[0] ?? open;
   const steps = await readSteps(i.campaignId, runs.filter((r) => r.status !== "preflight" && r.status !== "needs_answer").map((r) => r.id).reverse(), showRequests);
 
+  const left = chosen.filter((c) => c.status !== "excluded"), stuck = left.length > 1 ? left.filter((c) => c.status === "failed") : [];
+  const without = new Map(await Promise.all(stuck.map(async (c) => { const { running: _, ...cost } = await costWithout(i.workspaceId, i.campaignId, c.platform as Platform); return [c.platform, cost] as const; })));
+
   const views = platforms.flatMap((p): PlatformView[] => {
     const own = chosen.find((c) => c.platform === p.key), platform = p.key as Platform;
     if (!own) return [];
@@ -43,13 +47,14 @@ export async function buildPublishView(i: { campaignId: string; workspaceId: str
     const status = own.status as PlatformView["status"];
     return [{
       platform, name: p.name, mode: modeFor(workspace, platform) as AdsMode, accountName: connections.find((c) => c.platform === platform)?.accountName ?? null, status, plain: plainWord(status), error: own.error,
-      canRetry: status === "failed" && mine.length > 0 && done < mine.length, steps: mine, ads, done, total: mine.length,
+      canRetry: status === "failed" && mine.length > 0 && done < mine.length, steps: mine, ads, done, total: mine.length, without: without.get(p.key) ?? null,
     }];
   });
   return {
-    campaign: { id: campaign.id, name: campaign.name, status: campaign.status, currency: campaign.currency, startsOn: campaign.starts_on, endsOn: campaign.ends_on },
+    campaign: { id: campaign.id, name: campaign.name, status: campaign.status, currency: campaign.currency, startsOn: campaign.starts_on, endsOn: campaign.ends_on, hasRun: campaign.launched_at !== null },
     run: run ? { id: run.id, status: run.status, startedAt: run.started_at, finishedAt: run.finished_at } : null,
     preflight: run ? resultOf(run) : null, platforms: views, rejections: runs.flatMap(rejectionsOf), showRequests, canEdit: i.role !== "viewer",
+    sending: runs.some((r) => r.status === "publishing" || rejectionsOf(r).some((x) => x.status === "replacing")),
   };
 }
 

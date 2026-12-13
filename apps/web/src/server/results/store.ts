@@ -70,10 +70,14 @@ export async function storeInsights(i: {
 
   /** New numbers replace the old sentence with the app's own, because the old wording would quote the old numbers. */
   async function refresh(row: Known, d: InsightDraft): Promise<boolean> {
-    const same = JSON.stringify(row.evidence) === JSON.stringify(d.evidence) && Math.abs(Number(row.money_at_stake ?? 0) - (d.moneyAtStake ?? 0)) < 0.5;
+    const action = actions.find((a) => a.insight_id === row.id), written = (v: unknown) => JSON.stringify(readPayload(v));
+    const otherAction = !!d.action && !!action && (action.status === "proposed" || action.status === "failed") && written(action.payload) !== written(d.action);
+    const same = !otherAction && JSON.stringify(row.evidence) === JSON.stringify(d.evidence) && Math.abs(Number(row.money_at_stake ?? 0) - (d.moneyAtStake ?? 0)) < 0.5;
     if (same) return false;
     ok(await db.from("insights").update({ what: d.what, why: d.why, severity: d.severity, money_at_stake: d.moneyAtStake, action_label: d.actionLabel || null, evidence: asJson(d.evidence) }).eq("id", row.id).eq("status", "open"));
     if (d.action) ok(await db.from("suggested_actions").update({ payload: asJson(d.action), label: d.actionLabel, reason: d.why, moves_money: movesMoney(d.action) }).eq("insight_id", row.id).eq("status", "proposed"));
+    // A suggestion that failed is offered again only once it has become a different one
+    if (d.action && otherAction) ok(await db.from("suggested_actions").update({ status: "proposed", error: null, applied_by: null, applied_user: null, payload: asJson(d.action), label: d.actionLabel, reason: d.why, moves_money: movesMoney(d.action) }).eq("insight_id", row.id).eq("status", "failed"));
     return true;
   }
 

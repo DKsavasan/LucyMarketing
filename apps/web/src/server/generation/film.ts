@@ -8,13 +8,14 @@ import { checkAd, saveVerdict, scriptOf } from "./critic.ts";
 import { seedFrom, stableId } from "./ids.ts";
 import { wordsOf } from "./jobs.ts";
 import { adConcept, callCtx, specText, writeImagePrompt, type PromptUse } from "./look.ts";
+import { withoutLabels } from "./labels.ts";
 import * as m from "./material.ts";
 import { subjectPhotos } from "./photos.ts";
 import { newest } from "./pictures.ts";
 import { asJson } from "./record.ts";
 import { composeVideo } from "./render.ts";
 import { usePrompts, type Line } from "./run.ts";
-import { outOfService, type Failure } from "./steps.ts";
+import { GENERIC, outOfService, type Failure } from "./steps.ts";
 
 /** Shots, voice and captions, written so the first two seconds carry the point. */
 export async function writeScript(deps: GenDeps, ctx: GenContext, adId: string, o: { note?: string | null } = {}): Promise<PromptUse | null> {
@@ -30,7 +31,8 @@ export async function writeScript(deps: GenDeps, ctx: GenContext, adId: string, 
       platforms: m.platformText(ctx, concept.format), productPhotos: m.photoText(subjectPhotos(ctx, `${concept.visualIdea} ${concept.offer}`)), people: m.peopleText(ctx), banned: m.bannedText(ctx), note: o.note ? `${o.note}${ad.video_script ? `\nThe last script:\n${JSON.stringify(ad.video_script)}` : ""}` : "None.",
     },
   });
-  const script = fitShots(scriptFromLlm(r.object, { maxSeconds: seconds }), maxShots);
+  const written = fitShots(scriptFromLlm(r.object, { maxSeconds: seconds }), maxShots);
+  const script = { ...written, shots: written.shots.map((s) => ({ ...s, voiceover: s.voiceover && withoutLabels(s.voiceover), caption: s.caption && withoutLabels(s.caption) })) };
   ok(await deps.db.from("ads").update({ video_script: asJson(script) }).eq("id", adId));
   return r.promptVersion;
 }
@@ -43,7 +45,10 @@ export function fitShots(s: VideoScript, maxShots: number): VideoScript {
 export interface FilmResult { ok: boolean; notice: string | null }
 interface FilmSetup { version: number; aspect: AspectRatio; aspects: AspectRatio[]; shots: { seconds: number; visual: string; motion: string }[]; voice: string; mood: string; language: string; imageWait: number; videoWait: number }
 
-const stillNotice = (f: Failure | null) => (f?.kind === "budget" ? `${f.plain} This ad runs as a picture for now.` : `${f && outOfService(f.kind) ? "Videos cannot be made right now" : "The video could not be finished"}, so this ad runs as a picture for now. You can retry it later.`);
+/** What the owner reads when there is no film: what went wrong, what they have instead, and that they can ask again. */
+export const stillNotice = (f: Failure | null): string => (f?.kind === "budget" ? `${f.plain} This ad runs as a picture for now.`
+  : f && outOfService(f.kind) ? "Videos cannot be made right now, so this ad runs as a picture for now. You can retry it later."
+    : `The video could not be finished. ${f && f.plain !== GENERIC ? `${f.plain} ` : ""}This ad runs as a picture for now, and you can try the video again.`);
 
 /** Turns the script into a film: a still per shot, movement, voice, music, then captions and an end card in the brand's look. */
 export async function makeFilm(l: Line, o: { note?: string | null } = {}): Promise<FilmResult> {
@@ -113,7 +118,7 @@ async function makeShot(l: Line, s: FilmSetup, shot: FilmSetup["shots"][number],
     const inputs = [...photos.map((x) => x.storage_path as string), ...(scene?.storage_path ? [scene.storage_path] : [])];
     return {
       assetId: stillId, kind: "raw_image", aspect: s.aspect, position: 100 + i, task: inputs.length ? "image_draft" : "image_scene", seed: seedFrom(stillId), inputPaths: inputs, sourceAssetIds: [...photos.map((x) => x.id), ...(scene ? [scene.id] : [])],
-      prompt: `${p.prompt}${scene ? "\n\nThe last attached image shows the same place, people and light. Stay in that world, from a new viewpoint." : ""}`, extra: { negativePrompt: p.negatives.join(", ") }, meta: { stage: "shot", attempt: s.version * 10 + n },
+      prompt: `${p.prompt}${scene ? "\n\nThe last attached image shows the same place, people and light. Stay in that world, but show the moment described above, not the one in that image." : ""}`, extra: { negativePrompt: p.negatives.join(", ") }, meta: { stage: "shot", attempt: s.version * 10 + n },
     };
   }, s.imageWait);
   if (!still.ok) return still;

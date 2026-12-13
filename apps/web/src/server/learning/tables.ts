@@ -5,6 +5,8 @@ import { ok, type Db, type Json, type Row } from "@marketone/core/db";
 /** Tables and functions from the learning migration, with their types written here until the generated types include them. */
 type Table<R, Optional extends keyof R = never> = { Row: R; Insert: Omit<R, Optional> & Partial<Pick<R, Optional>>; Update: Partial<R>; Relationships: [] };
 export type LessonRow = Row<"lessons"> & { next_time: string | null; confidence: "clear" | "early"; updated_at: string; retired_at: string | null; retired_reason: string | null };
+/** A lesson as it is used. `example` when it comes from an example campaign and not from ads the brand ran. */
+export type KnownLesson = LessonRow & { example?: boolean };
 export type CampaignReviewRow = { campaign_id: string; workspace_id: string; verdict: string; to_test: Json; kept: number; refused: number; created_at: string; updated_at: string };
 export type LearningRuleRow = { key: string; label: string; params: Json; updated_at: string };
 type LearningDatabase = {

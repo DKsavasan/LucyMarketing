@@ -18,7 +18,8 @@ import { targetOf } from "@/server/results/input.ts";
 import { goalRows, platformRows, rateOn } from "@/server/results/reference.ts";
 import { asJson, asObject } from "@/server/results/util.ts";
 import { preferencesOf } from "@/server/settings/preferences.ts";
-import type { SavedEvidence } from "./evidence.ts";
+import { branchOf } from "./branch.ts";
+import { evidenceOf, evidenceWords } from "./evidence.ts";
 import { honest, tidy } from "./lesson-check.ts";
 import { learningRules } from "./rules.ts";
 import { learningDb, type LessonRow } from "./tables.ts";
@@ -50,16 +51,18 @@ export async function digestsDue(now = new Date()): Promise<{ workspaceId: strin
   });
 }
 
-interface Week { workspace: Row<"workspaces">; brand: Row<"brands">; period: ReturnType<typeof weekOf>; now: Date; campaigns: WeekCampaign[]; previousSpend: number; lessons: LessonRow[] }
+interface Week { workspace: Row<"workspaces">; brand: Row<"brands">; period: ReturnType<typeof weekOf>; now: Date; campaigns: WeekCampaign[]; previousSpend: number; lessons: LessonRow[]; platformNames: Map<string, string> }
 async function readWeek(i: { workspaceId: string; brandId: string }): Promise<Week | null> {
   const db = serviceDb();
   const [workspace, brand, source, now] = await Promise.all([db.from("workspaces").select("*").eq("id", i.workspaceId).maybeSingle().then(ok), db.from("brands").select("*").eq("id", i.brandId).eq("workspace_id", i.workspaceId).maybeSingle().then(ok), sourceFor(i.workspaceId), workspaceNow(i.workspaceId)]);
   if (!workspace || !brand) return null;
   const period = weekOf(now, workspace.timezone);
-  const [ran, goals, platforms, lessons] = await Promise.all([
-    db.from("campaigns").select("id, name, goal, currency, target_cost, success:plan->successTarget").eq("workspace_id", i.workspaceId).eq("brand_id", i.brandId).not("launched_at", "is", null).limit(1000).then(must), goalRows(), platformRows(),
-    learningDb(db).from("lessons").select("*").eq("workspace_id", i.workspaceId).eq("brand_id", i.brandId).eq("branch", workspace.memory_branch).eq("enabled", true).order("updated_at", { ascending: false }).limit(60).then(must),
+  const [all, goals, platforms, lessons] = await Promise.all([
+    db.from("campaigns").select("id, name, goal, currency, target_cost, is_history, success:plan->successTarget").eq("workspace_id", i.workspaceId).eq("brand_id", i.brandId).not("launched_at", "is", null).limit(1000).then(must), goalRows(), platformRows(),
+    learningDb(db).from("lessons").select("*").eq("workspace_id", i.workspaceId).eq("brand_id", i.brandId).eq("branch", branchOf(source)).eq("enabled", true).order("updated_at", { ascending: false }).limit(60).then(must),
   ]);
+  // Made-up examples are only summed up while nothing of their own has run, and then they say what they are
+  const own = all.filter((c) => !c.is_history), ran = own.length ? own : all.map((c) => ({ ...c, name: `${c.name} (example)` }));
   const scope = { workspaceId: i.workspaceId, source, platforms: null, campaigns: ran.map((c) => c.id), group: null, ad: null, goal: null, format: null };
   const [rows, before] = ran.length ? await Promise.all([queryMetrics(db, scope, period, ["campaign", "platform"]), queryMetrics(db, scope, { since: addDays(period.since, -7), until: addDays(period.since, -1) }, [])]) : [[], []];
   const campaigns = await Promise.all(ran.flatMap((c) => {
@@ -73,14 +76,12 @@ async function readWeek(i: { workspaceId: string; brandId: string }): Promise<We
       };
     })()] : [];
   }));
-  return { workspace, brand, period, now, campaigns: campaigns.sort((a, b) => b.spend - a.spend), previousSpend: aggregate(before.map((r) => r.values)).spend ?? 0, lessons: lessons.filter((l) => { const day = dateInZone(new Date(l.created_at), workspace.timezone); return day >= period.since && day <= addDays(period.until, 1); }) };
+  return { workspace, brand, period, now, campaigns: campaigns.sort((a, b) => b.spend - a.spend), previousSpend: aggregate(before.map((r) => r.values)).spend ?? 0, platformNames: new Map(platforms.map((p) => [p.key, p.name])), lessons: lessons.filter((l) => { const day = dateInZone(new Date(l.created_at), workspace.timezone); return day >= period.since && day <= addDays(period.until, 1); }) };
 }
 
-const evidenceLine = (l: LessonRow, currency: string): string => {
-  const e = asObject(l.evidence) as unknown as Partial<SavedEvidence>;
-  if (!e.with || !e.without) return "From this week's results.";
-  const cost = e.with.cost && e.without.cost ? ` A result cost ${formatMoney(e.with.cost, currency)} against ${formatMoney(e.without.cost, currency)}.` : "";
-  return `${e.with.wins} of ${e.with.ads} ads beat this brand's average.${cost}`;
+const evidenceLine = (l: LessonRow, platforms: ReadonlyMap<string, string>): string => {
+  const e = evidenceOf(l.evidence), words = e && evidenceWords(e, l, platforms.get(l.platform ?? ""));
+  return words ? words.cost || words.facts : "From this week's results.";
 };
 
 const quiet = (w: Week) => w.campaigns.length === 0 && w.lessons.length === 0;
@@ -97,7 +98,7 @@ export async function writeDigest(i: { workspaceId: string; brandId: string }): 
   const text = {
     week: `From ${week.period.since} to ${week.period.until}\nSpent ${money(spend)}; the week before ${money(week.previousSpend)}`,
     campaigns: week.campaigns.map((c) => `- ${c.name} (goal: ${c.goal}): ${line(c, c)}${c.target === null ? ", no target set" : `, target ${money(c.target)}`}${c.final ? "" : " (not final, may still change)"}\n${c.platforms.map((p) => `  - ${p.name}: ${line(p, c)}`).join("\n")}`).join("\n") || "None.",
-    lessons: top.slice(0, 12).map((l) => `- ${l.text} Evidence: ${evidenceLine(l, currency)}${l.next_time ? ` Next time: ${l.next_time}` : ""}`).join("\n") || "None.",
+    lessons: top.slice(0, 12).map((l) => `- ${l.text} Evidence: ${evidenceLine(l, week.platformNames)}${l.next_time ? ` Next time: ${l.next_time}` : ""}`).join("\n") || "None.",
   };
   const brand = await brandContext(i.workspaceId, i.brandId);
   const said = await askWriter(i, { brandContext: brand.text, today: dateInZone(week.now, week.workspace.timezone), ...text });
@@ -137,7 +138,7 @@ async function plainDigest(w: Week, top: LessonRow[], line: (c: WeekCampaign, w:
   return {
     verdict: main ? `${main.name}: ${line(main, main)}.${against}${main.final ? "" : " These numbers can still change a little."}` : "No ads ran this week.",
     subject: main ? `${main.name}: ${formatNumber(main.results)} ${main.resultWord} this week` : "No ads ran this week",
-    learned: top.map((l) => ({ lesson: l.text, evidence: evidenceLine(l, w.workspace.currency), lessonId: l.id })),
+    learned: top.map((l) => ({ lesson: l.text, evidence: evidenceLine(l, w.platformNames), lessonId: l.id })),
     nextCampaign: idea ? { sentence: idea.request, why: idea.why } : { sentence: "Advertise what we sell best this month", why: "You have nothing new planned yet." },
   };
 }

@@ -1,7 +1,7 @@
 import "server-only";
 import { routes } from "@/lib/routes.ts";
 import { audit } from "@/server/audit.ts";
-import { must, ok, serviceDb } from "@/server/db.ts";
+import { ok, serviceDb } from "@/server/db.ts";
 import { notify } from "@/server/notify.ts";
 import { progress } from "@/server/progress.ts";
 import { drainOutbox, gradeCampaign } from "./judge.ts";
@@ -35,7 +35,8 @@ export async function writeLessons(r: Review, now: Date): Promise<LessonResult> 
 
 export async function finishReview(r: Review, now: Date, o: { lessons: LessonResult; graded: boolean }): Promise<void> {
   const db = serviceDb();
-  const campaign = must(await db.from("campaigns").select("id, name, brand_id, is_history, graded_at").eq("id", r.campaignId).eq("workspace_id", r.workspaceId).maybeSingle());
+  const campaign = ok(await db.from("campaigns").select("id, name, brand_id, is_history, graded_at").eq("id", r.campaignId).eq("workspace_id", r.workspaceId).maybeSingle());
+  if (!campaign) return; // Examples can be removed while this looks back at them
   const habits = await learnVoice({ workspaceId: r.workspaceId, brandId: campaign.brand_id });
   if (habits.length) await say(r, "voice", `Noticed in your edits: ${habits.join(" ")}`, "info");
   // Left empty when the grade is missing, so the daily job comes back for it

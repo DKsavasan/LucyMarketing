@@ -10,7 +10,8 @@ import { ctxOf } from "./pages.ts";
 import { ask } from "./prompts.ts";
 import type { MarketSearches } from "./read-brand.ts";
 import { clip, inChunks, readable } from "./text.ts";
-import { cleanUrl, sameSite } from "./urls.ts";
+import { isOwnPage } from "./described.ts";
+import { cleanUrl } from "./urls.ts";
 
 export type SourceType = "own_reviews" | "review_site" | "community" | "competitor_reviews";
 const PLACE: Record<SourceType, string> = { own_reviews: "reviews on the owner's own site", review_site: "review site", community: "forum or community", competitor_reviews: "reviews of a competitor" };
@@ -41,7 +42,7 @@ export async function gatherVoices(b: BrandRef, searches: MarketSearches, compet
     look(`${card.name} reviews`, "review_site", REVIEW_SITES, 3),
     ...competitorNames.slice(0, 2).map((name) => look(`${name} ${category} reviews`, "competitor_reviews", [...REVIEW_SITES, "reddit.com"], 3)),
   ]);
-  const all = [...own, ...found.flat().filter((s) => !sameSite(s.url, brand.url ?? ""))];
+  const all = [...own, ...found.flat().filter((s) => !isOwnPage(s.url, brand))];
   // A page found twice keeps the first, most direct reason for finding it
   return all.filter((s, i) => all.findIndex((x) => x.url === s.url) === i);
 }

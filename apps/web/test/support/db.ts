@@ -39,6 +39,8 @@ export async function removePeople(): Promise<void> {
   const { data } = await admin.from("workspaces").select("id").in("created_by", made);
   for (const w of data ?? []) {
     await admin.from("workspaces").delete().eq("id", w.id);
+    // Spending is kept when a workspace goes, so it has to be taken away by hand
+    await admin.from("spending_days" as "workspaces").delete().eq("workspace_id" as "id", w.id);
   }
   for (const id of made.splice(0)) await admin.auth.admin.deleteUser(id);
 }

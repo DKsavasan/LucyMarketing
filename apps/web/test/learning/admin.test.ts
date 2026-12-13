@@ -116,7 +116,7 @@ describe.skipIf(!hasLocalDb)("admin", () => {
   });
 
   it("raises the version of a framework, keeps its key, and refuses to delete it", async () => {
-    const framework = { key: "my_way", name: "My way", description: "d", when_to_use: "w", slots: [{ key: "a", ask: "What", source: "fact", required: true }], hook_types: ["question"], best_goals: ["sales"], best_platforms: ["meta"], example: null, enabled: true }, by = { userId: boss.id, workspaceId: boss.workspaceId };
+    const framework = { key: "my_way", name: "My way", description: "d", when_to_use: "w", slots: [{ key: "offer", ask: "What", source: "fact", required: true }], hook_types: ["question"], best_goals: ["sales"], best_platforms: ["meta"], example: null, enabled: true }, by = { userId: boss.id, workspaceId: boss.workspaceId };
     memory.tables = { frameworks: [{ ...framework, version: 3 }], audit_log: [] }; memory.on = true;
     await saveRow("frameworks", { key: "my_way" }, { ...framework, name: "Better" }, by);
     expect(memory.tables.frameworks).toMatchObject([{ name: "Better", version: 4 }]);
@@ -151,7 +151,7 @@ describe.skipIf(!hasLocalDb)("admin", () => {
     const ws = boss.workspaceId, brand = randomUUID(), at = (s: number) => new Date(Date.now() - s * 1000).toISOString();
     ok(await admin.from("brands").insert({ id: brand, workspace_id: ws, name: "Tidewell", url: "https://example.com", status: "ready" } as never));
     ok(await admin.from("progress_events").insert([["read", "Reading your website", "running", 60], ["read", "Read 12 pages", "done", 40], ["card", "Writing the summary", "running", 39], ["card", "We could not finish the summary", "failed", 30]].map(([step, label, status, ago]) => ({ workspace_id: ws, subject_type: "brand", subject_id: brand, step, label, status, created_at: at(ago as number) })) as never));
-    ok(await admin.from("memory_outbox").insert({ workspace_id: ws, kind: "lesson", idempotency_key: `t:${randomUUID()}`, payload: {}, status: "failed", attempts: 9, error: "No answer" } as never));
+    ok(await admin.from("memory_outbox").insert({ workspace_id: ws, source: "simulated", kind: "insight", idempotency_key: `t:${randomUUID()}`, payload: {}, status: "failed", attempts: 9, error: "No answer" } as never));
 
     const run = (await load.adminRuns({ days: 1, workspaceId: ws }))[0]!;
     expect(run).toMatchObject({ type: "brand", id: brand, name: "Tidewell", failed: 1 });

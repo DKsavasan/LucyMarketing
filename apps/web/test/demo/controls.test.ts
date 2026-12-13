@@ -7,9 +7,14 @@ import { launch, makeShop, setClock, useFigures, type Shop, removeShops } from "
 
 const sent: { name: string; data: Record<string, unknown> }[] = [];
 vi.mock("@/inngest/client.ts", async (load) => ({ ...(await load<object>()), send: async (name: string, data: Record<string, unknown>) => { if (!name.startsWith("memory/")) sent.push({ name, data }); } }));
+const site = vi.hoisted(() => ({ admins: [] as string[] }));
+vi.mock("@/env.ts", async (load) => { const real = await load<typeof import("@/env.ts")>(); return { ...real, serverEnv: () => ({ ...real.serverEnv(), ADMIN_EMAILS: site.admins }) }; });
 vi.mock("@/server/demo/learning.ts", () => ({ scoreOutcomes: async () => undefined }));
 const act = await import("@/server/demo/actions.ts");
-const { loadDemo, replayNotice } = await import("@/server/demo/load.ts");
+const { loadDemo } = await import("@/server/demo/load.ts");
+const { replayNotice } = await import("@/server/demo/replay.ts");
+const { sampleOffer } = await import("@/server/demo/sample.ts");
+const { requireWorkspace } = await import("@/server/access.ts");
 const { seedHistory } = await import("@/server/demo/history.ts");
 const { startClock, playTick } = await import("@/server/demo/clock.ts");
 const { demoSettings } = await import("@/server/demo/settings.ts");
@@ -19,12 +24,14 @@ describe.skipIf(!hasLocalDb)("the demo page", () => {
   let shop: Shop;
   beforeAll(async () => {
     shop = await makeShop("demo-controls", { platforms: ["meta"], photo: false });
+    site.admins = [shop.person.email.toLowerCase()];
     await browser.signIn(shop.person);
   }, 60_000);
   beforeEach(() => { sent.length = 0; useFigures(); });
   afterAll(removeShops);
   const role = async (r: string) => ok(await admin.from("workspace_members").update({ role: r }).eq("user_id", shop.person.id));
   const view = async () => { const p = await loadDemo(); if (p.state !== "ready") throw new Error(p.reason); return p.view; };
+  const offer = async () => sampleOffer(await requireWorkspace());
   const message = (r: { ok: boolean }) => (r as unknown as { error?: { message: string } }).error?.message;
 
   it("is for admins only", async () => {
@@ -33,6 +40,14 @@ describe.skipIf(!hasLocalDb)("the demo page", () => {
     for (const r of await Promise.all([act.resetDemo({}), act.setSeed({ seed: 5 }), act.startDemoClock({ days: 2, realSeconds: 20 }), act.setReplayMode({ on: true }), act.addHistory({}), act.checkDemoReadiness({})])) expect(message(r)).toContain("admin access");
     expect(sent).toEqual([]);
     await role("owner");
+  });
+
+  it("turns away an owner who does not run the site, except for sample results", async () => {
+    const { admins } = site;
+    site.admins = [];
+    for (const r of [await act.resetDemo({}), await act.setSeed({ seed: 5 }), await act.startDemoClock({ days: 2, realSeconds: 20 }), await act.pauseDemoClock({}), await act.setReplayMode({ on: true }), await act.setAccountProfile({ age: "new" }), await act.checkDemoReadiness({})]) expect(message(r)).toContain("people who run this site");
+    expect(sent).toEqual([]);
+    site.admins = admins;
   });
 
   it("is refused as soon as one platform uses a real account", async () => {
@@ -118,12 +133,30 @@ describe.skipIf(!hasLocalDb)("the demo page", () => {
     sent.length = 0;
     await act.resetDemo({ keepScan: false, keepConnections: false });
     expect(sent.map((s) => s.name)).toEqual(["brand/scan.requested", "demo/reset.requested"]);
-    expect(message(await act.addHistory({}))).toContain("Add your website first");
+    expect(message(await act.addHistory({}))).toContain("Set up your brand first");
   });
 
   it("asks for past campaigns only when there is something to make them from", async () => {
     ok(await admin.from("brands").update({ status: "ready" }).eq("id", shop.brandId));
-    expect(message(await act.addHistory({}))).toBe("Connect a sample account first.");
+    const accounts = async () => ok(await admin.from("ad_connections").select("platform, mode, status").eq("workspace_id", shop.workspaceId).neq("status", "disconnected"));
+    expect(await accounts()).toEqual([]);
+    expect(await offer()).toMatchObject({ state: "account" });
+    sent.length = 0;
+    // The results page offers this to every new account, not only to the people who run the site
+    const { admins } = site;
+    site.admins = [];
+    expect(await act.addHistory({})).toMatchObject({ ok: true });
+    site.admins = admins;
+    expect(sent.map((s) => s.name)).toEqual(["demo/history.requested"]);
+    expect(await offer()).toMatchObject({ state: "adding" });
+    // Results belong to an account, so one sample account came along
+    expect(await accounts()).toEqual([{ platform: "meta", mode: "demo", status: "connected" }]);
+    // It is remembered, so a reset brings them back, and changing the account keeps it
+    await act.setAccountProfile({ age: "established" });
+    expect((await demoSettings(shop.workspaceId)).profile.past).toBe(true);
+    await role("editor");
+    expect(await offer()).toBeNull();
+    await role("owner");
     await act.setAccountProfile({ age: "new" });
     expect(message(await act.addHistory({}))).toContain("no past");
     expect((await view()).history).toMatchObject({ state: "new_account", canAdd: false });

@@ -37,7 +37,8 @@ export async function proxy(request: NextRequest): Promise<NextResponse> {
   const signedIn = Boolean(data?.claims.sub);
 
   if (!signedIn && isAppPath(pathname)) response = NextResponse.redirect(new URL(signInFor(pathname + search), request.url));
-  else if (signedIn && isAuthPage(pathname)) response = NextResponse.redirect(new URL(routes.results, request.url));
+  // An invite can also be for someone who already has an account, so that page decides for itself
+  else if (signedIn && isAuthPage(pathname) && !(pathname === routes.signUp && request.nextUrl.searchParams.has("invite"))) response = NextResponse.redirect(new URL(routes.results, request.url));
 
   for (const { name, value, options } of cookies) response.cookies.set(name, value, options);
   for (const [k, v] of Object.entries(cacheHeaders)) response.headers.set(k, v);

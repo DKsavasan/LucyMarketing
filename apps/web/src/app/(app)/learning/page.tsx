@@ -10,5 +10,5 @@ export const metadata: Metadata = { title: "Learning" };
 export default async function LearningPage() {
   const [{ brand }, view] = await Promise.all([requireWorkspace(), learningScreen()]);
   if (!view) redirect(routes.onboarding);
-  return <LearningView view={view} brandName={brand?.name || "your business"} />;
+  return <LearningView view={view} brandName={brand?.name || "your brand"} />;
 }

@@ -7,7 +7,7 @@ import { Button, cn, Dialog, DemoBadge, Logo, PlatformMark, WorkingMark } from "
 import { PRODUCT_NAME } from "@/lib/product.ts";
 import { connectDemo } from "@/server/brand/connection-actions.ts";
 import type { ConnectionCard } from "@/server/brand/connections.ts";
-import { connectedUntil, Details } from "./details.tsx";
+import { ConnectedUntil, Details } from "./details.tsx";
 import { LOOKS } from "./looks.ts";
 
 const SHORTEST_WAIT = 1500;
@@ -52,7 +52,7 @@ export function SignIn({ card, permissions, brandName, open, onClose }: { card: 
             ? <ul className="mb-5 flex flex-col gap-2">{card.issues.map((i) => <li key={i.key} className={cn("rounded-control px-3.5 py-3", i.severity === "block" ? "bg-bad-soft text-bad-ink" : "bg-warn-soft text-warn-ink")}>{i.message}</li>)}</ul>
             : <p className="mb-5 flex items-center gap-2.5 rounded-control bg-good-soft px-3.5 py-3 text-good-ink"><CheckIcon weight="bold" className="size-4 shrink-0" />Everything needed to publish was found. Check it once.</p>}
           <Details card={card} canManage permissions={permissions} />
-          {card.reconnectEveryDays && <p className="type-note mt-5 text-ink-2">{card.name} asks you to connect again every {card.reconnectEveryDays} days, next on {connectedUntil(card.account)}. We remind you a few days before, and your ads keep running.</p>}
+          {card.reconnectEveryDays && <p className="type-note mt-5 text-ink-2">{card.name} asks you to connect again every {card.reconnectEveryDays} days, next on <ConnectedUntil account={card.account} />. We remind you a few days before, and your ads keep running.</p>}
         </div>
       ) : (
         <div className="relative mb-5 mt-1 overflow-hidden rounded-panel text-[15px] shadow-[0_0_0_1px_color-mix(in_oklab,var(--ink)_16%,transparent)]" style={{ background: look.page, color: look.ink, colorScheme: look.scheme, fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif', fontStretch: "100%" }}>
@@ -66,7 +66,7 @@ export function SignIn({ card, permissions, brandName, open, onClose }: { card: 
             <h3 className="mt-5 text-balance text-xl font-[700] leading-[1.25] tracking-[-0.01em]">{look.wants(PRODUCT_NAME)}</h3>
             <div className="mt-4 flex items-center gap-3 px-3.5 py-3" style={{ border: `1px solid ${look.line}`, borderRadius: Math.min(look.radius, 12) }}>
               <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-full font-[700]" style={{ background: look.line }}>{[...brandName][0]?.toUpperCase()}</span>
-              <span className="min-w-0 flex-1"><span className="block truncate font-[650]">{brandName}</span><span className="block text-sm" style={{ color: look.soft }}>Sample business account</span></span>
+              <span className="min-w-0 flex-1"><span className="block truncate font-[650]">{brandName}</span><span className="block text-sm" style={{ color: look.soft }}>Sample ad account</span></span>
             </div>
             <p className="mt-5 text-sm font-[650]">This lets {PRODUCT_NAME}:</p>
             <ul className="mt-2 flex flex-col gap-1.5 text-sm" style={{ color: look.soft }}>{shown.map((p) => <li key={p} className="flex gap-2.5"><CheckIcon weight="bold" aria-hidden className="mt-[3px] size-3.5 shrink-0" style={{ color: look.ink }} />{p}</li>)}</ul>

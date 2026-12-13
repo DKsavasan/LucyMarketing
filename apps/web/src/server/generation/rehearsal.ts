@@ -51,13 +51,29 @@ function words(c: LlmDoubleCall) {
   };
 }
 
+const LAYOUTS = [["bottom_panel", "bottom"], ["top_headline", "top"], ["side_split", "left"]] as const;
+/** A calm photo of the product with room for the words, in the brand's own darkest colour. */
+function look(c: LlmDoubleCall) {
+  const ids = [...(c.vars.concept ?? "")].reduce((n, ch) => n + ch.charCodeAt(0), 0), [template, textZone] = LAYOUTS.find(([t]) => !c.vars.usedTemplates?.includes(t)) ?? at(LAYOUTS, ids);
+  const panel = /#[0-9a-f]{6}/i.exec(c.vars.brandColors ?? "")?.[0] ?? null, scene = /Picture idea: (.+)/i.exec(c.vars.concept ?? "")?.[1] ?? at(SCENES, ids), frames = Number(c.vars.frameCount) || 0;
+  return {
+    subject: "The product, exactly as in the photo", scene, composition: "The product stands clear of the words", focalPoint: "The product", lighting: "Daylight from a window on the left", camera: "Table height, 50mm", mood: ["calm"], palette: [],
+    overlay: { template, textZone, textColor: "#ffffff", panelColor: panel, headlineScale: "m" }, negatives: ["No other products"], finish: "Soft grain", frames: frames > 1 ? Array.from({ length: frames }, (_, i) => at(SCENES, i)) : [], borrowed: [],
+  };
+}
+
 const fine = { details: [], specificity: 8, swapTest: { pass: true, reason: "Rehearsal answer. Nobody has judged this ad." }, cliches: [], claims: [], policyRisks: [], note: "" };
+const parsed = (json: string | undefined): { frames?: unknown[] } => { try { return JSON.parse(json ?? "") as { frames?: unknown[] }; } catch { return {}; } };
 const quoted = (text: string | undefined): string | null => /["“]([^"”]+)["”]/.exec(text ?? "")?.[1]?.trim() ?? null;
 
 export const rehearsal: NonNullable<LlmDoubleOptions["overrides"]> = {
   concepts: ideas,
   copy: words,
-  critic_fast: fine,
+  // Other prompts run on the same quick task. They get the general stand-in's answer, not one in the shape of a check
+  critic_fast: (c: LlmDoubleCall) => (c.promptKey === "critic_fast" ? fine : undefined),
+  reference_query: { query: "One object in a quiet frame with room for a short headline", category: null, styles: [], colors: [], typography: [], moods: [], industries: [], backupQuery: "Object with a short headline", lookFor: "How the space is divided" },
+  visual_spec: look,
+  image_prompt: (c: LlmDoubleCall) => ({ prompt: ["A plain photograph, taken at home in daylight.", ...(c.vars.spec ?? "").split("\n").slice(0, 3)].join(" "), negatives: [], altText: line(c.vars.spec, "Subject") ?? "The product at home in daylight." }),
   critic: { seen: "Rehearsal answer. Nobody has looked at this picture.", visual: { problems: [], productIntact: true, brandColours: true, garbledText: false, believable: true }, ...fine },
   video_script: (c: LlmDoubleCall) => {
     const facts = factsOf(c), count = Math.max(1, Math.min(3, Number(c.vars.shotCount) || 3)), seconds = Math.max(3, Math.floor((Number(c.vars.seconds) || 15) / count));
@@ -66,8 +82,10 @@ export const rehearsal: NonNullable<LlmDoubleOptions["overrides"]> = {
   shorten: (c: LlmDoubleCall) => ({ versions: [clip(c.vars.text ?? "", Number(c.vars.limit) || 40)], lost: null }),
   hook_rewrite: (c: LlmDoubleCall) => ({ hooks: factsOf(c).flatMap((f) => LEADS.map((lead) => ({ f, hook: `${lead}${clip(f.text, 70)}` }))).filter((x) => !c.vars.usedHooks?.includes(x.hook)).slice(0, Number(c.vars.count)).map((x, i) => ({ hook: x.hook, hookType: at(FEELINGS, i), overlay: clip(x.hook, 48), factRefs: [x.f.ref], why: "It opens on another fact." })) }),
   ad_edit: (c: LlmDoubleCall) => {
-    const value = quoted(c.vars.instruction), path = /\./.test(c.vars.selected ?? "") ? c.vars.selected! : "overlay.headline";
+    const value = quoted(c.vars.instruction), cards = (parsed(c.vars.ad).frames ?? []).length, card = Number(/\bcard (\d)\b/i.exec(c.vars.instruction ?? "")?.[1] ?? 1);
+    // Without a place it goes where people look first. The card after a carousel's own cards is the overlay
+    const path = /\./.test(c.vars.selected ?? "") ? c.vars.selected! : card <= cards ? `frames.${card - 1}.headline` : "overlay.headline";
     return { changes: value ? [{ path, value }] : [], visualNote: null, scriptNote: null, newClaims: [], preference: null, reply: value ? "Changed the words you asked for." : "This is a rehearsal without the writing model. Put the new words in quotes to try a change." };
   },
-  why_picked: (c: LlmDoubleCall) => ({ ads: [...(c.vars.ads ?? "").matchAll(/^\[([A-Z])\]/gm)].map((m) => ({ ad: m[1]!, sentences: ["It opens on a fact from your own site."] })) }),
+  why_picked: (c: LlmDoubleCall) => ({ ads: [...(c.vars.ads ?? "").matchAll(/^\[([A-Z])\]/gm)].map((m) => ({ ad: m[1]!, sentences: ["It opens on one of your own facts."] })) }),
 };

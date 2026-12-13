@@ -9,7 +9,8 @@ import { stableId } from "@/server/generation/ids.ts";
 import { applyLimits, buttonLabel, cutToFit, nearestButton } from "@/server/generation/limits.ts";
 import { blend, judgeWeight, keptBackReason, pastResult, pick, score, type Candidate, type GradeRow } from "@/server/generation/rank.ts";
 import { isBacked, isInAd } from "@/server/generation/critic.ts";
-import { isCutout } from "@/server/generation/render.ts";
+import { drawOwnPhoto, isCutout, ownPhotoLayout } from "@/server/generation/own-photo.ts";
+import { factsAbout, factsFor } from "@/server/generation/material.ts";
 import { generationSettings } from "@/server/generation/settings.ts";
 import { isField, isLock } from "@/server/generation/review.ts";
 
@@ -136,6 +137,22 @@ describe("the quick check", () => {
   });
 });
 
+describe("facts about one of several products", () => {
+  const fact = (id: string, text: string, product_id: string | null) => ({ id, text, product_id, kind: "spec", value: null, quote: null, attribution: null, rating: null });
+  const bank = [fact("a", "Keeps tea hot for 24 hours", "bottle"), fact("b", "Holds 340 ml", "cup"), fact("c", "Free delivery over £30", null)];
+  const products = [{ id: "bottle", name: "Everyday Bottle", kind: "product" }, { id: "cup", name: "Desk Cup", kind: "product" }];
+  it("never offers what is only true of another product", () => {
+    expect(factsAbout(bank, products[1]!).map((f) => f.id)).toEqual(["b", "c"]);
+    expect(factsAbout(bank, { id: "set", kind: "offer" })).toHaveLength(3);
+    expect(factsAbout(bank, null)).toHaveLength(3);
+  });
+  it("says which product a fact is about when the whole business is advertised", () => {
+    const { text } = factsFor({ brand: { facts: bank, products }, product: null } as never);
+    expect(text).toContain("Keeps tea hot for 24 hours Only true of: Everyday Bottle.");
+    expect(text).not.toContain("Free delivery over £30 Only");
+  });
+});
+
 describe("own photos", () => {
   it("tells a cut-out from a photo with an unused alpha channel", async () => {
     const png = (alpha: number) => sharp({ create: { width: 100, height: 100, channels: 4, background: { r: 90, g: 80, b: 70, alpha } } }).png().toBuffer();
@@ -143,6 +160,24 @@ describe("own photos", () => {
     expect(await isCutout(sharp(await png(1)))).toBe(false);
     expect(await isCutout(sharp(await png(0.985)))).toBe(false);
     expect(await isCutout(sharp(onGlass))).toBe(true);
+  });
+  const photo = async (width: number, height: number, turn?: number) => new Uint8Array(await sharp({ create: { width, height, channels: 3, background: "#c33" } }).withMetadata(turn ? { orientation: turn } : {}).jpeg().toBuffer());
+  it("keeps a photo in its own shape, so nothing is added beside it and no part is shown twice", async () => {
+    for (const aspect of ["1:1", "9:16", "16:9"] as const) expect(await drawOwnPhoto(await photo(800, 600), aspect, "#fff")).toMatchObject({ width: 800, height: 600 });
+    expect(await drawOwnPhoto(await photo(4800, 3600), "1:1", "#fff")).toMatchObject({ width: 2400, height: 1800 });
+  });
+  it("stands a phone photo up before it looks at its shape", async () => { expect(await drawOwnPhoto(await photo(800, 600, 6), "4:5", "#fff")).toMatchObject({ width: 600, height: 800 }); });
+  it("sets a phone screenshot whole on a plain ground, where a layout cannot cut it", async () => {
+    const out = await drawOwnPhoto(await photo(400, 900), "4:5", "#00ff00");
+    expect(out).toMatchObject({ width: 1080, height: 1350 });
+    const corner = await sharp(out.bytes).extract({ left: 4, top: 4, width: 8, height: 8 }).stats();
+    expect(corner.channels.map((c) => Math.round(c.mean / 255))).toEqual([0, 1, 0]);
+  });
+  it("puts the words beside an owner's photo in every shape, whatever was asked", () => {
+    const beside = ["bottom_panel", "side_split", "big_number"];
+    for (const aspect of ["1:1", "4:5", "9:16", "16:9", "1.91:1"] as const) for (const asked of ["top_headline", "quiet_corner", "quote_card", "bottom_panel", "side_split", "big_number"] as const) for (const [width, height] of [[900, 1200], [1200, 900], [1000, 1000]] as const) expect(beside).toContain(ownPhotoLayout(asked, aspect, { width, height }));
+    expect(ownPhotoLayout("bottom_panel", "16:9", { width: 1000, height: 1000 })).toBe("side_split");
+    expect(ownPhotoLayout("side_split", "1:1", { width: 1200, height: 900 })).toBe("bottom_panel");
   });
 });
 

@@ -284,24 +284,31 @@ export const copyTexts = (copy: AdCopy, allow: readonly string[] = []): string[]
   [...Object.values(copy.platforms).flatMap((p) => (p ? [p.headline, p.body] : [])), copy.overlay.headline, copy.overlay.sub, copy.overlay.price]
     .filter((t): t is string => !!t?.trim()).map((t) => allow.reduce((text, a) => (a.trim() ? text.split(a).join(" ") : text), t));
 
+/** The last two are for the owner to judge. The others would mislead a buyer, so nothing here backing them is enough to stop the ad. */
+export const CLAIM_KINDS = ["contradicts_a_fact", "award_or_ranking", "certificate_or_guarantee", "health_or_money_result", "customers_or_numbers", "about_a_rival", "product_detail", "loose_wording"] as const;
+export const MILD_CLAIMS: readonly (typeof CLAIM_KINDS)[number][] = ["product_detail", "loose_wording"];
 const criticText = {
   details: z.array(z.string()).describe("Every concrete detail found: numbers, names, places, exact terms, buyer words"),
   specificity: z.number().describe("0 to 10"),
   swapTest: z.object({ pass: z.boolean().describe("False when a rival could run it after changing only the name"), reason: z.string() }),
   cliches: z.array(z.string()).describe("Exact words copied from the ad"),
-  claims: z.array(z.object({ claim: z.string(), supported: z.boolean(), source: z.string().nullable().describe("A fact ref such as F4, BRIEF when the campaign brief states it, or null") })),
+  claims: z.array(z.object({
+    claim: z.string().describe("The ad's own words"), supported: z.boolean(), source: z.string().nullable().describe("A fact ref such as F4, BRIEF when the campaign brief states it, or null"),
+    kind: z.enum(CLAIM_KINDS).describe("What an unbacked claim is. contradicts_a_fact when a fact or the brief says otherwise. loose_wording for opinions and everyday phrases nobody would check"),
+  })),
   policyRisks: z.array(z.object({ platform: Platform.nullable(), risk: z.string(), severity: z.enum(["low", "high"]) })),
   note: z.string().describe("The instruction for the next try. Empty when nothing needs to change"),
 };
 export const CriticFastLlm = z.object(criticText);
 export type CriticFastLlm = z.infer<typeof CriticFastLlm>;
+const { details: _details, ...criticShort } = criticText;
 export const CriticLlm = z.object({
-  seen: z.string().describe("What is actually in the picture, described before judging it"),
+  seen: z.string().describe("What is actually in the picture, in two sentences at most, before judging it"),
   visual: z.object({
     problems: z.array(z.object({ what: z.string(), where: z.string(), severity: z.enum(["minor", "spoils_it"]) })),
     productIntact: z.boolean(), brandColours: z.boolean(), garbledText: z.boolean(), believable: z.boolean().describe("Would a buyer take it for a real photo or a real designed ad"),
   }).nullable().describe("Null when no picture was given"),
-  ...criticText,
+  ...criticShort,
 });
 export type CriticLlm = z.infer<typeof CriticLlm>;
 /** The pass mark is decided here and not by the model, so the bar is the same for every ad. `minSpecificity` comes from the caller. */
@@ -334,7 +341,7 @@ export function traitsFromLlm(t: TraitTagLlm, known: { format: AdFormat; framewo
 // ---------- Edits by talking ----------
 
 export const AdEditLlm = z.object({
-  changes: z.array(z.object({ path: z.string().describe("A path in the ad, such as platforms.meta.headline or overlay.sub"), value: z.string() })).describe("Only the fields that change"),
+  changes: z.array(z.object({ path: z.string().describe("A path in the ad, such as platforms.meta.headline, overlay.sub or frames.0.headline"), value: z.string() })).describe("Only the fields that change"),
   visualNote: z.string().nullable().describe("What to change in the picture, or null"),
   scriptNote: z.string().nullable().describe("What to change in the video, or null"),
   newClaims: z.array(z.string()).describe("Things the owner asked to say that are not in the facts"),
@@ -347,18 +354,24 @@ export function isLocked(path: string, locks: readonly string[]): boolean {
   const parts = path.split(".");
   return locks.some((lock) => { const l = lock.split("."); return l.length <= parts.length && l.every((p, i) => p === "*" || p === parts[i]); });
 }
-export interface AdEditResult { copy: AdCopy; changed: { path: string; before: string | null; after: string | null }[]; skipped: { path: string; why: "locked" | "unknown" }[]; visualNote: string | null; scriptNote: string | null; newClaims: string[]; preference: string | null; reply: string }
-export function adEditFromLlm(e: AdEditLlm, o: { copy: AdCopy; locks: readonly string[] }): AdEditResult {
+/** A carousel keeps the words of its own cards next to the copy. The overlay is its last card. */
+type CopyWithCards = AdCopy & { frames?: { headline: string; sub: string | null }[] };
+export interface AdEditResult<C extends AdCopy = AdCopy> { copy: C; changed: { path: string; before: string | null; after: string | null }[]; skipped: { path: string; why: "locked" | "unknown" }[]; visualNote: string | null; scriptNote: string | null; newClaims: string[]; preference: string | null; reply: string }
+const EDITABLE: Record<string, { keys: string[]; required: string[] }> = {
+  platforms: { keys: ["headline", "body", "button", "brandName", "displayUrl"], required: ["headline", "body", "button"] },
+  overlay: { keys: ["headline", "sub", "price", "button"], required: ["headline"] },
+  frames: { keys: ["headline", "sub"], required: ["headline"] },
+};
+export function adEditFromLlm<C extends CopyWithCards>(e: AdEditLlm, o: { copy: C; locks: readonly string[] }): AdEditResult<C> {
   const copy = structuredClone(o.copy); const changed: AdEditResult["changed"] = []; const skipped: AdEditResult["skipped"] = [];
   for (const { path, value } of e.changes) {
-    const [root, a, b] = path.split(".");
-    const target = root === "platforms" ? copy.platforms[a as Platform] : root === "overlay" ? copy.overlay : undefined;
-    const key = root === "platforms" ? b : a;
-    const editable = root === "platforms" ? ["headline", "body", "button", "brandName", "displayUrl"] : ["headline", "sub", "price", "button"];
-    if (!target || !key || !editable.includes(key) || path.split(".").length !== (root === "platforms" ? 3 : 2)) { skipped.push({ path, why: "unknown" }); continue; }
+    const parts = path.split("."), [root = "", a = "", b] = parts;
+    const target = root === "platforms" ? copy.platforms[a as Platform] : root === "overlay" ? copy.overlay : root === "frames" && /^\d+$/.test(a) ? copy.frames?.[Number(a)] : undefined;
+    const key = root === "overlay" ? a : b, rule = EDITABLE[root];
+    if (!target || !rule || !key || !rule.keys.includes(key) || parts.length !== (root === "overlay" ? 2 : 3)) { skipped.push({ path, why: "unknown" }); continue; }
     if (isLocked(path, o.locks)) { skipped.push({ path, why: "locked" }); continue; }
-    const fields = target as Record<string, string | null | undefined>;
-    const required = root === "platforms" ? ["headline", "body", "button"].includes(key) : key === "headline";
+    const fields = target as unknown as Record<string, string | null | undefined>;
+    const required = rule.required.includes(key);
     const before = fields[key] ?? null; const after = blankToNull(value);
     if ((required && after === null) || before === after) continue;
     fields[key] = after; changed.push({ path, before, after });

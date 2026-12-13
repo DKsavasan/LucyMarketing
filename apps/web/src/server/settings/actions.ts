@@ -9,6 +9,7 @@ import { audit } from "@/server/audit.ts";
 import { must, ok } from "@/server/db.ts";
 import { revokeInvite } from "@/server/invites.ts";
 import { asJson } from "@/server/results/util.ts";
+import { money, siteSpending } from "@/server/spending.ts";
 import { broxSheet, importBrox } from "./brox-import.ts";
 import { changeMember, inviteMember } from "./members.ts";
 import { Preferences, preferencesOf } from "./preferences.ts";
@@ -80,6 +81,8 @@ export const saveAutopilot = action({ name: "autopilot.saved", minRole: "admin",
 
 /** What making ads may cost, in US dollars. A campaign's own limit, set in its plan, still wins over `campaignUsd`. */
 export const saveCaps = action({ name: "caps.saved", minRole: "admin", input: z.object({ monthlyUsd: usd, campaignUsd: usd.positive({ error: "Enter an amount above 0, or leave it empty." }).nullable() }) }, async (i, { workspace, db }) => {
+  const { maxWorkspaceMonth } = await siteSpending();
+  if (i.monthlyUsd > maxWorkspaceMonth) throw new UserError(`The most a workspace can spend here is ${money(maxWorkspaceMonth)} a month.`, "monthlyUsd");
   if (i.campaignUsd !== null && i.campaignUsd > i.monthlyUsd) throw new UserError("The limit for one campaign cannot be higher than the limit for the month.", "campaignUsd");
   ok(await db.from("workspaces").update({ monthly_generation_cap_usd: i.monthlyUsd }).eq("id", workspace.id));
   await patchSettings(workspace.id, { campaignGenerationCapUsd: i.campaignUsd });

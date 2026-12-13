@@ -11,7 +11,7 @@ import { makersFor } from "@/server/publish/makers.ts";
 import { adIdsOf } from "@/server/publish/preflight.ts";
 import { allocationsOf, type ActionPlan, type Ctx } from "./action-plan.ts";
 import { queryMetrics, type Scope } from "./data.ts";
-import { minimumBudget } from "./minimums.ts";
+import { accountMinimum } from "./minimums.ts";
 import { resultsRpc } from "./rpc.ts";
 import { narrowTargeting } from "./split.ts";
 import type { UndoStep } from "./undo.ts";
@@ -92,7 +92,7 @@ export async function planSplit(ctx: Ctx, payload: SplitPayload): Promise<Action
     const own = slices.filter((r) => r.platform === a.platform), matching = own.filter(isSlice);
     if (matching.length === 0) continue;
     const all = sum(own.filter((r) => r.breakdown === matching[0]!.breakdown).map((r) => Number(r.spend)));
-    const least = await minimumBudget(a.platform, ctx.campaignCurrency, today);
+    const least = await accountMinimum(ctx.workspaceId, a.platform, ctx.campaignCurrency, today);
     // Both halves have to stay above what the platform accepts
     if (a.daily < 2 * least) continue;
     const share = all > 0 ? sum(matching.map((r) => Number(r.spend))) / all : 0;
@@ -133,7 +133,7 @@ export async function startSplit(ctx: Ctx, payload: SplitPayload, given: { platf
     ok(await db.from("budget_allocations").upsert(given.map((g) => ({ campaign_id: ctx.campaignId, group_id: ids.group, platform: g.platform, workspace_id: ctx.workspaceId, daily_budget: g.daily })), { onConflict: "group_id,platform" }));
     const now = (await workspaceNow(ctx.workspaceId)).toISOString();
     for (const { spend: _s, results: _r, created_at: _c, updated_at: _u, ...ad } of ads) {
-      ok(await db.from("ads").upsert({ ...ad, id: ids.ad(ad.id), group_id: ids.group, based_on_ad_id: ad.id, concept_id: null, status: "approved", approved_at: now, judge_score: null, judge_rank: null, locks: [] }, { onConflict: "id" }));
+      ok(await db.from("ads").upsert({ ...ad, id: ids.ad(ad.id), group_id: ids.group, based_on_ad_id: ad.id, concept_id: null, status: "approved", approved_at: now, judge_score: null, judge_rank: null, tested: null, locks: [] }, { onConflict: "id" }));
       const files = must(await db.from("assets").select("*").eq("ad_id", ad.id).eq("status", "ready"));
       const copies = files.map(({ created_at: _a, updated_at: _b, params, ...f }) => ({ ...f, params: params!, id: stableId(ctx.actionId, "asset", f.id), ad_id: ids.ad(ad.id), request_id: null, cache_key: null, cost_usd: 0 }));
       if (copies.length) ok(await db.from("assets").upsert(copies, { onConflict: "id" }));

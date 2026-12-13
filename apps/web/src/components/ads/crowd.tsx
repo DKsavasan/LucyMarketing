@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { cn, DemoBadge } from "@marketone/ui";
+import { cn, DemoBadge, ToneShape } from "@marketone/ui";
 import type { Reaction } from "./load.ts";
 
 export const wouldStop = (votes: number[]): number => votes.filter((v) => v >= 4).length;
@@ -12,14 +12,14 @@ export function Crowd({ votes, size, share = 1, className }: { votes: number[] |
   return (
     <div role="img" aria-label={label} className={cn("flex h-9 w-full max-w-[380px] items-end gap-[2.5px] border-b-2 border-ink", className)}>
       {people.map((vote, i) => (
-        <span key={i} className={cn("min-w-0 flex-1 rounded-t-[2.5px] transition-[height,background-color] duration-420 ease-settle motion-reduce:transition-none", vote === null ? (i < answered ? "h-[58%] bg-accent-line" : "h-[26%] bg-line") : standing(vote))} style={{ transitionDelay: `${i * 9}ms` } as CSSProperties} />
+        <span key={i} className={cn("min-w-0 max-w-[14px] flex-1 rounded-t-[2.5px] transition-[height,background-color] duration-420 ease-settle motion-reduce:transition-none", vote === null ? (i < answered ? "h-[58%] bg-accent-line" : "h-[26%] bg-line") : standing(vote))} style={{ transitionDelay: `${i * 9}ms` } as CSSProperties} />
       ))}
     </div>
   );
 }
 
 /** The score in large type, with the crowd it came from. */
-export function CrowdScore({ reaction, className }: { reaction: Reaction; className?: string }) {
+export function CrowdScore({ reaction, caveat, className }: { reaction: Reaction; /** Why to trust this test less, if there is a reason. */ caveat?: string; className?: string }) {
   const { votes, score, simulated } = reaction;
   return (
     <div className={className}>
@@ -28,9 +28,10 @@ export function CrowdScore({ reaction, className }: { reaction: Reaction; classN
         {votes.length > 0 && <div className="min-w-[200px] flex-1"><Crowd votes={votes} /></div>}
       </div>
       <p className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-ink-2">
-        {votes.length > 0 ? `${wouldStop(votes)} of ${votes.length} people in the audience test would stop for it` : "How the test audience scored it"}
+        {votes.length > 0 ? `${wouldStop(votes)} of ${votes.length} people in the audience test would stop for it` : `Scored by ${reaction.people} people in the audience test`}
         {simulated && <SimulatedBadge />}
       </p>
+      {caveat && <p className="type-note mt-1.5 flex max-w-reading items-baseline gap-2"><ToneShape tone="warn" />{caveat}</p>}
     </div>
   );
 }

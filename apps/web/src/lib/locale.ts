@@ -42,6 +42,18 @@ export function countryOfZone(zone: string): string | null {
   return zones.get(canonicalZone(zone) ?? "") ?? null;
 }
 
+/**
+ * How a workspace writes its dates. The words stay English, the order is the country's: "Dec 13" or "13 Dec". Worked out on the server and handed
+ * to the browser, so both always write the same.
+ */
+export function dateLocale(i: { country?: unknown; language?: unknown; timeZone: string }): "en-US" | "en-GB" {
+  const text = (v: unknown) => (typeof v === "string" && v ? v : undefined), country = text(i.country) ?? regionOf(text(i.language)) ?? countryOfZone(i.timeZone) ?? "US";
+  try {
+    const local = new Intl.Locale(`und-${country}`).maximize().language, parts = new Intl.DateTimeFormat(`${local}-${country}`, { day: "numeric", month: "long", timeZone: "UTC" }).formatToParts(0).map((p) => p.type);
+    return parts.indexOf("day") < parts.indexOf("month") ? "en-GB" : "en-US";
+  } catch { return "en-US"; }
+}
+
 /** The host's own country header wins, then the time zone, then the browser language. */
 export function localeDefaults(i: { browser: Partial<BrowserLocale>; countryHeader?: string | null; acceptLanguage?: string | null }): LocaleDefaults {
   const timeZone = canonicalZone(i.browser.timeZone) ?? "UTC";

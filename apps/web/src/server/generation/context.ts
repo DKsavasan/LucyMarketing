@@ -3,16 +3,18 @@ import { AdvancedSettings, CampaignPlan, BuyerBrief, AudienceTargeting, Platform
 import { must, ok, type Db, type Json, type Row } from "@marketone/core/db";
 import type { Integrations } from "@marketone/integrations";
 import type { RuleRow } from "@marketone/connectors";
-import type { FontLoader, ImageRenderer, VideoRenderer } from "@marketone/renderer";
+import type { FontLoader, PlacedImageRenderer, PlacedVideoRenderer } from "@marketone/renderer";
 import { brandContext } from "@/server/brand/context.ts";
 import { rulesFor } from "@/server/connectors.ts";
 import { serviceDb } from "@/server/db.ts";
 import { memo } from "@/server/memo.ts";
+import { factsAbout } from "./material.ts";
 import { generationSettings, type GenerationSettings } from "./settings.ts";
+import { warmFirst } from "./warm.ts";
 
 /** Everything the pipelines touch from outside, passed in so tests can swap any of it. */
 export interface GenDeps {
-  db: Db; ai: Integrations; image: ImageRenderer; video: VideoRenderer; fonts: FontLoader;
+  db: Db; ai: Integrations; image: PlacedImageRenderer; video: PlacedVideoRenderer; fonts: FontLoader;
   /** Set when fal can reach this server; without it the jobs are checked on a timer. */
   falWebhookUrl: string | null;
 }
@@ -58,12 +60,12 @@ async function read(db: Db, campaignId: string): Promise<GenContext> {
   const specialKeys = (brand.brand.answers as { specialCategories?: string[] | null } | null)?.specialCategories ?? [];
   const special = specialKeys.length ? ok(await db.from("special_categories").select("*").in("key", specialKeys)) ?? [] : [];
   const settings = generationSettings(workspace, plan.size);
-  const productId = campaign.product_id ?? plan.promoted.productId ?? null;
+  const productId = campaign.product_id ?? plan.promoted.productId ?? null, product = brand.products.find((p) => p.id === productId) ?? null;
   return {
-    workspace, campaign, plan, settings, capUsd: capOf(workspace, campaign, settings), brand, platforms, platformRows: platformRows ?? [], platformFormats: formats,
+    workspace, campaign, plan, settings, capUsd: capOf(workspace, campaign, settings), brand: { ...brand, facts: factsAbout(brand.facts, product) }, platforms, platformRows: platformRows ?? [], platformFormats: formats,
     groups: (groups ?? []).map(toGroup), rules: Object.fromEntries(platforms.map((p, i) => [p, ruleSets[i] ?? []])), frameworks: frameworks ?? [],
     playbook: pickPlaybook(playbooks ?? [], brand.brand.positioning, campaign.goal), banned: banned ?? [], goal, sector, special,
-    product: brand.products.find((p) => p.id === productId) ?? null, photos: photos ?? [],
+    product, photos: photos ?? [],
   };
 }
 
@@ -103,11 +105,11 @@ export async function genDeps(workspaceId: string): Promise<GenDeps> {
   const url = new URL(serverEnv().NEXT_PUBLIC_APP_URL);
   const reachable = url.protocol === "https:" && !/^(localhost|127\.|10\.|192\.168\.)/.test(url.hostname);
   return {
-    db: serviceDb(), ai: stand === true || (Array.isArray(stand) && stand.includes("llm")) ? { ...ai, llm: await rehearsing(workspaceId) } : ai, ...shared(renderer),
+    db: serviceDb(), ai: stand === true || (Array.isArray(stand) && stand.includes("llm")) ? { ...ai, llm: await rehearsing(workspaceId) } : { ...ai, llm: warmFirst(ai.llm) }, ...shared(renderer),
     falWebhookUrl: reachable ? new URL("/api/webhooks/fal", url).toString() : null,
   };
 }
-/** Only when INTEGRATION_DOUBLES stands in for the language model, so never with a real one. */
+/** Used only when INTEGRATION_DOUBLES stands in for the language model, so never with a real one. */
 async function rehearsing(workspaceId: string): Promise<Integrations["llm"]> {
   const [{ createLlmDouble }, { createDeps }, { rehearsal }] = await Promise.all([import("@marketone/integrations"), import("@/server/deps.ts"), import("./rehearsal.ts")]);
   return createLlmDouble({ llmProvider: "anthropic", memoryUrl: "", memoryToken: "", broxUrl: "", broxToken: "", doubles: ["llm"] }, createDeps(workspaceId), { overrides: rehearsal });

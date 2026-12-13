@@ -19,3 +19,22 @@ export async function claimDueRefreshes(now: Date): Promise<(BrandRef & { url: s
 export async function markScanFailed(d: BrandRef, message: string): Promise<void> {
   await patchBrand(d.workspaceId, d.brandId, (brand) => ({ status: brand.card ? "partial" : "failed", scan_error: message, next_scan_at: brand.last_scanned_at ? new Date(Date.now() + WEEK_MS).toISOString() : null }));
 }
+
+/** Nothing a scan waits for is quiet for this long. */
+const QUIET_MS = 10 * 60_000;
+/**
+ * A job can go away with the server it ran on, and then nobody is left to say how the scan ended. What has been quiet for too long
+ * counts as stopped, so the person can try again instead of looking at "Saving your photos" for ever. Returns the brands it freed.
+ */
+export async function freeStoppedScans(o: { brandId?: string; quietMs?: number } = {}): Promise<string[]> {
+  const db = serviceDb(), since = new Date(Date.now() - (o.quietMs ?? QUIET_MS)).toISOString(), freed: string[] = [];
+  let quiet = db.from("brands").select("id, workspace_id").eq("status", "scanning").lt("updated_at", since);
+  if (o.brandId) quiet = quiet.eq("id", o.brandId);
+  for (const b of must(await quiet)) {
+    const news = must(await db.from("progress_events").select("id").eq("subject_type", "brand").eq("subject_id", b.id).gt("created_at", since).limit(1));
+    if (news.length) continue;
+    await markScanFailed({ workspaceId: b.workspace_id, brandId: b.id }, "This stopped halfway, so some lines may be missing.");
+    freed.push(b.id);
+  }
+  return freed;
+}

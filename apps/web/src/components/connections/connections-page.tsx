@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useState } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
 import { DotsThreeIcon } from "@phosphor-icons/react/dist/ssr/DotsThree";
@@ -8,7 +9,7 @@ import { disconnect, reconnect, skipPlatform } from "@/server/brand/connection-a
 import type { ConnectionCard, Issue, SetupGuide } from "@/server/brand/connections.ts";
 import { useSave } from "../brand/hooks.ts";
 import { count, list } from "../brand/words.ts";
-import { connectedUntil, Details } from "./details.tsx";
+import { ConnectedUntil, Details } from "./details.tsx";
 import { SetupSheet } from "./setup-guide.tsx";
 import { SignIn } from "./sign-in.tsx";
 
@@ -16,7 +17,7 @@ const needsYou = (c: ConnectionCard) => c.state === "expired" || c.state === "er
 const blocked = (c: ConnectionCard) => c.state === "expired" || c.state === "error" || c.issues.some((i) => i.severity === "block");
 
 /** One sentence says whether anything needs doing. Under it, the accounts, with the ones that need you first. */
-export function ConnectionsPage({ cards, guides, canManage, brandName }: { cards: ConnectionCard[]; guides: SetupGuide[]; canManage: boolean; brandName: string }) {
+export function ConnectionsPage({ cards, guides, canManage, brandName, waiting }: { cards: ConnectionCard[]; guides: SetupGuide[]; canManage: boolean; brandName: string; /** The campaign that could not be published without an account. */ waiting: { name: string; href: string } | null }) {
   const [signingIn, setSigningIn] = useState<Platform | null>(null);
   const [settingUp, setSettingUp] = useState<Platform | null>(null);
   const [leaving, setLeaving] = useState<ConnectionCard | null>(null);
@@ -34,6 +35,12 @@ export function ConnectionsPage({ cards, guides, canManage, brandName }: { cards
     <>
       <h1 className="type-verdict max-w-[26ch]">{headline}</h1>
       {!connected.length && <p className="mt-3 max-w-reading text-lg text-ink-2">Sign in on the platform's own page and pick an account. Nothing is spent until you press Publish.</p>}
+      {waiting && (
+        <p className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-3">
+          <Button asChild size="lg" variant={connected.length && !stopped.length ? "primary" : "quiet"}><Link href={waiting.href}>Back to publishing</Link></Button>
+          <span className="min-w-0 text-ink-2">{waiting.name.replace(/[.,]+$/, "")} is waiting for you.</span>
+        </p>
+      )}
 
       {connected.length > 0 && (
         <section aria-label="Connected accounts" className="mt-9">
@@ -74,7 +81,7 @@ function Connected({ card: c, permissions, canManage, first, onReconnect, onGuid
           <div className="min-w-0"><h3 className="type-heading flex flex-wrap items-center gap-x-2.5 gap-y-1">{c.name}{c.mode === "demo" && <DemoBadge />}</h3><p className="truncate text-ink-2">{a.accountName}</p></div>
           <div className="min-w-0">
             <p className={cn("flex items-center gap-2 font-[580]", tone === "good" ? "text-good-ink" : tone === "warn" ? "text-warn-ink" : "text-bad-ink")}><ToneShape tone={tone} className="size-2.5" />{word}</p>
-            {a.daysLeft !== null && !late && c.reconnectEveryDays ? <p className="type-note text-ink-2">Connect again by {connectedUntil(a)}. We remind you before.</p> : !late && <p className="type-note text-ink-2">Stays connected until you disconnect it.</p>}
+            {a.daysLeft !== null && !late && c.reconnectEveryDays ? <p className="type-note text-ink-2">Connect again by <ConnectedUntil account={a} />. We remind you before.</p> : !late && <p className="type-note text-ink-2">Stays connected until you disconnect it.</p>}
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -112,7 +119,7 @@ function NotConnected({ card: c, lead, canManage, onConnect, onGuide }: { card: 
       {c.skipped ? <Button size="sm" variant="ghost" onClick={() => void tell(skipPlatform({ platform: c.platform, skipped: false }))}>Show it again</Button> : (
         <div className="flex items-center gap-1.5 max-sm:w-full">
           <Button variant={lead ? "primary" : "quiet"} size={lead ? "lg" : "md"} disabled={!canManage} onClick={onConnect} className="max-sm:flex-1">Connect {c.name}</Button>
-          <Menu align="end" trigger={<IconButton label={`More for ${c.name}`}><DotsThreeIcon weight="bold" /></IconButton>} items={[{ label: started ? "Carry on with setup" : "I don't have an account", hint: c.setup ? `About ${c.setup.minutes} minutes` : undefined, onSelect: onGuide }, { label: "Not for us", onSelect: () => void tell(skipPlatform({ platform: c.platform, skipped: true })) }]} />
+          <Menu align="end" trigger={<IconButton label={`More for ${c.name}`}><DotsThreeIcon weight="bold" /></IconButton>} items={[{ label: started ? "Carry on with setup" : "I don't have an account", hint: c.setup ? `About ${c.setup.minutes} minutes` : undefined, onSelect: onGuide }, { label: "Not for me", onSelect: () => void tell(skipPlatform({ platform: c.platform, skipped: true })) }]} />
         </div>
       )}
     </li>

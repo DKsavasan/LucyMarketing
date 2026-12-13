@@ -1,11 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Button, cn, PlatformFrame, PlatformMark, Segmented, StatusMark, type FrameMedia } from "@marketone/ui";
+import { Button, cn, DemoBadge, PlatformFrame, PlatformMark, Segmented, type FrameMedia } from "@marketone/ui";
 import type { AspectRatio, Platform } from "@marketone/core";
 import type { AdResultView, ResultsView } from "@/server/results/types.ts";
 import { routes } from "@/lib/routes.ts";
-import { roundMoney } from "./words.ts";
+import { placeWords, roundMoney } from "./words.ts";
 
 const UPRIGHT: Platform[] = ["tiktok", "snapchat"];
 
@@ -56,21 +56,16 @@ export function Trouble({ ad, campaignId }: { ad: AdResultView; campaignId: stri
   );
 }
 
-const nth = (n: number) => `${n}${["th", "st", "nd", "rd"][n % 100 > 10 && n % 100 < 14 ? 0 : n % 10] ?? "th"}`;
-
-/** Before it ran, a test panel gave it a place among the ads for this audience. This puts that next to the place real buyers gave it. */
-export function PanelAndReal({ ad, view }: { ad: AdResultView; view: Pick<ResultsView, "currency" | "goal"> }) {
-  const { judge, real } = ad, of = Math.max(real.of, judge?.rank ?? 0, real.rank ?? 0);
+/** Before it ran, a test panel gave it a place among the ads for this audience. This puts that next to the place buyers gave it. */
+export function PanelAndReal({ ad, view }: { ad: AdResultView; view: Pick<ResultsView, "currency" | "goal" | "verdict" | "source" | "examples"> }) {
+  const { judge, real } = ad, { sentence, buyers, of } = placeWords(ad, view);
   if (!judge && real.rank === null) return <Recipe href={ad.recipeHref} />;
-  const said = judge?.rank ?? null, came = real.rank;
-  const sentence = said === null || came === null ? (came === null ? "Real results will show whether the panel was right." : `It came ${nth(came)} of ${of} for this audience.`)
-    : said === came ? `The panel put it ${nth(said)} of ${of}, and that is where it came.` : `The panel put it ${nth(said)} of ${of}. Real buyers put it ${nth(came)}.`;
   return (
-    <section aria-label="The test panel and the real result" className="max-w-[560px] border-t border-line pt-5">
-      <p className="type-subheading">{sentence}</p>
+    <section aria-label="The test panel and the result" className="max-w-[560px] border-t border-line pt-5">
+      <p className="type-subheading">{sentence}{view.source === "demo" && <DemoBadge className="ml-2.5 align-middle">{view.examples ? "Example" : "Simulated"}</DemoBadge>}</p>
       <dl className="mt-4 grid grid-cols-[auto_auto_1fr] items-center gap-x-5 gap-y-3">
-        {judge && <Placing label="Test panel" value={`${judge.score.toFixed(1)} of 5`} rank={said} of={of} />}
-        <Placing label="Real buyers" value={real.costPerResult === null ? "None yet" : `${roundMoney(real.costPerResult, view.currency)} per ${view.goal.singular}`} rank={came} of={of} strong />
+        {judge && <Placing label="Test panel" value={`${judge.score.toFixed(1)} of 5`} rank={judge.rank} of={of} />}
+        <Placing label={buyers} value={real.costPerResult === null ? "None yet" : `${roundMoney(real.costPerResult, view.currency)} per ${view.goal.singular}`} rank={real.rank} of={of} strong />
       </dl>
       <Recipe href={ad.recipeHref} className="mt-4" />
     </section>
@@ -88,8 +83,4 @@ function Placing({ label, value, rank, of, strong = false }: { label: string; va
       <dd className="type-dense text-[15px] font-[600]">{value}</dd>
     </div>
   );
-}
-
-export function StatusWord({ status }: { status: AdResultView["statuses"][number] }): ReactNode {
-  return <StatusMark size="sm" status={status.status} label={status.statusWord} detail={status.platformWord && status.platformWord !== status.statusWord ? status.platformWord : undefined} />;
 }

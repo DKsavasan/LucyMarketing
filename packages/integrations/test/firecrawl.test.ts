@@ -2,6 +2,8 @@ import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { askedToWait } from "../src/lib/call.ts";
+import { IntegrationError } from "../src/types.ts";
 import { assertPublicHost, assertPublicUrl, createFirecrawl, downloadPublicFile, isPublicUrl } from "../src/firecrawl.ts";
 import document from "./fixtures/firecrawl-document.json" with { type: "json" };
 import { ctx, webConfig, webDeps } from "./support/deps.ts";
@@ -161,5 +163,13 @@ describe("addresses", () => {
     const file = await downloadPublicFile(`data:image/png;base64,${Buffer.from("hello").toString("base64")}`);
     expect(file).toEqual({ bytes: new Uint8Array(Buffer.from("hello")), mediaType: "image/png" });
     await expect(downloadPublicFile(`data:image/png;base64,${Buffer.from("hello").toString("base64")}`, { maxBytes: 2 })).rejects.toMatchObject({ kind: "invalid_input" });
+  });
+});
+
+describe("a limit on requests per minute", () => {
+  const said = (message: string, kind: IntegrationError["kind"] = "rate_limited") => askedToWait(new IntegrationError({ vendor: "firecrawl", kind, message, plain: "" }));
+  it("is waited out for as long as the service says, within reason", () => {
+    expect(said("Rate limit exceeded. Consumed (req/min): 18, Remaining (req/min): 0. Please retry after 38s, resets at Sat Dec 12 2026")).toBe(38_000);
+    expect([said("Try again in 2.5 seconds"), said("retry after 900s"), said("Too many requests"), said("retry after 5s", "unavailable")]).toEqual([2500, null, null, null]);
   });
 });

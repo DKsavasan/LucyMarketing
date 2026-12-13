@@ -15,7 +15,7 @@ export type FailureKind = ErrorKind | "error";
 export interface Failure { ok: false; kind: FailureKind; plain: string }
 export type Attempt<T> = { ok: true; value: T } | Failure;
 
-const GENERIC = "That step did not work after several tries.";
+export const GENERIC = "Something went wrong on our side.";
 /** Vendor errors that ran out of retries come back from the runner as PlainError, with wording that is safe to show. */
 export function failureOf(e: unknown): Failure {
   if (e instanceof IntegrationError) return { ok: false, kind: e.kind, plain: e.plain };

@@ -10,6 +10,9 @@ const KINDS = new Set<string>(INSIGHT_KINDS.filter((k) => k !== "market_change")
 export const budgetKey = (campaignId: string) => `budget:${campaignId}`;
 const ownedBy = (campaignId: string) => (key: string) => { const [kind, id] = key.split(":"); return KINDS.has(kind ?? "") && id === campaignId; };
 
+/** Advice about the speed of spending is about one budget. Once that is changed, it no longer holds. */
+export const closePacing = (workspaceId: string, campaignId: string): Promise<number> => closeInsights(workspaceId, campaignId, (key) => key.startsWith(`pacing:${campaignId}`));
+
 /** Looks at one campaign's latest numbers and updates its findings, its suggestions and the word next to each ad. */
 export async function refreshInsights(i: { workspaceId: string; campaignId: string }): Promise<StoreResult> {
   const c = await campaignInput(i.workspaceId, i.campaignId), none: StoreResult = { added: 0, updated: 0, expired: 0 };
@@ -17,6 +20,8 @@ export async function refreshInsights(i: { workspaceId: string; campaignId: stri
   await saveLabels(i, c);
   if (c.isHistory) return none;
   if (c.status === "ended") return { ...none, expired: (await closeInsights(i.workspaceId, i.campaignId, (key) => ownedBy(i.campaignId)(key) || key.startsWith(budgetKey(i.campaignId)))) };
+  // Nobody sees advice about a paused campaign. What was open waits, and is checked again with the first numbers after the pause
+  if (c.status === "paused") return none;
   const found = detectInsights(c.input, c.rules);
   return storeInsights({ ...i, brandId: c.brandId, brandName: c.brandName, source: c.source, now: c.input.now, drafts: await withoutRepeats(i.campaignId, found), owns: ownedBy(i.campaignId) });
 }

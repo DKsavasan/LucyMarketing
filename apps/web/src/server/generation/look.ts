@@ -1,10 +1,10 @@
 import "server-only";
 import {
-  ImagePromptLlm, ReferenceQueryLlm, referenceQueryFromLlm, referenceSheet, specFromLlm, conceptSheet, VisualSpecLlm, type AspectRatio, type BroxItemResult, type ConceptDraft, type VisualSpec,
+  ImagePromptLlm, ReferenceQueryLlm, referenceQueryFromLlm, referenceSheet, specFromLlm, conceptSheet, VisualSpecLlm, type AdFormat, type AspectRatio, type BroxItemResult, type ConceptDraft, type VisualSpec,
 } from "@marketone/core";
 import { must, ok, type Row } from "@marketone/core/db";
 import type { DesignReference } from "@marketone/integrations";
-import { assetPlan } from "./aspects.ts";
+import { assetPlan, captionText, coveredText } from "./aspects.ts";
 import { groupOf, type GenContext, type GenDeps } from "./context.ts";
 import { draftOf } from "./concepts.ts";
 import { stableId } from "./ids.ts";
@@ -24,7 +24,7 @@ export async function findReferences(deps: GenDeps, ctx: GenContext, adId: strin
   const facets = await deps.ai.pano.facets(callCtx(ctx));
   const list = (v: string[]) => v.join(", ") || "None.";
   const r = await deps.ai.llm.object({
-    task: "visual_spec", promptKey: "reference_query", schema: ReferenceQueryLlm, schemaName: "ReferenceQueryLlm", ctx: callCtx(ctx, adId),
+    task: "critic_fast", promptKey: "reference_query", schema: ReferenceQueryLlm, schemaName: "ReferenceQueryLlm", ctx: callCtx(ctx, adId),
     vars: {
       concept: `${conceptSheet(concept, m.factsFor(ctx))}\nExploring: ${concept.explores ? "yes" : "no"}\nFor: ${groupOf(ctx, groupId).brief.situation}`, designProfile: m.designText(ctx), format: concept.format,
       moodboard: ctx.brand.settings.moodboard.map((x) => `${x.title}: ${x.summary}`).join("\n") || "None.",
@@ -64,7 +64,7 @@ export async function writeSpec(deps: GenDeps, ctx: GenContext, adId: string, o:
     vars: {
       brandContext: shared.vars.brandContext, brandColors: ctx.brand.card.colors.map((c) => `${c.hex} ${c.role}`).join(", ") || "None.", concept: conceptSheet(concept, shared.facts), audience: m.audienceText(groupOf(ctx, groupId)), designProfile: m.designText(ctx),
       productPhotos: m.photoText(subjectPhotos(ctx, `${concept.visualIdea} ${concept.offer}`)) + own, people: m.peopleText(ctx), references: refs.text, format: ad.format, aspect: assetPlan(ctx, concept.format).images.map((x) => x.aspect).join(", ") || "1:1",
-      platforms: m.targetPlatforms(ctx, concept.format).join(", "), frameCount: String(pictureCount(ctx, ad.format)), usedTemplates: [...new Set(siblings)].join(", ") || "None.", feelings: test?.feelings.join(", ") || "None yet.", visualBans: m.visualBans(ctx),
+      platforms: [`${m.targetPlatforms(ctx, concept.format).join(", ")}.`, coveredText(ctx, assetPlan(ctx, concept.format).images)].filter(Boolean).join(" "), frameCount: String(pictureCount(ctx, ad.format)), usedTemplates: [...new Set(siblings)].join(", ") || "None.", feelings: test?.feelings.join(", ") || "None yet.", visualBans: m.visualBans(ctx),
       note: o.note ? `${o.note}${before ? `\nThe specification so far:\n${specText(before)}` : ""}` : "None.",
     },
   });
@@ -84,10 +84,10 @@ export async function writeImagePrompt(deps: GenDeps, ctx: GenContext, adId: str
   const spec = ad.visual_spec as unknown as VisualSpec;
   const frame = o.shot ?? (ad.format === "carousel" ? specFrames(ad)[o.position] : undefined);
   const r = await deps.ai.llm.object({
-    task: "visual_spec", promptKey: "image_prompt", schema: ImagePromptLlm, schemaName: "ImagePromptLlm", ctx: callCtx(ctx, adId),
+    task: "critic_fast", promptKey: "image_prompt", schema: ImagePromptLlm, schemaName: "ImagePromptLlm", ctx: callCtx(ctx, adId),
     vars: {
-      spec: specText(spec), productPhotos: `${m.photoText(o.photos)}${ctx.product ? `\nThe product is ${ctx.product.name}.` : ""}`, aspect: o.aspect, frame: frame ?? "A single picture.", people: m.peopleText(ctx), visualBans: m.visualBans(ctx), note: o.note ?? "None.",
-      textZone: o.shot ? "Captions go over the lower third. Keep faces and the product out of it." : `${spec.overlay.textZone}, with the layout ${spec.overlay.template.replace(/_/g, " ")}`,
+      spec: o.shot ? worldText(spec) : specText(spec), productPhotos: `${m.photoText(o.photos)}${ctx.product ? `\nThe product is ${ctx.product.name}.` : ""}`, aspect: o.aspect, frame: frame ?? "A single picture.", people: m.peopleText(ctx), visualBans: m.visualBans(ctx), note: o.note ?? "None.",
+      textZone: o.shot ? captionText(ctx, o.aspect, assetPlan(ctx, "video").videos) : [`${spec.overlay.textZone}, with the layout ${spec.overlay.template.replace(/_/g, " ")}.`, o.aspect === "9:16" ? coveredText(ctx, assetPlan(ctx, ad.format as AdFormat).images) : ""].filter(Boolean).join(" "),
     },
   });
   return { prompt: r.object.prompt, negatives: r.object.negatives, altText: r.object.altText, version: r.promptVersion };
@@ -96,6 +96,11 @@ export async function writeImagePrompt(deps: GenDeps, ctx: GenContext, adId: str
 export const specText = (s: VisualSpec): string => [
   `Subject: ${s.subject}`, `Scene: ${s.scene}`, `Composition: ${s.composition}`, `Focal point: ${s.focalPoint}`, `Light: ${s.lighting}`, `Camera: ${s.camera}`, `Mood: ${s.mood.join(", ")}`, `Palette: ${s.palette.map((p) => `${p.hex} ${p.role}`).join(", ")}`,
   `Layout of the words: ${s.overlay.template.replace(/_/g, " ")}, ${s.overlay.textZone}`, `Avoid: ${s.negatives.join(", ") || "nothing in particular"}`, `Finish: ${s.finish}`,
+].join("\n");
+/** What stays the same from shot to shot. What happens in a shot, and where the camera is, comes from the script; the still picture's own moment would win over it. */
+const worldText = (s: VisualSpec): string => [
+  "This describes another moment in the same place. Take the place, the objects, the light and the look from it. Take who holds the product, what it is doing and the camera only from this_frame.",
+  `Subject: ${s.subject}`, `Place: ${s.scene}`, `Light: ${s.lighting}`, `Mood: ${s.mood.join(", ")}`, `Palette: ${s.palette.map((p) => `${p.hex} ${p.role}`).join(", ")}`, `Avoid: ${s.negatives.join(", ") || "nothing in particular"}`, `Finish: ${s.finish}`,
 ].join("\n");
 /** What the picture shows, in words, for the audience test and for anyone who cannot see it. */
 export const describeLook = (s: VisualSpec): string => [s.subject, s.scene, s.composition, `Light: ${s.lighting}`].map((x) => x.trim().replace(/\.$/, "")).filter(Boolean).join(". ") + ".";

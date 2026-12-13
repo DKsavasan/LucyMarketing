@@ -20,9 +20,9 @@ with models (name, model_id, price) as (values
   ('campaign_plan', 'strong', 'low'),
   ('concepts', 'strong', 'medium'),
   ('visual_spec', 'strong', 'low'),
-  ('copy', 'strong', 'medium'),
-  ('video_script', 'strong', 'medium'),
-  ('critic', 'strong', 'medium'),
+  ('copy', 'strong', 'low'),
+  ('video_script', 'strong', 'low'),
+  ('critic', 'strong', 'low'),
   ('ad_edit', 'strong', 'low'),
   ('insight_text', 'strong', 'low'),
   ('lessons', 'strong', 'high'),
@@ -234,7 +234,17 @@ insert into public.model_registry (task, provider, model_id, params, price, fall
   "price": {"unit": "thousand_chars", "output": 0.1}}',
  true, '2026-12-12'),
 
-('music', 'fal', 'fal-ai/elevenlabs/music',
+('music', 'fal', 'sonilo/v1.1/text-to-music',
+ '{"input": {
+    "required": ["prompt"],
+    "fields": {
+      "prompt": {"name": "prompt", "format": "string", "maxLength": 2000},
+      "durationSeconds": {"name": "duration", "format": "integer", "min": 10, "max": 600, "default": 15}
+    },
+    "defaults": {"num_samples": 1}
+  }}',
+ '{"unit": "second", "output": 0.0025, "note": "At least 10 seconds are charged. A short film costs about 0.03, against 0.60 for a started minute elsewhere"}',
+ 'fal', 'fal-ai/elevenlabs/music',
  '{"input": {
     "required": ["prompt"],
     "fields": {
@@ -242,9 +252,9 @@ insert into public.model_registry (task, provider, model_id, params, price, fall
       "durationSeconds": {"name": "music_length_ms", "format": "milliseconds", "min": 3, "max": 600, "default": 15}
     },
     "defaults": {"force_instrumental": true, "output_format": "mp3_44100_128"}
-  }}',
- '{"unit": "minute", "output": 0.6, "note": "Rounded up to the next whole minute"}',
- null, null, null, true, '2026-12-12'),
+  },
+  "price": {"unit": "minute", "output": 0.6, "note": "Rounded up to the next whole minute"}}',
+ true, '2026-12-12'),
 
 ('background_remove', 'fal', 'fal-ai/bria/background/remove',
  '{"input": {

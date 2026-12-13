@@ -15,6 +15,7 @@ import { reportError } from "@/server/report.ts";
 import { roundMoney } from "./budgets.ts";
 import { floorOf } from "./floor.ts";
 import { platformRows, ratesNow } from "./launch.ts";
+import { rejectionsOf } from "./rejection.ts";
 import { plainFailure } from "./words.ts";
 
 export { publishAddedAd } from "./added.ts";
@@ -151,21 +152,23 @@ export async function setCampaignPaused(i: { workspaceId: string; campaignId: st
   return { changed, undo: [{ do: "campaign", campaignId: i.campaignId, paused: !i.paused }], failed };
 }
 
-async function switchCampaign(i: { workspaceId: string; campaignId: string }, off: boolean) {
+/** Switches the campaign itself on or off, on every platform or on one. */
+export async function switchCampaign(i: { workspaceId: string; campaignId: string; platform?: Platform }, off: boolean) {
   const db = serviceDb();
-  const top = must(await db.from("platform_entities").select("*").eq("workspace_id", i.workspaceId).eq("campaign_id", i.campaignId).eq("level", "campaign")).filter((e) => !["created", "ended", "error"].includes(e.plain_status) && (e.plain_status === "paused") !== off);
+  const top = must(await db.from("platform_entities").select("*").eq("workspace_id", i.workspaceId).eq("campaign_id", i.campaignId).eq("level", "campaign")).filter((e) => (!i.platform || e.platform === i.platform) && !["created", "ended", "error"].includes(e.plain_status) && (e.plain_status === "paused") !== off);
   return each(i.workspaceId, top, (c, connection, e) => (off ? c.pause(connection, ref(e)) : c.resume(connection, ref(e))), async (e) => {
     ok(await db.from("platform_entities").update({ plain_status: off ? "paused" : "live" }).eq("id", e.id));
     ok(await db.from("campaign_platforms").update({ status: off ? "paused" : "live", updated_at: new Date().toISOString() }).eq("campaign_id", i.campaignId).eq("platform", e.platform).in("status", off ? ["live", "in_review"] : ["paused"]));
   });
 }
 
-/** Ends a campaign before its last day. Everything is switched off first, and the closing work starts once. */
+/** Ends a campaign before its last day, or one that was sent and never got to run. Everything is switched off first, and the closing work starts once. */
 export async function endCampaign(i: { workspaceId: string; campaignId: string; actor: Actor; actorId?: string | null }): Promise<{ ended: boolean }> {
   const db = serviceDb();
   const campaign = ok(await db.from("campaigns").select("status, name").eq("id", i.campaignId).eq("workspace_id", i.workspaceId).maybeSingle());
   if (!campaign) throw new UserError("That campaign could not be found. It may have been removed.");
   if (campaign.status === "ended") return { ended: false };
+  if (campaign.status === "publishing" || campaign.status === "failed") return stopLaunch(i);
   if (campaign.status !== "live" && campaign.status !== "paused") throw new UserError("Only a campaign that has been live can be ended.");
   const { failed } = await switchCampaign(i, true);
   if (failed[0]) throw new UserError(`${failed[0].message} The campaign was not ended.`);
@@ -182,5 +185,20 @@ export async function endCampaign(i: { workspaceId: string; campaignId: string; 
   ok(await db.from("campaign_platforms").update({ status: "ended", updated_at: new Date().toISOString() }).eq("campaign_id", i.campaignId).in("status", ["live", "in_review", "paused"]));
   await audit({ workspaceId: i.workspaceId, actor: i.actor, actorId: i.actorId, action: "campaign.ended", targetType: "campaign", targetId: i.campaignId, detail: {} });
   await notify({ workspaceId: i.workspaceId, kind: "campaign_ended", title: `${campaign.name} has finished`, body: "The final numbers can still change for a few days.", href: routes.campaignResults(i.campaignId), dedupeKey: `ended:${i.campaignId}` });
+  return { ended: true };
+}
+
+/** No ad of this campaign ever ran, so there is nothing to learn from and no number to wait for: it is switched off and closed. */
+async function stopLaunch(i: { workspaceId: string; campaignId: string; actor: Actor; actorId?: string | null }): Promise<{ ended: boolean }> {
+  const db = serviceDb();
+  const runs = must(await db.from("publish_runs").select("status, rejection").eq("campaign_id", i.campaignId).eq("workspace_id", i.workspaceId).not("status", "in", "(preflight,needs_answer)"));
+  if (!runs.length) throw new UserError("This campaign has not been published, so there is nothing to stop.");
+  if (runs.some((r) => r.status === "publishing" || rejectionsOf(r).some((x) => x.status === "replacing"))) throw new UserError("This campaign is being sent right now. Wait a moment, then stop it.");
+  const { failed } = await switchCampaign(i, true);
+  if (failed[0]) throw new UserError(`${failed[0].message} The campaign was not stopped.`);
+  const won = must(await db.from("campaigns").update({ status: "ended", ended_at: (await workspaceNow(i.workspaceId)).toISOString(), error: null }).eq("id", i.campaignId).in("status", ["publishing", "failed"]).select("id"));
+  if (!won.length) return { ended: false };
+  ok(await db.from("campaign_platforms").update({ status: "ended", error: null, updated_at: new Date().toISOString() }).eq("campaign_id", i.campaignId).neq("status", "excluded"));
+  await audit({ workspaceId: i.workspaceId, actor: i.actor, actorId: i.actorId, action: "campaign.stopped", targetType: "campaign", targetId: i.campaignId, detail: {} });
   return { ended: true };
 }

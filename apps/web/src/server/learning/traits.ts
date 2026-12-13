@@ -14,9 +14,10 @@ const WORDS: Partial<Record<LessonTrait, Record<string, string>>> = {
   hasPerson: { true: "ads with a person in them", false: "ads without people" }, hasPrice: { true: "ads that show a price", false: "ads without a price" },
   hasProof: { true: "ads with proof, such as a review or a number", false: "ads without proof" }, realProductPhoto: { true: "ads with a real product photo", false: "ads without a real product photo" },
   concreteOffer: { true: "ads with a concrete offer", false: "ads without a concrete offer" },
+  angle: { problem: "ads that start from a problem", proof: "ads that lead with proof", price: "ads that lead with the price", benefit: "ads that lead with what people get" },
 };
 export const TRAIT_LABELS: Record<string, string> = {
-  hookType: "How it opens", format: "Format", style: "Look", framework: "Copy framework", angle: "Angle", hasPerson: "People", hasPrice: "Price", hasProof: "Proof", realProductPhoto: "Real product photo", concreteOffer: "Concrete offer", length: "Length",
+  hookType: "How it opens", format: "Format", style: "Look", framework: "Way to write it", angle: "Angle", hasPerson: "People", hasPrice: "Price", hasProof: "Proof", realProductPhoto: "Real product photo", concreteOffer: "Concrete offer", length: "Length",
   platform: "Platform", audience: "Audience",
 };
 
@@ -26,7 +27,7 @@ export function traitWords(trait: string, value: string, names: ReadonlyMap<stri
   const known = WORDS[trait as LessonTrait]?.[value];
   if (known) return known;
   if (trait === "framework") return `ads built as "${names.get(value) ?? plain(value)}"`;
-  if (trait === "angle") return `ads about ${plain(value)}`;
+  if (trait === "angle") return `ads built on "${plain(value)}"`;
   if (trait === "length") return `ads with ${plain(value)}`;
   return `ads with ${plain(trait)} ${plain(value)}`;
 }

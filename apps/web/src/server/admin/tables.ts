@@ -43,6 +43,10 @@ const metricMap = z.object({ platform: Platform, api_version: text(20), goal: Go
 const bannedPhrases = z.object({ phrase: text(1000), kind: z.enum(["phrase", "pattern"]), scope: z.enum(["generic", "policy", "visual"]), reason: z.string().trim().max(300).nullable() });
 const learningRules = z.object({ key: z.enum(Object.keys(LEARNING_PARAMS) as [LearningKey, ...LearningKey[]]), label: text(120), params: object });
 
+const usd = z.number({ error: "Enter an amount in US dollars." }).min(0, { error: "Enter an amount of 0 or more." }).max(1_000_000);
+const spendingLimits = z.object({ key: z.enum(["site"]), daily_cap_usd: usd, new_workspace_month_usd: usd, max_workspace_month_usd: usd });
+const servicePrices = z.object({ vendor: z.enum(["firecrawl", "pano", "memory", "brox"]), unit: text(60), usd, note: z.string().trim().max(300).nullable(), checked_at: day });
+
 export interface AdminTable { label: string; about: string; row: z.ZodObject; /** Columns that name a row. */ id: string[]; order: string[]; add: boolean; remove: boolean; check?: (row: never) => Issue[] }
 const define = <S extends z.ZodObject>(t: Omit<AdminTable, "row" | "check"> & { row: S; check?: (row: z.infer<S>) => Issue[] }): AdminTable => t as unknown as AdminTable;
 
@@ -75,6 +79,11 @@ export const ADMIN_TABLES = {
     ],
   }),
   learning_rules: define({ label: "Learning rules", about: "When a result becomes a lesson, and what the planner is reminded of.", row: learningRules, id: ["key"], order: ["key"], add: false, remove: false, check: (r) => { const p = LEARNING_PARAMS[r.key].safeParse(r.params); return p.success ? [] : issues(p.error, "params"); } }),
+  spending_limits: define({
+    label: "Spending limits", about: "What the whole site may spend on paid services in a day, and what a workspace may spend in a month. Days are counted in UTC.", row: spendingLimits, id: ["key"], order: ["key"], add: false, remove: false,
+    check: (r) => (r.new_workspace_month_usd > r.max_workspace_month_usd ? [{ path: "new_workspace_month_usd", message: "A new workspace cannot start with more than the most a workspace may spend." }] : []),
+  }),
+  service_prices: define({ label: "Service prices", about: "What one unit costs at services that do not report a price, such as reading a page. Counted towards the limits.", row: servicePrices, id: ["vendor", "unit"], order: ["vendor", "unit"], add: true, remove: true }),
 } satisfies Record<string, AdminTable>;
 export type AdminTableName = keyof typeof ADMIN_TABLES;
 export const AdminTableName = z.enum(Object.keys(ADMIN_TABLES) as [AdminTableName, ...AdminTableName[]]);

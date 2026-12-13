@@ -1,5 +1,5 @@
 import "server-only";
-import type { Platform } from "@marketone/core";
+import type { PlainStatus, Platform } from "@marketone/core";
 import type { Json } from "@marketone/core/db";
 import { send } from "@/inngest/client.ts";
 import { routes } from "@/lib/routes.ts";
@@ -8,6 +8,7 @@ import { must, ok, serviceDb } from "@/server/db.ts";
 import { UserError } from "@/server/errors.ts";
 import { notify } from "@/server/notify.ts";
 import { progress } from "@/server/progress.ts";
+import { dropFromPlan } from "@/server/plan/without.ts";
 import { reportError } from "@/server/report.ts";
 import { decide, type Makers } from "./decide.ts";
 import { createPaused, launchFor, switchOn, writePlan, type Launch, type Outcome } from "./engine.ts";
@@ -15,11 +16,12 @@ import { buildSpec, loadLaunch, mediaUrls, nothingLaid, platformRows, type Laid,
 import type { RunRef } from "./ledger.ts";
 import { money, roundMoney } from "./budgets.ts";
 import { CAN_PUBLISH, check, isReady, openRun, stateOf, type RunRow } from "./preflight.ts";
-import { follow, settlePlatform } from "./follow.ts";
+import { follow, settleCampaign, settlePlatform } from "./follow.ts";
 import { makersFor } from "./makers.ts";
-import { claimFix, finishFix, prepareOffers, rejectionsOf, releaseFix } from "./rejection.ts";
+import { outcomeWords, type Outcome as Came } from "./outcome.ts";
+import { claimFix, finishFix, prepareOffers, rejectionsOf, releaseFix, setRejection, settleReplaced } from "./rejection.ts";
 import type { PreflightState } from "./types.ts";
-import { isFinal, plainFailure } from "./words.ts";
+import { isFinal, plainFailure, SETTLED } from "./words.ts";
 
 export const refOf = (run: Pick<RunRow, "id" | "workspace_id" | "campaign_id">): RunRef => ({ workspaceId: run.workspace_id, campaignId: run.campaign_id, runId: run.id });
 export const loadRun = async (ref: RunRef): Promise<RunRow> => must(await serviceDb().from("publish_runs").select("*").eq("id", ref.runId).eq("workspace_id", ref.workspaceId).eq("campaign_id", ref.campaignId).single());
@@ -110,6 +112,8 @@ async function commit(data: LaunchData, s: PreflightState): Promise<void> {
   if (s.excluded.length) {
     ok(await db.from("campaign_platforms").update({ status: "excluded", updated_at: new Date().toISOString() }).eq("campaign_id", campaign.id).in("platform", s.excluded).in("status", ["planned", "failed"]));
     ok(await db.from("budget_allocations").update({ daily_budget: 0, updated_at: new Date().toISOString() }).eq("campaign_id", campaign.id).in("platform", s.excluded));
+    // Its budget went to the others, and the plan should say so. A launch never waits for that
+    await dropFromPlan({ workspaceId: campaign.workspace_id, campaignId: campaign.id, platforms: s.excluded }).catch((e: unknown) => reportError(e, "publish plan without", { campaignId: campaign.id }));
   }
   // The text people see in the app is the text that runs
   for (const ad of data.ads) {
@@ -162,6 +166,8 @@ async function attempt(ref: RunRef, platform: Platform, work: (l: Launch) => Pro
 async function submitted(ref: RunRef, platform: Platform): Promise<null> {
   const name = (await platformRows()).find((p) => p.key === platform)?.name ?? platform;
   ok(await serviceDb().from("campaign_platforms").update({ status: "in_review", error: null, updated_at: new Date().toISOString() }).eq("campaign_id", ref.campaignId).eq("platform", platform).in("status", ["planned", "publishing", "failed"]));
+  const run = await loadRun(ref);
+  if (stateOf(run)?.kind === "added") await settleReplaced(ref.campaignId, run.ad_ids, platform);
   await progress({ workspaceId: ref.workspaceId, subject: { type: "campaign", id: ref.campaignId }, step: `publish.${platform}`, label: `${name} is reviewing the ads`, detail: { platform, runId: ref.runId } });
   return null;
 }
@@ -169,9 +175,12 @@ async function submitted(ref: RunRef, platform: Platform): Promise<null> {
 async function failPlatform(steps: Steps, ref: RunRef, platform: Platform, error: string, key: string): Promise<PlatformOutcome> {
   await steps.run(`${key}-failed`, async () => {
     const db = serviceDb(), name = (await platformRows()).find((p) => p.key === platform)?.name ?? platform;
-    if (stateOf(await loadRun(ref))?.kind === "added") {
+    const run = await loadRun(ref);
+    if (stateOf(run)?.kind === "added") {
+      await settleReplaced(ref.campaignId, run.ad_ids, platform, error);
+      const { status } = must(await db.from("campaigns").select("status").eq("id", ref.campaignId).single());
       await progress({ workspaceId: ref.workspaceId, subject: { type: "campaign", id: ref.campaignId }, step: `publish.${platform}`, label: `${name} did not accept the new ad`, status: "failed", detail: { platform, runId: ref.runId, message: error } });
-      await notify({ workspaceId: ref.workspaceId, kind: "publish_failed", title: `${name} did not accept the new ad`, body: `${error} The rest of the campaign keeps running.`, href: routes.publish(ref.campaignId), dedupeKey: `publish-failed:${ref.runId}:${platform}` });
+      await notify({ workspaceId: ref.workspaceId, kind: "publish_failed", title: `${name} did not accept the new ad`, body: status === "live" ? `${error} The rest of the campaign keeps running.` : `${error} Nothing is spending on ${name}.`, href: routes.publish(ref.campaignId), dedupeKey: `publish-failed:${ref.runId}:${platform}` });
       return null;
     }
     ok(await db.from("campaign_platforms").update({ status: "failed", error, updated_at: new Date().toISOString() }).eq("campaign_id", ref.campaignId).eq("platform", platform).neq("status", "live"));
@@ -184,26 +193,35 @@ async function failPlatform(steps: Steps, ref: RunRef, platform: Platform, error
   return { platform, ok: false, error };
 }
 
-/** Closes the run and the campaign's own status, and tells people once. Safe to call after a retry too. */
+/** Closes the run and the campaign's own status, and tells people once what came of it. Safe to call after a retry too. */
 export async function finishRun(ref: RunRef): Promise<{ status: string }> {
-  const db = serviceDb(), run = await loadRun(ref);
+  const db = serviceDb(), run = await loadRun(ref), added = stateOf(run)?.kind === "added";
   const platforms = run.platforms as Platform[];
-  const [steps, campaign, rows] = await Promise.all([
-    db.from("publish_steps").select("platform, status").eq("run_id", ref.runId).then(must), db.from("campaigns").select("name, status").eq("id", ref.campaignId).single().then(must), platformRows(),
-  ]);
+  const steps = must(await db.from("publish_steps").select("platform, status").eq("run_id", ref.runId));
   const done = platforms.filter((p) => { const own = steps.filter((s) => s.platform === p); return own.length > 0 && own.every((s) => s.status === "done" || s.status === "skipped"); });
   const status = done.length === platforms.length ? "done" : done.length ? "partial" : "failed";
   ok(await db.from("publish_runs").update({ status, finished_at: new Date().toISOString() }).eq("id", ref.runId));
-  const names = (list: Platform[]) => new Intl.ListFormat("en", { type: "conjunction" }).format(list.map((p) => rows.find((r) => r.key === p)?.name ?? p));
-  if (status === "failed" && campaign.status === "publishing") {
-    const alive = must(await db.from("platform_entities").select("id").eq("campaign_id", ref.campaignId).eq("level", "ad").not("plain_status", "in", "(created,error)").limit(1)).length > 0;
-    if (!alive) ok(await db.from("campaigns").update({ status: "failed", error: "No platform accepted the campaign. Nothing is spending." }).eq("id", ref.campaignId).eq("status", "publishing"));
-  }
-  await progress({ workspaceId: ref.workspaceId, subject: { type: "campaign", id: ref.campaignId }, step: "publish", label: done.length ? `Published on ${names(done)}` : "Nothing was published", status: done.length ? "done" : "failed", detail: { runId: ref.runId, status } });
-  const extra = stateOf(run)?.kind === "added" ? must(await db.from("ads").select("name").in("id", run.ad_ids))[0]?.name : null;
-  if (done.length) await notify({ workspaceId: ref.workspaceId, kind: "published", title: extra ? `"${extra}" was added to ${campaign.name}` : `${campaign.name} is published`, body: `It is on ${names(done)}.${status === "partial" ? ` ${names(platforms.filter((p) => !done.includes(p)))} needs another try.` : ""}`, href: routes.publish(ref.campaignId), dedupeKey: `published:${ref.runId}` });
+  if (added) for (const p of platforms) await settlePlatform(ref.workspaceId, ref.campaignId, p);
+  await settleCampaign(ref.workspaceId, ref.campaignId);
+
+  const [campaign, came, ads] = await Promise.all([db.from("campaigns").select("name").eq("id", ref.campaignId).single().then(must), standing(ref, run.ad_ids, platforms, done), added ? db.from("ads").select("name").in("id", run.ad_ids).then(must) : []]);
+  const { label, good, notice } = outcomeWords(campaign.name, ads.map((a) => a.name), came);
+  await progress({ workspaceId: ref.workspaceId, subject: { type: "campaign", id: ref.campaignId }, step: "publish", label, status: good ? "done" : "failed", detail: { runId: ref.runId, status } });
+  if (notice) await notify({ workspaceId: ref.workspaceId, kind: good ? "published" : "publish_failed", title: notice.title, body: notice.body, href: routes.publish(ref.campaignId), dedupeKey: `${notice.key}:${ref.runId}` });
   await audit({ workspaceId: ref.workspaceId, actorId: run.requested_by, action: "publish.finished", targetType: "campaign", targetId: ref.campaignId, detail: { runId: ref.runId, status, platforms: done, daily: stateOf(run) ? money(stateOf(run)!.dailyTotal, stateOf(run)!.currency) : null } });
   return { status };
+}
+
+/** Where the ads of one run stand on each platform, by the platform's name. Having been created there does not mean that any of them runs. */
+async function standing(ref: RunRef, adIds: string[], platforms: Platform[], done: Platform[]): Promise<Came> {
+  const [rows, entities] = await Promise.all([platformRows(), serviceDb().from("platform_entities").select("platform, plain_status").eq("campaign_id", ref.campaignId).eq("level", "ad").in("ad_id", adIds).then(must)]);
+  const out: Came = { on: [], waiting: [], down: [], failed: [] };
+  for (const p of platforms) {
+    const own = entities.filter((e) => e.platform === p).map((e) => e.plain_status as PlainStatus), name = rows.find((r) => r.key === p)?.name ?? p;
+    const at = !done.includes(p) ? "failed" : own.some((s) => SETTLED.has(s) && s !== "rejected" && s !== "error") ? "on" : own.some((s) => !SETTLED.has(s)) ? "waiting" : "down";
+    out[at].push(name);
+  }
+  return out;
 }
 
 /** The whole launch: every platform side by side, then the summary. */
@@ -219,7 +237,7 @@ export async function publishRun(steps: Steps, ref: RunRef): Promise<{ status: s
 /** Swaps a rejected ad for its replacement on one platform. The campaign, audience and every other ad stay as they are. */
 export async function applyFix(steps: Steps, ref: RunRef, i: { platform: Platform; rejectedAdId: string; replacementAdId: string }, makers?: Makers): Promise<PlatformOutcome> {
   const { platform, replacementAdId } = i, key = `fix-${platform}`;
-  const back = async (error: string): Promise<PlatformOutcome> => { await steps.run(`${key}-back`, async () => { await releaseFix(ref, i, error); return null; }); return { platform, ok: false, error }; };
+  const back = async (error: string): Promise<PlatformOutcome> => { await steps.run(`${key}-back`, async () => { await dropFix(ref, i, error); return null; }); return { platform, ok: false, error }; };
   const wrong = await steps.run(`${key}-check`, async () => {
     try { await claimFix(ref, i); return await fitAd(ref, platform, replacementAdId, makers); }
     catch (e) { if (e instanceof UserError) return e.message; throw e; }
@@ -232,7 +250,14 @@ export async function applyFix(steps: Steps, ref: RunRef, i: { platform: Platfor
   if (!on.ok) return back(on.error);
   await steps.run(`${key}-swapped`, async () => { await finishFix(ref, i); await settlePlatform(ref.workspaceId, ref.campaignId, platform); return null; });
   await watch(steps, ref, platform, key);
+  await steps.run(`${key}-settled`, async () => { await settleCampaign(ref.workspaceId, ref.campaignId); return null; });
   return { platform, ok: true, error: null };
+}
+
+/** The swap did not work out: the offer is back, and a campaign with nothing else running waits for the person again. */
+export async function dropFix(ref: RunRef, i: { platform: Platform; rejectedAdId: string }, error: string): Promise<void> {
+  await releaseFix(ref, i, error);
+  await settleCampaign(ref.workspaceId, ref.campaignId);
 }
 
 /** Runs the check for one more ad and adds its fixes to the run. Gives back the first problem only a person can solve. */
@@ -278,10 +303,12 @@ export async function retryRun(steps: Steps, ref: RunRef, platform: Platform): P
 
 /** Marks what a crashed job left half way, so the screen offers a retry instead of waiting for ever. */
 export async function abandonRun(ref: RunRef, message: string): Promise<void> {
-  const db = serviceDb();
+  const db = serviceDb(), run = await loadRun(ref);
+  for (const r of rejectionsOf(run)) if (r.status === "replacing") await setRejection(run.id, r.adId, r.platform, { status: "open", replacedBy: null, error: message }, "replacing");
+  for (const p of stateOf(run)?.kind === "added" ? (run.platforms as Platform[]) : []) await settleReplaced(ref.campaignId, run.ad_ids, p, message);
   ok(await db.from("campaign_platforms").update({ status: "failed", error: message, updated_at: new Date().toISOString() }).eq("campaign_id", ref.campaignId).eq("status", "publishing"));
   ok(await db.from("publish_steps").update({ status: "failed", error_plain: message, finished_at: new Date().toISOString() }).eq("run_id", ref.runId).eq("status", "running"));
-  const platforms = must(await db.from("campaign_platforms").select("platform, status").eq("campaign_id", ref.campaignId).in("status", ["in_review", "live"]));
+  const platforms = must(await db.from("campaign_platforms").select("platform, status").eq("campaign_id", ref.campaignId).in("status", ["in_review", "live", "failed"]));
   for (const p of platforms) await settlePlatform(ref.workspaceId, ref.campaignId, p.platform as Platform);
   await finishRun(ref);
 }

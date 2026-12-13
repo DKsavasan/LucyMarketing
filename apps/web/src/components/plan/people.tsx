@@ -82,7 +82,7 @@ export function People({ editor, personas, editable }: { editor: PlanEditor; per
           return <Person key={id} id={id} group={g} editor={editor} editable={editable} solo={n === 1} onOpen={() => setOpen(id)} />;
         })}
       </div>
-      <Notes editor={editor} place="people" className="mt-5" />
+      <Notes editor={editor} place="people" editable={editable} className="mt-5" />
       {at >= 0 && !editable && <PersonRead group={plan.groups[at]!} onClose={() => setOpen(null)} />}
       {at >= 0 && editable && <PersonSheet key={open} editor={editor} group={plan.groups[at]!} id={open!} removable={n > 1} onClose={() => setOpen(null)} />}
     </section>

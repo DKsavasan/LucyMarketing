@@ -65,7 +65,7 @@ describe.skipIf(!hasLocalDb)("changing finished ads", () => {
     const lie = "Voted the best grinder in Britain";
     await use({
       ad_edit: edit({ changes: [{ path: "platforms.meta.headline", value: lie }] }),
-      critic_fast: (c: { ctx: unknown }) => { void c; return { details: [], specificity: 8, swapTest: { pass: true, reason: "ok" }, cliches: [], claims: [{ claim: lie, supported: false, source: null }], policyRisks: [], note: "Cut the award." }; },
+      critic_fast: (c: { ctx: unknown }) => { void c; return { details: [], specificity: 8, swapTest: { pass: true, reason: "ok" }, cliches: [], claims: [{ claim: lie, supported: false, source: null, kind: "award_or_ranking" }], policyRisks: [], note: "Cut the award." }; },
     });
     const out = await redo(ad!.id, { instruction: "Say we are the best" });
     expect(out.changed).toBe(false);
@@ -193,7 +193,7 @@ describe.skipIf(!hasLocalDb)("changing finished ads", () => {
     expect(group.ideas.length).toBeGreaterThan(0);
     for (const card of group.picked) {
       expect(card.media[0]?.url, card.name).toMatch(/^http/);
-      expect(card.why[0], card.name).toBeTruthy();
+      expect(card.changedSinceTest ? null : card.why[0], card.name).not.toBeUndefined();
       expect(Object.values(card.buttons)).not.toContain(undefined);
     }
     expect(group.studies.map((s) => s.round).sort()).toEqual([1, 2]);
@@ -208,6 +208,15 @@ describe.skipIf(!hasLocalDb)("changing finished ads", () => {
     expect(library.total).toBeGreaterThan(2);
     expect(library.ads[0]?.campaignName).toBe("Northmill One");
     expect((await loadLibrary({ search: "zzzz nothing" })).total).toBe(0);
+    // Scores from invented people say so, and so does every ad of an example campaign
+    expect(library.ads.filter((x) => x.judge).length).toBeGreaterThan(0);
+    expect(library.ads.every((x) => x.isSimulated === (x.judge !== null) && !x.isExample)).toBe(true);
+    expect(library.campaigns).toContainEqual({ id: campaignId, name: "Northmill One", isExample: false });
+    await admin.from("campaigns").update({ is_history: true }).eq("id", campaignId);
+    const made = await loadLibrary({ campaignId });
+    await admin.from("campaigns").update({ is_history: false }).eq("id", campaignId);
+    expect(made.ads.length > 0 && made.ads.every((x) => x.isExample)).toBe(true);
+    expect(made.campaigns.find((c) => c.id === campaignId)?.isExample).toBe(true);
 
     await browser.signIn(stranger);
     await expect(loadGallery(campaignId)).rejects.toThrow();

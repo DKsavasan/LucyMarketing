@@ -1,14 +1,7 @@
 "use server";
 import { z } from "zod";
 import { Platform } from "@marketone/core";
-import { send } from "@/inngest/client.ts";
 import { action, UserError } from "@/server/action.ts";
-import { modeFor } from "@/server/connectors.ts";
-import { must } from "@/server/db.ts";
-import { notify } from "@/server/notify.ts";
-import { reportError } from "@/server/report.ts";
-import { routes } from "@/lib/routes.ts";
-import { platformRows } from "./budgets.ts";
 import { chooseOnAccount, connectDemoAccount, disconnectAccount, ownConnection, saveProgress, setupGuide } from "./connections.ts";
 
 const platform = Platform;
@@ -37,13 +30,8 @@ export const skipPlatform = action({ name: "connection.skip", input: z.object({ 
 });
 
 /** Signs in to a sample account. Also used to reconnect: the same account comes back with a new token and everything chosen before. */
-export const connectDemo = action({ name: "connection.connect", input: z.object({ platform }), minRole: "admin", limit: { max: 40, seconds: 600 } }, async (i, { db, workspace, brand, user }) => {
+export const connectDemo = action({ name: "connection.connect", input: z.object({ platform }), minRole: "admin", limit: { max: 40, seconds: 600 } }, async (i, { workspace, brand, user }) => {
   const row = await connectDemoAccount(workspace, brand, i.platform, user.id);
-  const name = (await platformRows()).find((p) => p.key === i.platform)?.name ?? i.platform;
-  await notify({ workspaceId: workspace.id, kind: "connected", title: `${name} is connected`, body: `Sample account: ${row.account_name}.`, href: routes.connections, dedupeKey: `connected:${row.id}:${row.connected_at.slice(0, 10)}` });
-  // An established sample account comes with past campaigns, so Results is not empty on the first visit. Made once per workspace
-  const { history_seeded } = must(await db.from("demo_settings").select("history_seeded").eq("workspace_id", workspace.id).maybeSingle());
-  if (brand && !history_seeded && modeFor(workspace, i.platform) === "demo") await send("demo/history.requested", { workspaceId: workspace.id, brandId: brand.id }, { id: `demo-history:${workspace.id}` }).catch((e) => reportError(e, "demo history"));
   return { connectionId: row.id };
 });
 

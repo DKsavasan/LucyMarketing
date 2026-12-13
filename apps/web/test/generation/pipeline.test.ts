@@ -5,6 +5,7 @@ import { graphemeLength, type AdCopy } from "@marketone/core";
 import { admin, hasLocalDb, makePerson, removePeople, type Person } from "../support/db.ts";
 import { redoAd } from "@/server/generation/edit.ts";
 import { rehearsal } from "@/server/generation/rehearsal.ts";
+import { STOPPED } from "@/server/generation/stalled.ts";
 import { base, goodPicture, goodText, resetAnswers } from "./answers.ts";
 import { answers, campaignJob, stateOf } from "./campaign.ts";
 import { Runner } from "./runner.ts";
@@ -96,7 +97,9 @@ describe.skipIf(!hasLocalDb)("a whole campaign", () => {
     const made = s.ads.filter((a) => a.status !== "archived").length;
     expect(b.calls.filter((c) => c.promptKey === "copy")).toHaveLength(made);
     expect(b.sent.filter((x) => x.task === "image_final")).toHaveLength(made + 1);
-    expect(b.calls.some((c) => c.promptKey === "visual_spec" && c.vars.note?.includes("The dial has moved"))).toBe(true);
+    expect(b.calls.some((c) => c.promptKey === "image_prompt" && c.vars.note?.includes("The dial has moved"))).toBe(true);
+    // The plan of the picture was fine, so it is not paid for again
+    expect(b.calls.filter((c) => c.promptKey === "visual_spec")).toHaveLength(s.ads.length);
   }, 120_000);
 
   it("brings the plain version back when a bolder rewrite turns out untrue", async () => {
@@ -104,7 +107,7 @@ describe.skipIf(!hasLocalDb)("a whole campaign", () => {
     ok(await admin.from("workspaces").update({ settings: { generation: { sparePerGroup: 0, earlyPerGroup: 0 } } }).eq("id", me.workspaceId));
     let looks = 0;
     const b = await bench(me.workspaceId, await answers({
-      critic: (c: { task: string }) => (c.task !== "critic" ? { ...goodPicture, ...goodText } : looks++ === 0 ? { ...goodPicture, ...goodText, swapTest: { pass: false, reason: "Any grinder could say this." } } : { ...goodPicture, ...goodText, claims: [{ claim: "The quietest grinder ever made", supported: false, source: null }] }),
+      critic: (c: { task: string }) => (c.task !== "critic" ? { ...goodPicture, ...goodText } : looks++ === 0 ? { ...goodPicture, ...goodText, swapTest: { pass: false, reason: "Any grinder could say this." } } : { ...goodPicture, ...goodText, claims: [{ claim: "The quietest grinder ever made", supported: false, source: null, kind: "award_or_ranking" }] }),
       copy: (c: { vars: Record<string, string> }) => { const made = (base.copy as (c: unknown) => { overlay: { sub: string } })(c); return c.vars.note === "None." ? made : { ...made, overlay: { ...made.overlay, sub: "The quietest grinder ever made" } }; },
     }));
     const runner = new Runner();
@@ -140,7 +143,7 @@ describe.skipIf(!hasLocalDb)("a whole campaign", () => {
     const { campaignId } = await makeCampaign(shop, { platforms: { meta: ["image"] }, adsPerGroup: 2 });
     const { workspaceId } = me;
     ok(await admin.from("workspaces").update({ settings: { generation: { sparePerGroup: 0 } } }).eq("id", workspaceId));
-    const lie = { ...goodText, claims: [{ claim: "Voted best in Britain", supported: false, source: null }], note: "Cut the award." };
+    const lie = { ...goodText, claims: [{ claim: "Voted best in Britain", supported: false, source: null, kind: "award_or_ranking" }], note: "Cut the award." };
     let liar: string | null = null;
     const isLiar = (c: { ctx: { adId?: string | null } }) => { liar ??= c.ctx.adId ?? null; return c.ctx.adId === liar; };
     const b = await bench(workspaceId, await answers({ critic_fast: (c: { ctx: { adId?: string | null } }) => (isLiar(c) ? lie : goodText), critic: (c: { task: string; ctx: { adId?: string | null } }) => (c.task === "critic" && isLiar(c) ? { ...goodPicture, ...lie } : { ...goodPicture, ...goodText }) }));
@@ -171,6 +174,12 @@ describe.skipIf(!hasLocalDb)("a whole campaign", () => {
       expect(s.assets.some((a) => a.ad_id === ad.id && ["image", "carousel_frame"].includes(a.kind) && a.status === "ready")).toBe(true);
     }
     const ad = s.ads.find((a) => a.status === "ready" && a.format !== "video")!;
+    // Still no credit: the ad keeps the photo it has, however often this is tried
+    for (const key of ["still-out-1", "still-out-2"]) {
+      const again = await new Runner().run((steps) => redoAd(b.deps, steps, { workspaceId: me.workspaceId, campaignId, adId: ad.id, instruction: null, asNewVersion: false, hookOnly: false, key }));
+      expect(again).toMatchObject({ changed: false, adId: ad.id });
+      expect(must(await admin.from("ads").select("status, error").eq("id", ad.id).single())).toEqual({ status: "ready", error: ad.error });
+    }
     b.refuse.reason = null;
     const later = new Runner();
     const redone = await later.run((steps) => redoAd(b.deps, steps, { workspaceId: me.workspaceId, campaignId, adId: ad.id, instruction: null, asNewVersion: false, hookOnly: false, key: "retry-1" }));
@@ -213,7 +222,7 @@ describe.skipIf(!hasLocalDb)("a whole campaign", () => {
     const out = await runner.run(campaignJob(runner, b.deps, { workspaceId: me.workspaceId, campaignId }, (crew) => ({ ...crew, build: (id) => { first ??= id; return id === first ? Promise.reject(new Error("the process was killed")) : crew.build(id); } })));
     const s = await stateOf(campaignId);
     expect(out.ready).toBe(2);
-    expect(s.ads.find((a) => a.id === first)).toMatchObject({ status: "failed", error: "This ad could not be finished." });
+    expect(s.ads.find((a) => a.id === first)).toMatchObject({ status: "failed", error: STOPPED });
     expect(s.campaign.status).toBe("review");
   }, 120_000);
 

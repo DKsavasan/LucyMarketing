@@ -14,10 +14,11 @@ import { setAdPaused, setDailyBudget } from "@/server/publish/entities.ts";
 import { autopilotRefusal, usedToday } from "./autopilot.ts";
 import { allocationsOf, type ActionPlan, type Ctx } from "./action-plan.ts";
 import { changeBudget } from "./budget-math.ts";
-import { minimumBudget } from "./minimums.ts";
+import { accountMinimum } from "./minimums.ts";
 import { rateOn, workspaceRow } from "./reference.ts";
 import { planMerge, planSplit, startSplit } from "./regroup.ts";
 import { asJson, sum } from "./util.ts";
+import { dropSpendingPlan, startSpendingPlan } from "./spending-plan.ts";
 import { readUndo, type UndoStep } from "./undo.ts";
 import { z } from "zod";
 
@@ -48,7 +49,7 @@ export async function planAction(ctx: Ctx, payload: ActionPayload): Promise<Acti
     case "move_budget": {
       const rows = await allocationsOf(ctx.campaignId), today = (await workspaceNow(ctx.workspaceId)).toISOString().slice(0, 10);
       const amount = await toCampaignCurrency(ctx, payload.amountPerDay, today);
-      const change = async (side: { platform: Platform; groupId?: string | null }, delta: number) => changeBudget(rows, { ...side, delta, currency: ctx.campaignCurrency, minPerGroup: delta < 0 ? await minimumBudget(side.platform, ctx.campaignCurrency, today) : 0 });
+      const change = async (side: { platform: Platform; groupId?: string | null }, delta: number) => changeBudget(rows, { ...side, delta, currency: ctx.campaignCurrency, minPerGroup: delta < 0 ? await accountMinimum(ctx.workspaceId, side.platform, ctx.campaignCurrency, today) : 0 });
       const down = await change(payload.from, -amount), up = await change(payload.to, amount);
       if (!down || !up) throw new UserError(`The budgets have changed since this was suggested, so ${formatMoney(payload.amountPerDay, ctx.currency)} a day can no longer be moved.`);
       return both(ctx, [...down, ...up]);
@@ -57,7 +58,7 @@ export async function planAction(ctx: Ctx, payload: ActionPayload): Promise<Acti
       const rows = await allocationsOf(ctx.campaignId), today = (await workspaceNow(ctx.workspaceId)).toISOString().slice(0, 10);
       const target = await toCampaignCurrency(ctx, payload.dailyBudget, today);
       const now = sum(rows.filter((r) => r.platform === payload.platform && (!payload.groupId || r.groupId === payload.groupId)).map((r) => r.daily));
-      const changes = changeBudget(rows, { platform: payload.platform, groupId: payload.groupId, delta: target - now, currency: ctx.campaignCurrency, minPerGroup: await minimumBudget(payload.platform, ctx.campaignCurrency, today) });
+      const changes = changeBudget(rows, { platform: payload.platform, groupId: payload.groupId, delta: target - now, currency: ctx.campaignCurrency, minPerGroup: await accountMinimum(ctx.workspaceId, payload.platform, ctx.campaignCurrency, today) });
       if (!changes) throw new UserError(`That budget is below what ${payload.platform} accepts for each audience.`);
       return both(ctx, changes);
     }
@@ -175,6 +176,7 @@ export async function applyAction(i: { workspaceId: string; actionId: string; by
   if (claimed.length === 0) return result("skipped", "This has already been dealt with.");
 
   await runSteps(ctx, plan.forward, i.by);
+  if (payload.type === "set_budget") await startSpendingPlan({ workspaceId: i.workspaceId, campaignId: ctx.campaignId, changeId: row.id });
   await startWork(ctx, payload, plan);
 
   const now = await workspaceNow(i.workspaceId);
@@ -198,7 +200,9 @@ export async function undoAction(i: { workspaceId: string; actionId: string; act
   if (row.status === "undone") return result("skipped", "This has already been undone.");
   const undo = readUndo(row.undo);
   if (row.status !== "applied" || !undo) return result("skipped", "There is nothing to undo here.");
-  await runSteps(await contextFor(row), undo.steps, "user");
+  const ctx = await contextFor(row);
+  await runSteps(ctx, undo.steps, "user");
+  await dropSpendingPlan({ workspaceId: i.workspaceId, campaignId: ctx.campaignId, changeId: row.id });
   ok(await db.from("suggested_actions").update({ status: "undone", undone_at: (await workspaceNow(i.workspaceId)).toISOString() }).eq("id", row.id).eq("status", "applied"));
   await audit({ workspaceId: i.workspaceId, actor: "user", actorId: i.actorId ?? null, action: "results.action_undone", targetType: "action", targetId: row.id, detail: asJson({ label: row.label, steps: undo.steps }) });
   return { status: "applied", message: null, campaignId: row.campaign_id };
@@ -213,7 +217,8 @@ export async function markFailed(i: { workspaceId: string; actionId: string; by:
   const current = await read(i.workspaceId, i.actionId);
   if (current.status !== "applying") return message;
   const undo = readUndo(current.undo);
-  const reverted = undo ? await putBack(await contextFor(current), undo.steps) : true;
+  const ctx = await contextFor(current), reverted = undo ? await putBack(ctx, undo.steps) : true;
+  if (reverted && ctx.campaignId) await dropSpendingPlan({ workspaceId: i.workspaceId, campaignId: ctx.campaignId, changeId: i.actionId }).catch((e: unknown) => reportError(e, "put back a failed action", { workspaceId: i.workspaceId }));
   if (!reverted) message += " Part of the change is still in place. Check the budgets and ads of this campaign.";
   const rows = must(await serviceDb().from("suggested_actions").update({ status: "failed", error: message, ...(reverted ? { undo: null } : {}) }).eq("workspace_id", i.workspaceId).eq("id", i.actionId).eq("status", "applying").select("label, campaign_id"));
   const row = rows[0];

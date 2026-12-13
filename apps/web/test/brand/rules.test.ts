@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { whatItBuys, type PlatformCost } from "@/server/brand/budgets.ts";
+import { roundSteps, whatItBuys, type PlatformCost } from "@/server/brand/budgets.ts";
 import { applies } from "@/server/brand/connections.ts";
 import { correctionsOf, withCorrection, withoutCorrection, withScraped } from "@/server/brand/corrections.ts";
 import { firstLook, fontName, nameFrom, toHex } from "@/server/brand/first-look.ts";
@@ -9,7 +9,8 @@ import { isOwnSite } from "@/server/brand/competitors.ts";
 import { withKnownNumbers } from "@/server/brand/market.ts";
 import { rankPlatforms } from "@/server/brand/recommend.ts";
 import { inChunks, isSupported, readable, tidyMarkdown } from "@/server/brand/text.ts";
-import { cleanUrl, publicSiteUrl, sameSite } from "@/server/brand/urls.ts";
+import { plainPick } from "@/server/brand/pages.ts";
+import { cleanUrl, pageKey, publicSiteUrl, sameSite } from "@/server/brand/urls.ts";
 import type { BrandRow } from "@/server/brand/store.ts";
 
 describe("evidence", () => {
@@ -30,6 +31,10 @@ describe("addresses", () => {
   it("gives one spelling per page", () => {
     expect(cleanUrl("https://shop.com/a/?utm_source=x&b=2#top")).toBe("https://shop.com/a?b=2");
     expect([sameSite("https://www.shop.com", "https://shop.com/x"), sameSite("https://blog.shop.com", "https://shop.com"), sameSite("https://myshop.com", "https://shop.com")]).toEqual([true, true, false]);
+  });
+  it("knows a page under its www address, so the home page is not read twice", () => {
+    expect([pageKey("http://www.shop.com/"), pageKey("https://www.shop.com/a/?b=2")]).toEqual([pageKey("https://shop.com"), pageKey("https://shop.com/a?b=2")]);
+    expect(plainPick(["https://www.shop.com/", "https://www.shop.com/a"], "https://shop.com").map((p) => p.url)).toEqual(["https://www.shop.com/a"]);
   });
   it("accepts what people type and refuses what we must not open", async () => {
     expect(await publicSiteUrl(" Shop.com/ ")).toBe("https://shop.com");
@@ -53,9 +58,16 @@ describe("products", () => {
   it("takes exact prices from the page's code and adds what only the text says", () => {
     const [bottle] = structuredProducts([{ title: "Bottle", url: "https://s.com/b", variants: [{ price: { amount: 30, currency: "usd", formatted: "$30.00" } }, { price: { amount: 40, currency: "usd", formatted: "$40.00" } }] }], "https://s.com/b");
     expect(bottle).toMatchObject({ price: 30, currency: "USD", priceText: "from $30.00" });
+    const priced = (currency: string, formatted: string | null, amount = 105) => structuredProducts([{ title: "Lamp", variants: [{ price: { amount, currency, formatted } }] }], "https://s.com/l")[0]!.priceText;
+    expect([priced("GBP", "105.00 GBP"), priced("EUR", null, 12.5), priced("GBP", "£105.00"), priced("USD", "$40.00 a month")]).toEqual(["£105", "€12.50", "£105.00", "$40.00 a month"]);
     const written = checkedProducts({ products: [{ name: "Bottle", kind: "product", description: "Steel", price: 99, currency: "USD", priceText: "$99", url: null, category: null, features: ["Cold 24 hours"], imageUrls: [], bestSeller: true }], offers: [], terms: [] }, [{ url: "https://s.com/b", text: "Bottle. Cold 24 hours." }]);
     expect(written[0]).toMatchObject({ price: null, priceText: null, features: ["Cold 24 hours"] });
     expect(mergeProducts([bottle!], written)).toMatchObject([{ price: 30, bestSeller: true, features: ["Cold 24 hours"] }]);
+  });
+  it("keeps a name that had a badge stuck to it, and drops one that is not there", () => {
+    const p = (name: string) => ({ name, kind: "product" as const, description: null, price: null, currency: null, priceText: null, url: null, category: null, features: [], imageUrls: [], bestSeller: false });
+    const text = "## [Garden Shears Lleft-handed](https://s.com/gs)";
+    expect(checkedProducts({ products: [p("Garden Shears left-handed"), p("Garden Shears right-handed"), p("Shears Garden")], offers: [], terms: [] }, [{ url: "https://s.com", text }]).map((x) => x.name)).toEqual(["Garden Shears left-handed"]);
   });
 });
 
@@ -86,10 +98,15 @@ describe("edits on top of the website", () => {
 
 describe("budgets, platforms and setup steps", () => {
   const costs: PlatformCost[] = [{ platform: "meta", name: "Meta", perAudience: 30 }, { platform: "reddit", name: "Reddit", perAudience: 150 }, { platform: "tiktok", name: "TikTok", perAudience: 600 }];
-  it.each([[20, 1, /short test on Meta/], [50, 1, /one audience/], [400, 2, /2 platforms properly, such as Meta and Reddit/], [5000, 3, /all 3 platforms/]])("%d a month buys %d platforms", (amount, count, text) => {
+  it.each([[20, 1, /short test on Meta/], [50, 1, /one group of people/], [400, 2, /2 platforms, such as Meta and Reddit/], [5000, 3, /all 3 platforms/]])("%d a month buys %d platforms", (amount, count, text) => {
     const r = whatItBuys(amount, costs, ["meta", "reddit", "tiktok"]);
     expect(r.platforms).toHaveLength(count);
     expect(r.buys).toMatch(text);
+  });
+  it("names amounts a person would say, in any currency", () => {
+    expect(roundSteps([1.5, 3.9, 7.7, 15.4, 38.5])).toEqual([2, 5, 10, 20, 50]);
+    expect(roundSteps([300, 750, 1500, 3000, 7500])).toEqual([200, 1000, 2000, 5000, 10000]);
+    expect(roundSteps([1, 1, 1])).toEqual([1, 2, 5]);
   });
   it("puts platforms first where the buyers are", () => {
     const platforms = [{ key: "meta", name: "Meta", feed_style: "feed" }, { key: "tiktok", name: "TikTok", feed_style: "vertical_video" }, { key: "reddit", name: "Reddit", feed_style: "thread" }];

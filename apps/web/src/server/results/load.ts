@@ -1,7 +1,7 @@
 import "server-only";
 import {
   addDays, aggregate, AutopilotSettings, dateInZone, dateRange, divide, formatMoney, formatNumber, funnel, labelPlatforms, pace, parseInsightRules, PLATFORMS, previousRange, summarise, targetMetricFor, verdict,
-  type AdFormat, type DateRange, type Goal, type InsightInput, type InsightSlice, type PlainStatus, type Platform, type RangePreset, type SuccessTarget,
+  type AdFormat, type DateRange, type Goal, type InsightInput, type InsightSlice, type Pace, type PlainStatus, type Platform, type RangePreset, type SuccessTarget,
 } from "@marketone/core";
 import type { Db, Row } from "@marketone/core/db";
 import { benchmarkFor, type BenchmarkMetric } from "@marketone/simulator";
@@ -14,7 +14,7 @@ import { adCards } from "@/server/generation/views.ts";
 import { signedUrls } from "@/server/media.ts";
 import { plainWord, platformWord } from "@/server/publish/words.ts";
 import { queryMetrics, queryReach, type Dim, type MetricRow, type ReachRow, type Scope } from "./data.ts";
-import { combined, targetOf } from "./input.ts";
+import { combined, countFrom, targetOf } from "./input.ts";
 import { extrasOf, numbersOf } from "./numbers.ts";
 import type { ReachRange } from "./ranges.ts";
 import { benchmarkRows, breakdownRows, goalRows, industryRows, insightRuleRows, metricCatalog, platformRows, rateOn } from "./reference.ts";
@@ -29,8 +29,8 @@ import { columnsFor, MAX_ROWS, shownColumns, tableView } from "./view-table.ts";
 import { grainFor, trendView } from "./view-trend.ts";
 
 type Workspace = Row<"workspaces">;
-const CAMPAIGN = "id, brand_id, name, goal, status, currency, total_budget, target_cost, starts_on, ends_on, launched_at, success:plan->successTarget" as const;
-type Campaign = Pick<Row<"campaigns">, "id" | "brand_id" | "name" | "goal" | "status" | "currency" | "total_budget" | "target_cost" | "starts_on" | "ends_on" | "launched_at"> & { success: unknown };
+const CAMPAIGN = "id, brand_id, name, goal, status, currency, total_budget, target_cost, starts_on, ends_on, launched_at, is_history, advanced, success:plan->successTarget" as const;
+type Campaign = Pick<Row<"campaigns">, "id" | "brand_id" | "name" | "goal" | "status" | "currency" | "total_budget" | "target_cost" | "starts_on" | "ends_on" | "launched_at" | "is_history" | "advanced"> & { success: unknown };
 type Ad = Pick<Row<"ads">, "id" | "name" | "format" | "group_id" | "campaign_id" | "judge_score" | "judge_rank">;
 type Entity = { ad_id: string | null; group_id: string | null; campaign_id: string; platform: string; plain_status: string; platform_status?: unknown; review_reason: string | null };
 const REACH_RANGE: Partial<Record<RangePreset, ReachRange>> = { today: "today", yesterday: "yesterday", last_7: "7d", last_14: "14d", last_30: "30d", last_90: "90d", this_month: "month" };
@@ -65,14 +65,17 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
   const previous = state.compare ? previousRange(range) : null;
 
   // Results mean something else for every goal, so one view holds one goal: the one asked for, the campaign's, or the one with the most money behind it
-  const base: Scope = { workspaceId, source, platforms: state.platform ? [state.platform] : null, campaigns: null, group: null, ad: null, goal: null, format: state.format };
+  // Made-up examples stand in for results until a campaign of their own is out. From then on they only show when somebody opens one
+  const own = campaigns.filter((c) => !c.is_history), counted = own.length ? own : campaigns, leftOut = counted.length < campaigns.length, countedIds = leftOut ? counted.map((c) => c.id) : null;
+  const base: Scope = { workspaceId, source, platforms: state.platform ? [state.platform] : null, campaigns: countedIds, group: null, ad: null, goal: null, format: state.format };
   const everywhere = campaign ? [] : await queryMetrics(db, base, range, ["campaign"]);
   const spent = new Map(everywhere.map((r) => [r.campaignId, r.values.spend ?? 0]));
-  const byGoal = [...groupBy(campaigns, (c) => c.goal)].map(([key, list]) => ({ key: key as Goal, spend: sum(list.map((c) => spent.get(c.id))), list })).sort((a, b) => b.spend - a.spend || b.list.length - a.list.length);
+  const byGoal = [...groupBy(counted, (c) => c.goal)].map(([key, list]) => ({ key: key as Goal, spend: sum(list.map((c) => spent.get(c.id))), list })).sort((a, b) => b.spend - a.spend || b.list.length - a.list.length);
   const goalKey = (campaign?.goal as Goal | undefined) ?? byGoal.find((g) => g.key === state.goal)?.key ?? byGoal[0]?.key ?? state.goal ?? "sales";
   const goal = goals.find((g) => g.key === goalKey) ?? goals[0];
   if (!goal) throw new Error("The goals table is empty");
-  const inView = campaign ? [campaign] : campaigns.filter((c) => c.goal === goal.key), names = new Map(campaigns.map((c) => [c.id, c.name]));
+  const inView = campaign ? [campaign] : counted.filter((c) => c.goal === goal.key), names = new Map((campaign ? campaigns : counted).map((c) => [c.id, c.name])), ended = inView.length > 0 && inView.every((c) => c.status === "ended");
+  const restingIds = new Set((campaign ? [campaign] : counted).filter((c) => c.status === "paused" || c.status === "ended").map((c) => c.id)), paused = !ended && inView.length > 0 && inView.every((c) => restingIds.has(c.id));
   const scope: Scope = { ...base, campaigns: inView.map((c) => c.id), group: state.group, ad: state.ad };
 
   const week = addDays(today, -6), wide = { since: range.since < week ? range.since : week, until: range.until > today ? range.until : today };
@@ -80,7 +83,9 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
   const accounts = { p_workspace: workspaceId, p_source: source, p_since: range.since, p_until: range.until, p_campaigns: scope.campaigns, p_group: state.group, p_ad: state.ad };
   const needAds = kind === "ads" || level !== "workspace";
   const single = level !== "workspace";
-  const [days, before, rows, rowsBefore, lifetime, reach, pulls, slices, hours, hoursBefore, extraTotals, extraRows, ads, entities, labels, actions, changes, accountsUsed, billed] = await Promise.all([
+  // With nothing picked, a problem in any campaign belongs on the page, even when the numbers shown are for another goal
+  const narrowed = single || state.goal ? scope : { ...scope, campaigns: countedIds };
+  const [days, before, rows, rowsBefore, lifetime, reach, pulls, slices, hours, hoursBefore, extraTotals, extraRows, ads, entities, labels, actions, changes, accounted, billed, planned] = await Promise.all([
     queryMetrics(db, scope, wide, ["platform", "date"]),
     previous ? queryMetrics(db, scope, previous, ["platform", "date"]) : Promise.resolve([]),
     kind === "platforms" ? Promise.resolve([]) : kind === "campaigns" && !campaign ? Promise.resolve(everywhere.filter((r) => scope.campaigns!.includes(r.campaignId!))) : queryMetrics(db, scope, range, [dim]),
@@ -96,10 +101,13 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
     needAds ? adsIn(db, scope) : Promise.resolve([]),
     needAds ? entitiesIn(db, scope, !!platform || level === "ad") : Promise.resolve([]),
     needAds && scope.campaigns!.length ? resultsDb(db).from("result_labels").select("ad_id, label, why").in("campaign_id", scope.campaigns!).limit(1000).then(must) : Promise.resolve([]),
-    actionsView(db, scope, names), changesView(db, single ? scope : { ...scope, campaigns: null }, names, state.change),
+    actionsView(db, narrowed, names, restingIds), changesView(db, narrowed, names, state.change),
     db.from("ad_connections").select("platform, currency").eq("workspace_id", workspaceId).then(must),
     resultsRpc(db, "billed_spend_query", { ...accounts, p_platforms: scope.platforms, p_dims: kind === "platforms" ? ["platform"] : ["platform", dim] }).catch(() => []),
+    campaign || leftOut ? db.from("campaign_platforms").select("platform").in("campaign_id", inView.map((c) => c.id)).neq("status", "excluded").limit(1000).then(must) : Promise.resolve(null),
   ]);
+  // A campaign only has the platforms it runs on, however many accounts are connected. An account that only holds examples has nothing to say here either
+  const accountsUsed = planned?.length ? accounted.filter((a) => a.platform === platform || planned.some((p) => p.platform === a.platform)) : accounted;
   const site = await siteRows(db, scope, range, ads);
 
   const inRange = days.filter((d) => d.date! >= range.since && d.date! <= range.until), foreign = accountsUsed.some((a) => a.currency !== currency);
@@ -122,9 +130,11 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
   const platformRowsView = platformsBlock();
   // Every platform has to spend enough to be judged. While none has, their sum says nothing yet either
   const unproven = platformRowsView.length > 0 && platformRowsView.every((p) => p.label.label === "Learning") ? platformRowsView.length : 1, judgeMultiple = (minSpendMultiple ?? 2) * unproven;
-  const pacing = campaign && lifetime.length && campaign.total_budget && campaign.ends_on && campaign.launched_at
-    ? pace({ startsOn: later(dateInZone(new Date(campaign.launched_at), timeZone), campaign.starts_on), endsOn: campaign.ends_on, totalBudget: Number(campaign.total_budget) * ((await rateOn(campaign.currency, currency, today)) ?? 1), spent: lifetime[0]?.values.spend ?? 0, now, timeZone, tolerance: rules.params.pacing?.paceTolerance ?? 0.15 })
-    : null;
+  const ownRate = campaign ? ((await rateOn(campaign.currency, currency, today)) ?? 1) : 1;
+  const going = campaign && lifetime.length && campaign.total_budget && campaign.ends_on && campaign.launched_at
+    ? pace({ startsOn: later(dateInZone(new Date(campaign.launched_at), timeZone), campaign.starts_on), endsOn: campaign.ends_on, totalBudget: Number(campaign.total_budget) * ownRate, spent: lifetime[0]?.values.spend ?? 0, now, timeZone, tolerance: rules.params.pacing?.paceTolerance ?? 0.15, minDays: rules.params.pacing?.paceMinDays, from: countFrom({ launched_at: campaign.launched_at, advanced: campaign.advanced }, ownRate) })
+    // A pause is nobody being late
+    : null, pacing: Pace | null = going && ended ? { ...going, state: "ended" } : going && paused ? { ...going, state: "on_track" } : going;
   const summary = summarise(inRange.map((d) => d.values), reachNow);
   const columns = columnsFor(catalogue, goal, platform);
   const shown = { ...totals, ...extrasOf(catalogue, extraTotals) };
@@ -134,9 +144,10 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
   return {
     state, level, source, now: now.toISOString(), timeZone, currency, range, previousRange: previous, crumbs: crumbs(), title: ad?.name ?? group?.name ?? campaign?.name ?? "All campaigns",
     empty: missing ? "not_found" : campaigns.length === 0 ? "no_campaigns" : spend === 0 && inRange.length === 0 ? "no_numbers" : null,
+    startsOn: inView.length && inView.every((c) => c.starts_on && c.starts_on > today) ? inView.map((c) => c.starts_on!).sort()[0]! : null,
     goal: { key: goal.key as Goal, label: goal.label, ...words, costLabel: goal.cost_label },
     target: target ? { metric: target.metric, value: target.value } : null, judgeAfter: target && target.metric !== "roas" ? target.value * judgeMultiple : null,
-    verdict: verdictView(), totals, previousTotals, billed: billedFor(() => true),
+    examples: inView.length > 0 && inView.every((c) => c.is_history), ended, paused, verdict: verdictView(), totals, previousTotals, billed: billedFor(() => true),
     actions: actions.actions, moreActions: actions.more, pictures: i.thumbnails === false ? {} : Object.fromEntries(await thumbnails(db, [...new Set([...actions.actions, ...actions.more].flatMap((a) => (a.adId ? [a.adId] : [])))])), changes, autopilot: (({ enabled, maxDailyMovePerPlatform }) => ({ enabled, maxDailyMovePerPlatform }))(AutopilotSettings.parse(workspace.autopilot)),
     platforms: platformRowsView, table,
     trend: trendView({ state, range, previous, goal: goal.key as Goal, now, timeZone, days: inRange, previousDays: before, hours, previousHours: hoursBefore }),
@@ -151,7 +162,7 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
     freshness: freshnessView({ platforms: used.map((p) => { const row = platforms.find((x) => x.key === p)!; return { key: p, name: row.name, attribution: row.default_attribution }; }), pulls, open: new Set(inRange.filter((d) => !d.isFinal).map((d) => d.platform!)), realNow: new Date() }),
     siteCheck: siteCheck(), ad: ad ? await adView() : null,
     filters: {
-      goals: byGoal.map((g) => ({ key: g.key, label: goals.find((x) => x.key === g.key)?.label ?? g.key })), campaigns: campaigns.map((c) => ({ id: c.id, name: c.name, status: c.status })), groups: openGroups.map((g) => ({ id: g.id, name: g.name })),
+      goals: byGoal.map((g) => ({ key: g.key, label: goals.find((x) => x.key === g.key)?.label ?? g.key })), campaigns: campaigns.map((c) => ({ id: c.id, name: c.name, status: c.status, isExample: c.is_history })), groups: openGroups.map((g) => ({ id: g.id, name: g.name })),
       formats: [...new Set(ads.map((a) => a.format as AdFormat))].sort(), platforms: PLATFORMS.filter((p) => accountsUsed.some((a) => a.platform === p) || inRange.some((d) => d.platform === p)).map((key) => ({ key, name: nameOf(key) })),
     },
     catalogue: columns,
@@ -170,8 +181,14 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
 
   /** The sentence is about the chosen days; the budget next to it is the whole campaign's, because that is what was approved. */
   function verdictView() {
-    const said = goal!.key === "awareness" && !reachNow ? acrossPlatforms() : verdict(summary, target, pacing, { currency, words, minSpendMultiple: judgeMultiple });
+    const said = goal!.key === "awareness" && !reachNow ? acrossPlatforms() : verdict(summary, target, pacing, { currency, words, minSpendMultiple: judgeMultiple, closing: closing() });
     return pacing ? { ...said, spend: { spent: pacing.spent, budget: pacing.budget, text: `${formatMoney(pacing.spent, currency)} of ${formatMoney(pacing.budget, currency)} spent` } } : said;
+  }
+  /** The advice below the sentence knows whether anything can be changed, so the sentence never asks for a change the advice does not have. */
+  function closing(): { good?: string; close?: string; off?: string } {
+    if (ended) { const over = inView.length > 1 ? "These campaigns have ended." : "The campaign has ended."; return { good: over, close: over, off: over }; }
+    if (paused) { const still = inView.length === 1 ? "The campaign is paused." : inView.every((c) => c.status === "paused") ? "These campaigns are paused." : "None of these campaigns is running."; return { good: still, close: still, off: still }; }
+    return [...actions.actions, ...actions.more].some((a) => a.does !== "nothing") ? {} : { off: "No change is safe to make yet." };
   }
   /** Awareness on several platforms: the same person may have seen the ads on two of them, so only the cost of reaching people is compared, platform by platform. */
   function acrossPlatforms(): ResultsView["verdict"] {
@@ -252,10 +269,12 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
     if (site.length === 0 || goal!.key === "awareness" || goal!.key === "app_installs") return null;
     const claimed = (p: Platform) => sum(inRange.filter((d) => d.platform === p).map((d) => d.values.results));
     const list = used.filter((p) => site.some((s) => s.platform === p)).map((p) => { const s = site.find((x) => x.platform === p)!; return { platform: p, name: nameOf(p), visits: Number(s.visits), results: Number(s.results), platformResults: claimed(p) }; });
+    if (list.length === 0) return null;
     const results = sum(list.map((r) => r.results)), platformResults = sum(list.map((r) => r.platformResults)), visits = sum(list.map((r) => r.visits));
     const things = (n: number) => `${formatNumber(n, { digits: 0 })} ${Math.round(n) === 1 ? words.singular : words.plural}`;
-    const why = Math.abs(platformResults - results) < 0.5 ? "That matches what the platforms report." : `The platforms report ${things(platformResults)}. ${platformResults > results ? "Each one counts its own way, and two can claim the same person." : "Some people were not counted by any platform."}`;
-    return { visits, results, platformResults, rows: list, sentence: `Your own link tags counted ${things(results)}. ${why}` };
+    const reporter = list.length > 1 ? "The platforms report" : `${list[0]!.name} reports`;
+    const why = Math.abs(platformResults - results) < 0.5 ? `That matches what ${list.length > 1 ? "the platforms report" : `${list[0]!.name} reports`}.` : `${reporter} ${things(platformResults)}. ${platformResults > results ? list.length > 1 ? "Each one counts its own way, and two can claim the same person." : "It can also count people who saw an ad and came back later on their own." : list.length > 1 ? "Some people were not counted by any platform." : "It did not count everyone."}`;
+    return { visits, results, platformResults, rows: list, sentence: `${results < 0.5 ? `No ${words.plural}` : things(results)} came straight from a press on your ads. ${why}` };
   }
 
   async function adView(): Promise<AdResultView> {
@@ -266,7 +285,7 @@ export async function loadResults(i: { workspace: Workspace; db: Db; state: Resu
     return {
       card: cards[0]!, recipeHref: routes.ad(ad!.campaign_id, ad!.id), groupName: group?.name ?? "", label: label ? { label: label.label, why: label.why } : null,
       statuses: PLATFORMS.flatMap((p) => { const e = own.find((x) => x.platform === p); return e ? [{ platform: p, name: nameOf(p), status: e.plain_status as PlainStatus, statusWord: plainWord(e.plain_status), platformWord: platformWord(e.platform_status, e.plain_status, platforms.find((x) => x.key === p)?.statuses), reason: e.review_reason }] : []; }),
-      judge: ad!.judge_score === null ? null : { score: Number(ad!.judge_score), rank: ad!.judge_rank }, real: { costPerResult: (totals.cost_per_result as number | null) ?? null, rank: at < 0 ? null : at + 1, of: siblings.length },
+      judge: ad!.judge_score === null ? null : { score: Number(ad!.judge_score), rank: ad!.judge_rank }, real: { costPerResult: (totals.cost_per_result as number | null) ?? null, rank: at < 0 ? null : at + 1, /* Dropped ideas and ads that were turned down never had buyers */ of: siblings.filter((s) => peers.some((p) => p.adId === s.id)).length },
     };
   }
 }

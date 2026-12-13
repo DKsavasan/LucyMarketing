@@ -4,7 +4,7 @@ import type { Db, Row } from "@marketone/core/db";
 import type { BenchmarkRow } from "@marketone/simulator";
 import { must, ok, serviceDb } from "@/server/db.ts";
 import { cached } from "@/server/reference.ts";
-import { convert, usdRates } from "@/server/plan/fx.ts";
+import { convert, usdRates, type UsdRates } from "@/server/plan/fx.ts";
 import { pages } from "./rpc.ts";
 import { resultsDb } from "./tables.ts";
 
@@ -43,9 +43,13 @@ const fxRows = () => cached("results:fx", () => pages((from, to) => serviceDb().
  */
 export async function rateOn(from: string, to: string, date: string): Promise<number | null> {
   if (from === to) return 1;
+  const { known, all } = await ratesOn(date);
+  return convert(1, from, to, known) ?? convert(1, from, to, all);
+}
+/** Every rate published by a day, and every rate there is for when none was known yet. */
+export async function ratesOn(date: string): Promise<{ known: UsdRates; all: UsdRates }> {
   const rows = await fxRows();
-  const known = rows.filter((r) => r.date <= date);
-  return convert(1, from, to, usdRates(known)) ?? convert(1, from, to, usdRates(rows));
+  return { known: usdRates(rows.filter((r) => r.date <= date)), all: usdRates(rows) };
 }
 
 export async function workspaceRow(db: Db, workspaceId: string): Promise<Row<"workspaces">> {

@@ -26,17 +26,37 @@ export function largestImageUrl(url: string): string {
   return u.href;
 }
 
-/** A small fingerprint of how a picture looks: the same photo at another size gives nearly the same one. */
+/** The colours that stand out in a photo, strongest first. Greys, near-white and near-black say little about a brand, so they are left out. */
+export async function mainColors(bytes: Uint8Array): Promise<{ hex: string; weight: number }[]> {
+  const { data } = await open(bytes).flatten({ background: "#ffffff" }).toColourspace("srgb").resize(64, 64, { fit: "cover" }).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const groups = new Map<string, { r: number; g: number; b: number; n: number; score: number }>();
+  for (let i = 0; i + 2 < data.length; i += 3) {
+    const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!], max = Math.max(r, g, b), min = Math.min(r, g, b), light = (max + min) / 510, span = max - min;
+    const strength = span === 0 ? 0 : span / (255 * (1 - Math.abs(2 * light - 1)) || 1);
+    if (strength < 0.2 || light < 0.12 || light > 0.92) continue;
+    const hue = ((max === r ? ((g - b) / span + 6) % 6 : max === g ? (b - r) / span + 2 : (r - g) / span + 4) * 60) % 360;
+    const key = `${Math.floor(hue / 20)}-${Math.floor(light * 4)}`, at = groups.get(key) ?? { r: 0, g: 0, b: 0, n: 0, score: 0 };
+    at.r += r; at.g += g; at.b += b; at.n++; at.score += 0.2 + strength;
+    groups.set(key, at);
+  }
+  const hex = (v: number) => Math.round(v).toString(16).padStart(2, "0");
+  return [...groups.values()].filter((c) => c.n >= 64 * 64 * 0.02).sort((x, y) => y.score - x.score).slice(0, 3).map((c) => ({ hex: `#${hex(c.r / c.n)}${hex(c.g / c.n)}${hex(c.b / c.n)}`, weight: c.score }));
+}
+
+/** A small fingerprint of how a picture looks, its outlines and then its 64 greys: the same photo at another size gives nearly the same one. */
 async function lookOf(bytes: Uint8Array): Promise<string> {
-  const { data } = await open(bytes).flatten({ background: "#ffffff" }).greyscale().resize(9, 8, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  const sized = (width: number) => open(bytes).flatten({ background: "#ffffff" }).greyscale().resize(width, 8, { fit: "fill" }).raw().toBuffer({ resolveWithObject: true });
+  const [{ data }, { data: greys }] = await Promise.all([sized(9), sized(8)]);
   let bits = "";
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) bits += data[y * 9 + x]! > data[y * 9 + x + 1]! ? "1" : "0";
-  return BigInt(`0b${bits}`).toString(16).padStart(16, "0");
+  return BigInt(`0b${bits}`).toString(16).padStart(16, "0") + [...greys].slice(0, 64).map((v) => (v >> 4).toString(16)).join("");
 }
 export function looksSame(a: string, b: string, distance = 5): boolean {
-  let diff = BigInt(`0x${a || "0"}`) ^ BigInt(`0x${b || "0"}`), count = 0;
+  let diff = BigInt(`0x${a.slice(0, 16) || "0"}`) ^ BigInt(`0x${b.slice(0, 16) || "0"}`), count = 0;
   while (diff) { count += Number(diff & 1n); diff >>= 1n; }
-  return count <= distance;
+  // On a plain ground the front and the back of a product have nearly the same outline, so the greys inside it have to match too
+  const x = a.slice(16), y = b.slice(16);
+  return count <= distance && (x.length !== y.length || [...x].every((v, i) => Math.abs(parseInt(v, 16) - parseInt(y[i]!, 16)) <= 2));
 }
 
 const keyOf = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex").slice(0, 24);

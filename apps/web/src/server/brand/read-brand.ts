@@ -41,10 +41,10 @@ export async function saveBlankCard(b: BrandRef, siteUrl: string): Promise<void>
   await patchBrand(b.workspaceId, b.brandId, (brand) => (brand.card ? null : withScraped(brand, "card", { ...wholeCard(brand), name: brand.name || nameFromHost(siteUrl) })));
 }
 
-const siteData = (look: FirstLook) => JSON.stringify({ name: look.name, colors: look.colors.map(({ hex, role }) => ({ hex, role })), fonts: look.fonts.map(({ family, role }) => ({ family, role })), tone: look.tone });
+const siteData = (look: FirstLook) => JSON.stringify({ ...(look.note && { note: look.note }), name: look.name, colors: look.colors.map(({ hex, role }) => ({ hex, role })), fonts: look.fonts.map(({ family, role }) => ({ family, role })), tone: look.tone });
 const pictures = async (path: string | null): Promise<ImageInput[]> => (path ? [await getMedia(path).then((m) => ({ data: m.bytes, mediaType: m.mime }))] : []);
 
-export async function writeCard(b: BrandRef, i: { siteUrl: string; look: FirstLook; pages: ReadPage[]; screenshot: string | null }): Promise<{ name: string }> {
+export async function writeCard(b: BrandRef, i: { siteUrl: string; look: FirstLook; pages: ReadPage[]; screenshot: string | null; /** The name the person gave. It stands, whatever the model makes of it. */ name?: string }): Promise<{ name: string }> {
   const [rows, sectors, images] = await Promise.all([pagesById(b, i.pages.map((p) => p.id)), industries(), pictures(i.screenshot).catch(() => [])]);
   const draft = await ask.brandCard(b, {
     siteUrl: i.siteUrl, siteData: siteData(i.look), industries: sectors.map((s) => `${s.key}: ${s.label}`).join("\n"), images,
@@ -59,7 +59,7 @@ export async function writeCard(b: BrandRef, i: { siteUrl: string; look: FirstLo
     const { logoAssetId: _logo, ...fresh } = card;
     // Someone agreed to appear in ads, or chose not to. Reading the site again must not change that.
     const people = fresh.people.map((p) => ({ ...p, consent: before.people.find((x) => x.name === p.name)?.consent ?? false }));
-    return withScraped(now, "card", { ...fresh, people, toCheck, colors: fresh.colors.length ? fresh.colors : i.look.colors, fonts: fresh.fonts.length ? fresh.fonts : i.look.fonts });
+    return withScraped(now, "card", { ...fresh, ...(i.name && { name: i.name }), people, toCheck, colors: fresh.colors.length ? fresh.colors : i.look.colors, fonts: fresh.fonts.length ? fresh.fonts : i.look.fonts });
   });
   return { name: wholeCard(brand).name };
 }
@@ -126,14 +126,14 @@ export async function readOffers(b: BrandRef, siteUrl: string, pages: ReadPage[]
   return { products: saved, photos };
 }
 
-export async function readFacts(b: BrandRef, pages: ReadPage[]): Promise<{ facts: number; dropped: number }> {
+export async function readFacts(b: BrandRef, pages: ReadPage[]): Promise<{ facts: number; dropped: number; texts: string[] }> {
   const [rows, brand, products] = await Promise.all([
     pagesById(b, pages.map((p) => p.id)), loadBrand(b.workspaceId, b.brandId), serviceDb().from("products").select("name").eq("brand_id", b.brandId).neq("kind", "offer").eq("active", true).order("created_at").limit(60).then(must),
   ]);
   const texts = rows.map((r) => ({ url: r.url, kind: r.kind, title: r.title, text: clip(readable(r.markdown ?? ""), PAGE_CHARS) }));
   const draft = await ask.facts(b, { brandName: wholeCard(brand).name, products: products.map((p) => p.name), pages: asPages(texts) });
   const kept = checkedFacts(draft, texts);
-  return { facts: await saveFacts(b, kept), dropped: draft.facts.length - kept.length };
+  return { facts: await saveFacts(b, kept), dropped: draft.facts.length - kept.length, texts: kept.map((f) => f.text.trim()) };
 }
 
 /** Pictures from the home page and other general pages, used when products have none of their own. */

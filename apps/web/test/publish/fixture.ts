@@ -14,7 +14,7 @@ const EXTRA: Record<Platform, Record<string, string>> = {
 };
 
 export interface Made { workspaceId: string; brandId: string; campaignId: string; groups: string[]; ads: { id: string; name: string; format: AdFormat; groupId: string; status: string }[] }
-export interface Options { platforms?: Platform[]; daily?: number; totalBudget?: number; copy?: (n: number) => Partial<Record<Platform, { headline?: string; body?: string; button?: string }>>; categories?: string[] | null; runnerUps?: boolean; countries?: string[]; aspects?: Partial<Record<AdFormat, AspectRatio[]>>; age?: [number, number] }
+export interface Options { platforms?: Platform[]; daily?: number; totalBudget?: number; copy?: (n: number) => Partial<Record<Platform, { headline?: string; body?: string; button?: string }>>; categories?: string[] | null; runnerUps?: boolean; /** One audience with one finished picture and nothing in reserve. */ single?: boolean; countries?: string[]; aspects?: Partial<Record<AdFormat, AspectRatio[]>>; age?: [number, number] }
 
 /** A campaign that is ready to publish: two audiences, three ads in each, files in every shape, budgets and demo connections. */
 export async function makeCampaign(workspaceId: string, o: Options = {}): Promise<Made> {
@@ -23,8 +23,8 @@ export async function makeCampaign(workspaceId: string, o: Options = {}): Promis
   const campaign = must(await admin.from("campaigns").insert({ workspace_id: workspaceId, brand_id: brand.id, name: "Spring bowls", goal: "sales", status: "review", currency: "USD", total_budget: o.totalBudget ?? 7000, landing_url: "https://shop.example/bowls?ref=1", starts_on: new Date().toISOString().slice(0, 10), ends_on: new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10) }).select("id").single());
   const base = { workspace_id: workspaceId, brand_id: brand.id, campaign_id: campaign.id };
   const targeting = { countries: o.countries ?? ["US"], cities: [], ageMin: o.age?.[0] ?? 25, ageMax: o.age?.[1] ?? 44, genders: ["all"], languages: ["en"], interests: ["Ceramics"], keywords: [], communities: ["Pottery"], broad: false };
-  const groups = must(await admin.from("audience_groups").insert(["Home cooks", "Gift buyers"].map((name, position) => ({
-    workspace_id: workspaceId, campaign_id: campaign.id, name, description: name, brief: { situation: "", jobToBeDone: "", pains: [], desiredResult: "", objections: [], phrases: [] }, targeting, panel_key: `p${position}`, position, budget_share: 0.5,
+  const groups = must(await admin.from("audience_groups").insert((o.single ? ["Home cooks"] : ["Home cooks", "Gift buyers"]).map((name, position) => ({
+    workspace_id: workspaceId, campaign_id: campaign.id, name, description: name, brief: { situation: "", jobToBeDone: "", pains: [], desiredResult: "", objections: [], phrases: [] }, targeting, panel_key: `p${position}`, position, budget_share: o.single ? 1 : 0.5,
   }))).select("id, position").order("position"));
   must(await admin.from("campaign_platforms").insert(platforms.map((platform) => ({ workspace_id: workspaceId, campaign_id: campaign.id, platform, objective: "", formats: FORMATS[platform] }))).select("platform"));
   must(await admin.from("budget_allocations").insert(groups.flatMap((g) => platforms.map((platform) => ({ workspace_id: workspaceId, campaign_id: campaign.id, group_id: g.id, platform, daily_budget: o.daily ?? 50 })))).select("platform"));
@@ -32,7 +32,7 @@ export async function makeCampaign(workspaceId: string, o: Options = {}): Promis
   let n = 0;
   const ads: Made["ads"] = [];
   for (const [g, group] of groups.entries()) {
-    const list: { format: AdFormat; status: string }[] = [{ format: "image", status: "approved" }, { format: "video", status: "approved" }, { format: "carousel", status: "approved" }, ...(o.runnerUps === false ? [] : [{ format: "image" as const, status: "runner_up" }, { format: "video" as const, status: "runner_up" }])];
+    const list: { format: AdFormat; status: string }[] = o.single ? [{ format: "image", status: "approved" }] : [{ format: "image", status: "approved" }, { format: "video", status: "approved" }, { format: "carousel", status: "approved" }, ...(o.runnerUps === false ? [] : [{ format: "image" as const, status: "runner_up" }, { format: "video" as const, status: "runner_up" }])];
     for (const { format, status } of list) {
       const id = randomUUID(), over = o.copy?.(n) ?? {};
       const copy: AdCopy = {
@@ -45,7 +45,7 @@ export async function makeCampaign(workspaceId: string, o: Options = {}): Promis
       const shapes = o.aspects?.[format] ?? (format === "video" ? ["9:16"] : ["4:5", "1:1", "9:16", "1.91:1"]) as AspectRatio[];
       const file = (kind: string, aspect: AspectRatio, position: number) => {
         const video = kind === "video", size = ASPECT_PIXELS[aspect];
-        return { ...base, ad_id: id, kind, aspect, position, status: "ready", storage_path: `${workspaceId}/${brand.id}/ads/${id}/${kind}-${aspect.replace(":", "x")}-${position}.${video ? "mp4" : "jpg"}`, mime: video ? "video/mp4" : "image/jpeg", width: size.width, height: size.height, duration_seconds: video ? 15 : null, params: { bytes: 400_000, meta: { stage: "final" } } };
+        return { ...base, ad_id: id, kind, aspect, position, status: "ready", request_id: randomUUID(), cache_key: randomUUID(), storage_path: `${workspaceId}/${brand.id}/ads/${id}/${kind}-${aspect.replace(":", "x")}-${position}.${video ? "mp4" : "jpg"}`, mime: video ? "video/mp4" : "image/jpeg", width: size.width, height: size.height, duration_seconds: video ? 15 : null, params: { bytes: 400_000, meta: { stage: "final" } } };
       };
       const files = shapes.flatMap((a) => (format === "carousel" ? [0, 1, 2].map((p) => file("carousel_frame", a, p)) : format === "video" ? [file("video", a, 0), file("poster", a, 0)] : [file("image", a, 0)]));
       must(await admin.from("assets").insert(files).select("id"));
@@ -64,7 +64,7 @@ export async function connect(workspaceId: string, platforms: Platform[], over: 
   }
 }
 
-export interface Review { /** Platform and ad the review turns down. */ reject: { platform: Platform; adId: string | null } | null; looks: Map<string, number> }
+export interface Review { /** Platform and ad the review turns down. */ reject: { platform: Platform; adId: string | null | "every" } | null; looks: Map<string, number> }
 export const review: Review = { reject: null, looks: new Map() };
 const REASON = "The picture suggests a before and after result.";
 
@@ -78,7 +78,7 @@ export const testBackend: DemoBackend = {
       const key = `${platform}|${r.external_id}`, looks = (review.looks.get(key) ?? 0) + 1;
       review.looks.set(key, looks);
       if (r.plain_status === "created" || r.plain_status === "paused") return { externalId: r.external_id, level: r.level as "ad", phase: "paused" as const, reason: null };
-      const refused = r.level === "ad" && review.reject?.platform === platform && review.reject.adId === r.ad_id;
+      const refused = r.level === "ad" && review.reject?.platform === platform && (review.reject.adId === "every" || review.reject.adId === r.ad_id);
       const phase = looks === 1 ? "submitted" : looks === 2 ? "in_review" : refused ? "rejected" : "live";
       return { externalId: r.external_id, level: r.level as "ad", phase, reason: phase === "rejected" ? REASON : null };
     });

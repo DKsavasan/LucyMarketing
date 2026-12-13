@@ -99,6 +99,10 @@ export function mediaFor(assets: Row<"assets">[], format: AdFormat, rules: RuleR
   }));
 }
 
+/** An ad whose video could not be finished runs as the picture it has, the way its own page says. */
+export const formatNow = (ad: Pick<Row<"ads">, "format">, assets: Row<"assets">[]): AdFormat =>
+  ad.format === "video" && !assets.some((a) => a.kind === "video") && assets.some((a) => a.kind === "image") ? "image" : (ad.format as AdFormat);
+
 /** An ad runs on a platform when it has words for it and the plan uses its format there. */
 export const runsOn = (ad: Row<"ads">, setup: PlatformSetup): boolean =>
   !!AdCopy.safeParse(ad.copy).data?.platforms[setup.platform] && (setup.saved.formats.length === 0 || setup.saved.formats.includes(ad.format));
@@ -151,8 +155,8 @@ export function buildSpec(data: LaunchData, setup: PlatformSetup, laid: Laid, o:
 
   const groups = data.groups.flatMap(({ row, targeting }): LaunchGroup[] => {
     const daily = dailyFor(data, laid, row.id, platform);
-    const ads = data.ads.filter((a) => a.group_id === row.id && !left.includes(a.id) && runsOn(a, setup)).map((a): LaunchAd => ({
-      adId: a.id, name: a.name, format: a.format as AdFormat, copy: AdCopy.parse(a.copy), media: mediaFor(data.assets.get(a.id) ?? [], a.format as AdFormat, setup.rules, o.urls ?? {}),
+    const ads = data.ads.filter((a) => a.group_id === row.id && !left.includes(a.id) && runsOn(a, setup)).map((a) => ({ a, files: data.assets.get(a.id) ?? [] })).map(({ a, files }): LaunchAd => ({
+      adId: a.id, name: a.name, format: formatNow(a, files), copy: AdCopy.parse(a.copy), media: mediaFor(files, formatNow(a, files), setup.rules, o.urls ?? {}),
       link: link ? taggedLink(link, { platform, campaignId: campaign.id, campaignName: campaign.name, groupId: row.id, adId: a.id }) : "", aiGenerated: a.ai_generated,
     }));
     if (!ads.length || daily <= 0) return [];

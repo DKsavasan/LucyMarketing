@@ -77,3 +77,6 @@ export function inChunks<T extends { text: string }>(pages: T[], maxChars: numbe
 
 export const asPages = (pages: { url: string; title?: string | null; kind?: string; text: string }[]): string =>
   pages.map((p) => `<page url="${p.url}"${p.kind ? ` kind="${p.kind}"` : ""}${p.title ? ` title="${p.title.replace(/["<>\n]/g, " ").trim()}"` : ""}>\n${p.text}\n</page>`).join("\n\n");
+
+/** "1 fact", "2 facts". */
+export const many = (n: number, one: string, more = `${one}s`): string => `${n} ${n === 1 ? one : more}`;

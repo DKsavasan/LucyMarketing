@@ -10,6 +10,8 @@ const { settingsScreen } = await import("@/server/settings/loaders.ts");
 const { exportWorkspace } = await import("@/server/settings/export.ts");
 const { isTimeZone, patchSettings } = await import("@/server/settings/store.ts");
 const { WORKSPACE_COOKIE } = await import("@/server/access.ts");
+const { acceptInvite } = await import("@/server/invites.ts");
+const tokenIn = (r: Awaited<ReturnType<typeof act.invitePerson>>) => (r.ok ? new URL(r.data.link).searchParams.get("invite")! : "");
 
 const join = async (workspaceId: string, person: Person, role: string) => { ok(await admin.from("workspace_members").insert({ workspace_id: workspaceId, user_id: person.id, role })); };
 const roles = async (workspaceId: string) => Object.fromEntries(must(await admin.from("workspace_members").select("user_id, role").eq("workspace_id", workspaceId)).map((r) => [r.user_id, r.role]));
@@ -72,10 +74,10 @@ describe.skipIf(!hasLocalDb)("settings", () => {
     expect(await roles(ws)).toEqual({ [owner.id]: "owner", [boss.id]: "admin", [writer.id]: "editor" });
   });
 
-  it("invites someone new with a link, adds someone with an account, and takes an invite back", async () => {
+  it("invites people with a link, whether or not they have an account, and takes an invite back", async () => {
     await open(owner);
     const fresh = `test-new-${randomUUID().slice(0, 8)}@example.com`, sent = await act.invitePerson({ email: fresh.toUpperCase(), role: "viewer" });
-    expect(sent).toMatchObject({ ok: true, data: { kind: "invited", emailed: false, link: expect.stringContaining("http") } });
+    expect(sent).toMatchObject({ ok: true, data: { emailed: false, link: expect.stringContaining("http") } });
     // The link is a secret: it may not end up where other members can read it
     const token = sent.ok ? sent.data.link!.slice(-20) : "", notes = must(await admin.from("notifications").select("*").eq("workspace_id", ws)), log = must(await admin.from("audit_log").select("*").eq("workspace_id", ws));
     expect(JSON.stringify([notes, log])).not.toContain(token);
@@ -85,7 +87,11 @@ describe.skipIf(!hasLocalDb)("settings", () => {
     expect(await act.withdrawInvite({ id: waiting.id })).toMatchObject({ ok: false });
 
     const friend = await makePerson("friend");
-    expect(await act.invitePerson({ email: friend.email, role: "viewer" })).toMatchObject({ ok: true, data: { kind: "added", link: null } });
+    // An account for an address proves nothing about who holds it, so nobody is in before they open the link themselves
+    const asked = await act.invitePerson({ email: friend.email, role: "viewer" });
+    expect((await roles(ws))[friend.id]).toBeUndefined();
+    expect(await acceptInvite(stranger.id, tokenIn(asked))).toBeNull();
+    expect(await acceptInvite(friend.id, tokenIn(asked))).toBe(ws);
     expect((await roles(ws))[friend.id]).toBe("viewer");
     expect(await act.invitePerson({ email: friend.email, role: "admin" })).toMatchObject({ ok: false, error: { field: "email" } });
     await open(friend, ws);
@@ -104,6 +110,7 @@ describe.skipIf(!hasLocalDb)("settings", () => {
   it("saves limits and messages without losing other settings", async () => {
     await open(owner);
     await patchSettings(ws, { country: "GB" });
+    expect(await act.saveCaps({ monthlyUsd: 99_000, campaignUsd: null })).toMatchObject({ ok: false, error: { field: "monthlyUsd", message: expect.stringContaining("The most a workspace can spend here") } });
     expect(await act.saveCaps({ monthlyUsd: 40, campaignUsd: 60 })).toMatchObject({ ok: false, error: { field: "campaignUsd" } });
     expect(await act.saveCaps({ monthlyUsd: 40, campaignUsd: 12.5 })).toMatchObject({ ok: true });
     expect(await act.savePreferences({ digestEmail: false })).toMatchObject({ ok: true, data: { preferences: { weeklyDigest: true, digestEmail: false, alertEmail: true } } });
@@ -137,7 +144,7 @@ describe.skipIf(!hasLocalDb)("settings", () => {
     await open(writer, ws);
     expect((await exportWorkspace()).status).not.toBe(200);
     const m = await makeCampaign({ label: "export", ads: QUESTIONS_WIN, days: 2 });
-    ok(await admin.from("ad_connections").insert({ workspace_id: m.workspaceId, platform: "meta", mode: "demo", status: "connected" }));
+    ok(await admin.from("ad_connections").insert({ workspace_id: m.workspaceId, platform: "meta", mode: "demo", status: "connected", account_name: "Test account", external_account_id: "demo-export", currency: "GBP", timezone: "Europe/London" }));
     await open(m.person);
     const file = await exportWorkspace(), text = await file.text(), data = JSON.parse(text);
     expect(file.headers.get("content-disposition")).toContain("test-export");
@@ -186,9 +193,11 @@ describe.skipIf(!hasLocalDb)("deleting a workspace", () => {
     const path = `${m.workspaceId}/test/${randomUUID()}.csv`, name = must(await admin.from("workspaces").select("name").eq("id", m.workspaceId).single()).name;
     const up = await admin.storage.from("media").upload(path, new Blob(["a,b"], { type: "text/csv" }), { contentType: "text/csv" });
     expect(up.error).toBeNull();
+    ok(await admin.from("integration_cache").insert({ key: `replay:${m.workspaceId}:llm:test`, vendor: "llm", response: {} }));
     await open(m.person);
     expect(await act.deleteWorkspace({ confirm: name.toLowerCase() })).toMatchObject({ ok: false, error: { field: "confirm" } });
-    const entity = { id: randomUUID(), workspace_id: m.workspaceId, campaign_id: m.campaignId, platform: "meta", level: "campaign", external_id: `x-${randomUUID()}`, is_demo: false, plain_status: "live" };
+    const account = must(await admin.from("ad_connections").insert({ workspace_id: m.workspaceId, platform: "meta", mode: "demo", status: "connected", account_name: "Test account", external_account_id: "demo-gone", currency: "GBP", timezone: "Europe/London" }).select("id").single());
+    const entity = { id: randomUUID(), workspace_id: m.workspaceId, campaign_id: m.campaignId, connection_id: account.id, platform: "meta", level: "campaign", external_id: `x-${randomUUID()}`, is_demo: false, plain_status: "live" };
     ok(await admin.from("platform_entities").insert(entity as never));
     expect(await act.deleteWorkspace({ confirm: name })).toMatchObject({ ok: false, error: { message: expect.stringContaining("real ad account") } });
     ok(await admin.from("platform_entities").update({ plain_status: "ended" }).eq("id", entity.id));
@@ -196,6 +205,7 @@ describe.skipIf(!hasLocalDb)("deleting a workspace", () => {
     expect(must(await admin.from("workspaces").select("id").in("id", [m.workspaceId, keep.workspaceId]))).toEqual([{ id: keep.workspaceId }]);
     expect(must(await admin.from("ads").select("id").eq("workspace_id", m.workspaceId))).toEqual([]);
     expect((await admin.storage.from("media").list(`${m.workspaceId}/test`)).data).toEqual([]);
+    expect(must(await admin.from("integration_cache").select("key").like("key", `replay:${m.workspaceId}:%`))).toEqual([]);
     expect(must(await admin.from("ads").select("id").eq("workspace_id", keep.workspaceId))).toHaveLength(QUESTIONS_WIN.length);
   });
 });

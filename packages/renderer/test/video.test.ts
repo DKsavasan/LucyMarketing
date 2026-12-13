@@ -30,6 +30,13 @@ describe("captions", () => {
     expect(phrases.some((p) => p.words.at(-1)?.text === "March.")).toBe(true);
     phrases.slice(1).forEach((p, i) => expect(p.start).toBeGreaterThanOrEqual(phrases[i]!.end - 1e-6));
   });
+  it("keeps a figure with its unit", () => {
+    const said = ["This", "pair", "weighs", "340", "grams", "or", "so."].map((text, n) => ({ text, start: n * 0.3, end: n * 0.3 + 0.28 }));
+    const shown = toPhrases(said, 10).map((p) => p.words.map((w) => w.text).join(" "));
+    expect(shown.find((x) => x.includes("340"))).toContain("340 grams");
+    expect(shown.join(" ")).toBe(said.map((w) => w.text).join(" "));
+  });
+
   it("spreads a written caption inside its shot", () => {
     const words = spreadCaption("Cancel any day you like", 2, 3);
     expect(words[0]!.start).toBeGreaterThanOrEqual(2);

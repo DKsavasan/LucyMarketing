@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { ArrowCounterClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ArrowCounterClockwise";
 import type { Platform } from "@marketone/core";
 import { Button, Checkbox, Dialog, PlatformMark, Segmented, Select, Switch, type Option } from "@marketone/ui";
-import { addHistory, resetDemo, setAccountProfile, setRejectPlatform, setShowApiRequests } from "@/server/demo/actions.ts";
+import { addHistory, resetDemo, setAccountProfile, setRejectPlatform, setReplayMode, setShowApiRequests } from "@/server/demo/actions.ts";
 import type { DemoView } from "@/server/demo/load.ts";
 import { Seed } from "./seed.tsx";
 import type { Demo } from "./use-demo.ts";
@@ -11,14 +11,14 @@ import { count, dayCount } from "./words.ts";
 
 /** What the sample accounts are like. Every choice is saved as soon as it is made. */
 export function Scene({ view, demo }: { view: DemoView; demo: Demo }) {
-  const { act, busy } = demo, { profile, history } = view;
-  const [age, setAge] = useShown(view, profile.age), [reject, setReject] = useShown(view, view.rejectPlatform), [requests, setRequests] = useShown(view, view.showApiRequests);
+  const { act, busy } = demo, { profile, history } = view, { writing, media, studies } = view.replay.recorded, recorded = writing + media + studies;
+  const [age, setAge] = useShown(view, profile.age), [reject, setReject] = useShown(view, view.rejectPlatform), [requests, setRequests] = useShown(view, view.showApiRequests), [replay, setReplay] = useShown(view, view.replay.on);
   const platforms: Option<Platform | "none">[] = [
     { value: "none", label: "None" },
     ...view.platforms.map((p) => ({ value: p.key, label: p.name, icon: <PlatformMark platform={p.key} size={18} decorative />, description: p.connected ? undefined : "Not connected yet" })),
   ];
   const past = {
-    none: view.brand?.ready ? (history.canAdd ? "Campaigns that ran before Lucy, so Results and Learning start with something to show." : "Connect a sample account first.") : "Add your website first. Past campaigns are made from your own products.",
+    none: view.brand?.ready ? (history.canAdd ? "Campaigns that ran before Lucy, so Results and Learning start with something to show." : "Connect a sample account first.") : "Set up your brand first. Past campaigns are made from your own products.",
     adding: history.label ?? "Adding past campaigns",
     added: `${count(history.campaigns, "past campaign")} in this account.`,
     failed: history.label ?? "Past campaigns could not be added. Try again.",
@@ -42,6 +42,9 @@ export function Scene({ view, demo }: { view: DemoView; demo: Demo }) {
       </Line>
       <Line title="Show API requests" hint="Shows what is sent to each platform while ads are published.">
         <Switch aria-label="Show API requests" checked={requests} onChange={(show) => { setRequests(show); void act("requests", () => setShowApiRequests({ show })).then((ok) => { if (!ok) setRequests(view.showApiRequests); }); }} />
+      </Line>
+      <Line title="Replay" hint={recorded ? `Plays back the writing, pictures and audience tests that were made here before. ${recorded} ${recorded === 1 ? "answer is" : "answers are"} kept so far.` : "Plays back the writing, pictures and audience tests that were made here before. Nothing is kept yet."}>
+        <Switch aria-label="Replay" checked={replay} onChange={(on) => { setReplay(on); void act("replay", () => setReplayMode({ on })).then((ok) => { if (!ok) setReplay(view.replay.on); }); }} />
       </Line>
       <Line title="Start over" hint="Clears campaigns and results. Your account and website scan stay.">
         <Reset view={view} demo={demo} />

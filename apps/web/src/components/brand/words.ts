@@ -43,6 +43,6 @@ export function luminance(hex: string): number {
 }
 export const textOn = (hex: string): string => (luminance(hex) > 0.24 ? "#14181a" : "#ffffff");
 
-const LINES: Record<string, string> = { name: "Business name", oneliner: "One sentence", whattheysell: "What you sell", whoitsfor: "Who it is for", voice: "How you sound", colors: "Colours", colours: "Colours", fonts: "Fonts", languages: "Languages", countries: "Countries", industry: "Industry", sector: "Industry", people: "People", logo: "Logo" };
+const LINES: Record<string, string> = { name: "Your name", oneliner: "One sentence", whattheysell: "What you sell", whoitsfor: "Who it is for", voice: "How you sound", colors: "Colours", colours: "Colours", fonts: "Fonts", languages: "Languages", countries: "Countries", industry: "Industry", sector: "Industry", people: "People", logo: "Logo" };
 /** The website reader names the line it was unsure about by its key; people read a label. */
 export const lineName = (line: string): string => LINES[line.replace(/^card\./, "").split(".")[0]!.toLowerCase()] ?? line;

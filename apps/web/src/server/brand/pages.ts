@@ -10,7 +10,7 @@ import { firstLook, type FirstLook } from "./first-look.ts";
 import { withPagePhotos } from "./offers.ts";
 import { ask } from "./prompts.ts";
 import { tidyMarkdown } from "./text.ts";
-import { cleanUrl, sameSite } from "./urls.ts";
+import { cleanUrl, pageKey, sameSite } from "./urls.ts";
 
 export type Format = Parameters<Awaited<ReturnType<typeof integrationsFor>>["firecrawl"]["scrape"]>[0]["formats"][number];
 export interface SitePage { url: string; kind: PageKind; title: string | null }
@@ -33,23 +33,24 @@ export async function findPages(b: BrandRef, siteUrl: string, o: { max?: number;
   const max = o.max ?? MAX_PAGES;
   const { firecrawl } = await integrationsFor(b.workspaceId);
   const listed = o.links ? o.links.map((url) => ({ url, title: null as string | null, description: null as string | null })) : await firecrawl.map({ url: siteUrl, limit: MAP_LIMIT, ctx: ctxOf(b) });
-  const home = cleanUrl(siteUrl)!;
+  const home = cleanUrl(siteUrl)!, seen = new Set([pageKey(siteUrl)]);
   const known = new Map<string, { title: string | null; description: string | null }>();
   for (const p of listed) {
     const url = cleanUrl(p.url, siteUrl);
-    if (!url || url === home || !sameSite(url, siteUrl) || known.has(url) || /\.(pdf|jpe?g|png|webp|gif|svg|zip|xml|mp4|ics)$/i.test(new URL(url).pathname)) continue;
+    if (!url || !sameSite(url, siteUrl) || seen.has(pageKey(url)) || /\.(pdf|jpe?g|png|webp|gif|svg|zip|xml|mp4|ics)$/i.test(new URL(url).pathname)) continue;
+    seen.add(pageKey(url));
     known.set(url, p);
   }
   if (known.size === 0) return [];
   const urls = [...known.keys()];
   const list = urls.map((u) => { const p = known.get(u)!; return [u, p.title, p.description?.slice(0, 120)].filter(Boolean).join(" | "); }).join("\n");
-  const sorted = toPages(await ask.sortPages(b, { siteUrl: home, pages: list, max }), urls, max).filter((p) => cleanUrl(p.url) !== home);
+  const sorted = toPages(await ask.sortPages(b, { siteUrl: home, pages: list, max }), urls, max).filter((p) => pageKey(p.url) !== pageKey(home));
   return sorted.map((p) => ({ url: p.url, kind: p.kind, title: known.get(p.url)?.title ?? null }));
 }
 
 /** When sorting fails, the shortest addresses are the closest to the front of the site. */
 export const plainPick = (links: string[], siteUrl: string, max = 8): SitePage[] =>
-  [...new Set(links.map((l) => cleanUrl(l, siteUrl)).filter((l): l is string => !!l && sameSite(l, siteUrl) && l !== cleanUrl(siteUrl)))]
+  [...new Set(links.map((l) => cleanUrl(l, siteUrl)).filter((l): l is string => !!l && sameSite(l, siteUrl) && pageKey(l) !== pageKey(siteUrl)))]
     .sort((a, x) => a.length - x.length).slice(0, max).map((url) => ({ url, kind: "other" as const, title: null }));
 
 export const hashOf = (text: string) => createHash("sha256").update(text.replace(/\s+/g, " ").trim()).digest("hex");
@@ -93,6 +94,13 @@ export async function readPage(b: BrandRef & { competitorId?: string | null }, p
   return isEmpty(read) ? null : storePage(b, { ...read, url: page.url }, page.kind, page.title);
 }
 
+/** One product's page as the reader gives it, with every picture on it. The same copy the scan made is used when there is one. */
+export async function openProductPage(b: BrandRef, url: string): Promise<ScrapedPage | null> {
+  const { firecrawl } = await integrationsFor(b.workspaceId);
+  const read = await firecrawl.scrape({ url, formats: formatsFor("product"), maxAgeMs: maxAge(false), ctx: ctxOf(b) });
+  return isEmpty(read) ? null : { ...read, url };
+}
+
 /** The rest of the site goes in groups that need the same kind of reading. */
 export function batchesOf(pages: SitePage[]): { id: string; formats: Format[]; pages: SitePage[] }[] {
   const shop = pages.filter((p) => formatsFor(p.kind).includes("product"));
@@ -110,13 +118,13 @@ export async function startBatch(b: BrandRef, pages: SitePage[], formats: Format
 }
 
 export async function batchStatus(b: BrandRef, jobId: string): Promise<{ status: "running" | "done" | "failed"; completed: number; total: number }> {
-  const { status, completed, total } = await (await integrationsFor(b.workspaceId)).firecrawl.batchResult(jobId);
+  const { status, completed, total } = await (await integrationsFor(b.workspaceId)).firecrawl.batchResult(jobId, ctxOf(b));
   return { status, completed, total };
 }
 
 /** Saves whatever the batch has read so far, finished or not. */
 export async function storeBatch(b: BrandRef, jobId: string, asked: SitePage[]): Promise<ReadPage[]> {
-  const { pages } = await (await integrationsFor(b.workspaceId)).firecrawl.batchResult(jobId);
+  const { pages } = await (await integrationsFor(b.workspaceId)).firecrawl.batchResult(jobId, ctxOf(b));
   const byUrl = new Map(asked.map((p) => [cleanUrl(p.url), p]));
   const out: ReadPage[] = [];
   for (const page of pages) {

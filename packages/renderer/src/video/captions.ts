@@ -1,3 +1,4 @@
+import { USUAL_SAFE_AREA, type SafeArea } from "../safe-area.ts";
 import sharp from "sharp";
 import type { AspectRatio } from "@marketone/core";
 import { boundsOf, lineBoxes } from "../image/paint.ts";
@@ -37,7 +38,10 @@ export function toPhrases(words: Word[], until: number): Phrase[] {
     const full = current && (current.length >= MOST_WORDS || letters([...current, word]) > MOST_LETTERS);
     const paused = last && (word.start - last.end > PAUSE || /[.!?…。！？؟]["'”’)]*$/u.test(last.text));
     const comma = last && current && current.length >= 3 && /[,;:،、]$/u.test(last.text);
-    if (!current || full || paused || comma) groups.push([word]);
+    // A figure stays with the word after it, or the screen says "340" and then "grams"
+    const figure = full && !paused && !comma && last && current.length > 1 && /\d$/u.test(last.text);
+    if (figure) groups.push([...current.splice(-1), word]);
+    else if (!current || full || paused || comma) groups.push([word]);
     else current.push(word);
   }
   for (let i = 1; i < groups.length; i++) {
@@ -89,20 +93,23 @@ interface Layout {
   size: number;
 }
 
-function layoutFor(aspect: AspectRatio, width: number, height: number): Layout {
+function layoutFor(aspect: AspectRatio, width: number, height: number, area: SafeArea): Layout {
   const size = { "9:16": 78, "4:5": 72, "1:1": 66, "1.91:1": 50, "16:9": 74 }[aspect];
   const margin = width * 0.07;
-  if (aspect === "9:16") return { width, height, left: width * 0.12, right: width * 0.88, bottom: height * 0.735, size };
+  if (aspect === "9:16") {
+    const side = Math.max(0.12, area.left, area.right, area.buttons.width);
+    return { width, height, left: width * side, right: width * (1 - side), bottom: height * Math.min(0.735, 1 - area.bottom - 0.02), size };
+  }
   return { width, height, left: margin, right: width - margin, bottom: height * 0.88, size };
 }
 
 /** A caption that ends on a comma or full stop looks cut off from a longer line, so those go. */
 const tidyEnd = (words: string[]) => words.map((w, n) => (n === words.length - 1 ? w.replace(/[,.;:،。、]+$/u, "") || w : w));
 
-export async function drawCaptions(i: { phrases: Phrase[]; seconds: number; aspect: AspectRatio; width: number; height: number; type: BrandType; palette: Palette }): Promise<CaptionTrack | null> {
+export async function drawCaptions(i: { phrases: Phrase[]; seconds: number; aspect: AspectRatio; width: number; height: number; type: BrandType; palette: Palette; safeArea?: SafeArea | null }): Promise<CaptionTrack | null> {
   const { phrases, type, palette } = i;
   if (phrases.length === 0) return null;
-  const layout = layoutFor(i.aspect, i.width, i.height);
+  const layout = layoutFor(i.aspect, i.width, i.height, i.safeArea ?? USUAL_SAFE_AREA);
   const typeface = type.display;
   const weight = typeface.weight(800, 700, 600);
   const room = layout.right - layout.left;

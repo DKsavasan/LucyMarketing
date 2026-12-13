@@ -235,7 +235,7 @@ function sniff(b: Uint8Array): string | undefined {
   if (b[0] === 0x89 && ascii(1, 4) === "PNG") return "image/png";
   if (b[0] === 0xff && b[1] === 0xd8) return "image/jpeg";
   if (ascii(0, 4) === "RIFF") return ascii(8, 12) === "WEBP" ? "image/webp" : ascii(8, 12) === "WAVE" ? "audio/wav" : undefined;
-  if (ascii(4, 8) === "ftyp") return "video/mp4";
+  if (ascii(4, 8) === "ftyp") return ascii(8, 11) === "M4A" ? "audio/mp4" : "video/mp4";
   if (ascii(0, 3) === "ID3" || (b[0] === 0xff && ((b[1] ?? 0) & 0xe0) === 0xe0)) return "audio/mpeg";
   if (ascii(0, 4) === "GIF8") return "image/gif";
   return undefined;
@@ -258,9 +258,12 @@ async function readLimited(res: Response): Promise<Uint8Array> {
   return bytes;
 }
 
+/** The same kinds of file under the names some servers give them. Storage only takes the usual ones. */
+const OTHER_NAMES: Record<string, string> = { "audio/x-m4a": "audio/mp4", "audio/m4a": "audio/mp4", "audio/mp3": "audio/mpeg", "audio/x-wav": "audio/wav", "audio/wave": "audio/wav", "image/jpg": "image/jpeg" };
+
 /** Checks that bytes are a picture, video or sound, trusting the file itself over a vague content type. */
 export function checkMedia(bytes: Uint8Array, stated: string | null): string {
-  const type = stated?.split(";")[0]?.trim().toLowerCase() ?? "";
+  const named = stated?.split(";")[0]?.trim().toLowerCase() ?? "", type = OTHER_NAMES[named] ?? named;
   const mediaType = MEDIA_TYPES.test(type) ? type : type === "" || type === "application/octet-stream" || type === "binary/octet-stream" ? sniff(bytes) : undefined;
   if (!mediaType) throw fail("invalid_output", `Expected a media file, got ${type || "an unknown type"}`, "The file that came back was not a picture, video or sound.");
   if (!bytes.byteLength) throw fail("invalid_output", "The file is empty", "The file came back empty. Trying again usually works.");

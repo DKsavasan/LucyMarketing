@@ -32,15 +32,19 @@ export async function rankIdeas(deps: GenDeps, ctx: GenContext, groupId: string)
   ]);
   const candidates = rows.map((row): IdeaCandidate => {
     const d = draftOf(row);
-    return { id: row.id, row, angle: d.angle, framework: d.frameworkKey, format: d.format, explores: row.explores, hook: d.hook, judge: (scores?.find((s) => s.concept_id === row.id)?.result ?? null) as unknown as BroxItemResult | null, past: pastResult(traitsOfIdea(ctx, d), recall.recall) };
+    return { id: row.id, row, angle: d.angle, framework: d.frameworkKey, format: d.format, explores: row.explores, hook: d.hook, close: d.close, judge: (scores?.find((s) => s.concept_id === row.id)?.result ?? null) as unknown as BroxItemResult | null, past: pastResult(traitsOfIdea(ctx, d), recall.recall) };
   });
   return score(candidates, { weight, understoodFloor: ctx.settings.understoodFloor });
 }
 
-/** Round 1 reads ideas as text: the hook, the offer and a description of the picture, placed on the platform the idea suits first. */
+/** Round 1 reads ideas as text: the hook, the offer and a description of the picture, placed on the platform the idea suits first. An idea is only read once. */
 export async function ideaItems(deps: GenDeps, ctx: GenContext, groupId: string): Promise<BroxItem[]> {
-  const rows = must(await deps.db.from("concepts").select("*").eq("group_id", groupId).neq("status", "rejected").order("position").limit(12));
-  return rows.map((row, i) => {
+  const [rows, scores] = await Promise.all([
+    deps.db.from("concepts").select("*").eq("group_id", groupId).neq("status", "rejected").order("position").then(must),
+    deps.db.from("judge_scores").select("concept_id").eq("group_id", groupId).eq("round", 1).then(ok),
+  ]);
+  const read = new Set(scores?.map((s) => s.concept_id));
+  return rows.filter((r) => !read.has(r.id)).slice(0, 12).map((row, i) => {
     const d = draftOf(row);
     const fits = ctx.platforms.filter((p) => ctx.platformFormats[p]?.includes(d.format));
     const on = fits.length ? fits : ctx.platforms;
@@ -70,7 +74,7 @@ export async function adCounts(deps: GenDeps, ctx: GenContext): Promise<{ wanted
 }
 
 /** Chooses what gets made. At most the planned number of films, something for every platform, and something new to learn from. */
-export function chooseIdeas(ctx: Pick<GenContext, "platforms" | "platformFormats" | "settings">, scored: Scored<IdeaCandidate>[], o: { build: number; videos: number }): Scored<IdeaCandidate>[] {
+export function chooseIdeas(ctx: Pick<GenContext, "platforms" | "platformFormats" | "settings">, scored: Scored<IdeaCandidate>[], o: { build: number; videos: number; /** Places that are filled whatever the audience test said. */ atLeast?: number }): Scored<IdeaCandidate>[] {
   const films = scored.filter((s) => s.candidate.format === "video"), rest = scored.filter((s) => s.candidate.format !== "video");
   const formats = ctx.platforms.map((p) => ctx.platformFormats[p] ?? []);
   const stillCount = o.build - o.videos;
@@ -81,22 +85,36 @@ export function chooseIdeas(ctx: Pick<GenContext, "platforms" | "platformFormats
   // Too few of one kind: the best of what is left fills the places, films only when nothing else can run
   const left = scored.filter((s) => !s.misread && !chosen.includes(s) && s.candidate.format !== "video");
   while (chosen.length < o.build && left.length) chosen.push(left.shift() as Scored<IdeaCandidate>);
+  // An idea many people misread still beats an empty place. It goes last, and its ad says so
+  const unclear = scored.filter((s) => s.misread && !chosen.includes(s));
+  while (chosen.length < Math.min(o.build, o.atLeast ?? 0)) {
+    const films = chosen.filter((s) => s.candidate.format === "video").length, next = unclear.findIndex((s) => s.candidate.format !== "video" || films < o.videos);
+    if (next < 0) break;
+    chosen.push(...unclear.splice(next, 1));
+  }
   return chosen;
 }
 
-export interface Chosen { /** Ads to make now. */ adIds: string[]; /** Ads that were finished earlier and still compete. */ keep: string[]; wanted: number; stopped: string | null }
+export interface Chosen { /** Ads to make now. */ adIds: string[]; /** Ads that were finished earlier and still compete. */ keep: string[]; wanted: number; /** How many of the ads to make are films. */ films: number; stopped: string | null }
 /** Picks the ideas to make, writes down why the others wait, and opens a row for every ad. */
 export async function openAds(deps: GenDeps, ctx: GenContext, groupId: string): Promise<Chosen> {
   const counts = await adCounts(deps, ctx);
-  const existing = ok(await deps.db.from("ads").select("id, status, concept_id").eq("group_id", groupId).is("based_on_ad_id", null).neq("status", "archived")) ?? [];
+  const existing = ok(await deps.db.from("ads").select("id, status, format, concept_id").eq("group_id", groupId).is("based_on_ad_id", null).neq("status", "archived")) ?? [];
   const approved = existing.filter((a) => a.status === "approved"), keep = existing.filter((a) => a.status === "ready" || a.status === "runner_up");
   const wanted = Math.max(0, counts.wanted - approved.length);
-  if (wanted === 0) return { adIds: [], keep: [], wanted: 0, stopped: null };
-  if (keep.length >= wanted) return { adIds: [], keep: keep.map((a) => a.id), wanted, stopped: null };
+  // Asked for a film and none came out last time: there is room for one, however many pictures are ready
+  const hasFilm = [...approved, ...keep].some((a) => a.format === "video"), films = hasFilm ? 0 : counts.videos;
+  if (films === 0 && wanted === 0) return { adIds: [], keep: [], wanted: 0, films: 0, stopped: null };
+  if (films === 0 && keep.length >= wanted) return { adIds: [], keep: keep.map((a) => a.id), wanted, films: 0, stopped: null };
   const used = new Set(existing.filter((a) => a.status !== "generating" && a.status !== "failed").map((a) => a.concept_id));
-  const scored = (await rankIdeas(deps, ctx, groupId)).filter((s) => !used.has(s.candidate.id));
-  const left = used.size ? Math.min(counts.build, wanted - keep.length + ctx.settings.sparePerGroup) : counts.build;
-  const chosen = chooseIdeas(ctx, scored, { build: left, videos: Math.min(left, used.size ? 0 : counts.videos) });
+  const scored = (await rankIdeas(deps, ctx, groupId)).filter((s) => !used.has(s.candidate.id)), clear = scored.filter((s) => !s.misread);
+  for (const row of await intoFilms(deps, clear.map((s) => s.candidate.row), films - clear.filter((s) => s.candidate.format === "video").length)) {
+    const s = clear.find((x) => x.candidate.id === row.id);
+    if (s) s.candidate = { ...s.candidate, row, format: "video" };
+  }
+  const missing = wanted - keep.length;
+  const left = !used.size ? counts.build : Math.min(counts.build, missing > 0 ? missing + ctx.settings.sparePerGroup : films);
+  const chosen = chooseIdeas(ctx, scored, { build: left, videos: Math.min(left, films), atLeast: missing });
   const last = chosen.at(-1);
   await Promise.all(scored.map((s, i) => {
     const on = chosen.includes(s);
@@ -106,7 +124,15 @@ export async function openAds(deps: GenDeps, ctx: GenContext, groupId: string): 
   // A picture started early for an idea that was not picked steps aside; its files are used again if the idea is swapped in
   const stray = existing.filter((a) => a.status === "generating" && !adIds.includes(a.id)).map((a) => a.id);
   if (stray.length) ok(await deps.db.from("ads").update({ status: "archived" }).in("id", stray));
-  return { adIds, keep: keep.map((a) => a.id), wanted, stopped: counts.stopped };
+  return { adIds, keep: keep.map((a) => a.id), wanted, films: chosen.filter((c) => c.candidate.format === "video").length, stopped: counts.stopped };
+}
+
+/** Every idea that moves was dropped or is used up, and a film is still wanted: the best ideas for a single picture that nobody started on become films. */
+async function intoFilms(deps: GenDeps, ranked: Row<"concepts">[], count: number): Promise<Row<"concepts">[]> {
+  const fit = count > 0 ? ranked.filter((r) => draftOf(r).format === "image") : [];
+  if (!fit.length) return [];
+  const begun = new Set((ok(await deps.db.from("ads").select("id").in("id", fit.map((r) => adIdOf(r.id)))) ?? []).map((a) => a.id));
+  return Promise.all(fit.filter((r) => !begun.has(adIdOf(r.id))).slice(0, count).map(async (r) => must(await deps.db.from("concepts").update({ draft: asJson({ ...draftOf(r), format: "video" }) }).eq("id", r.id).select("*").single())));
 }
 
 export const adIdOf = (conceptId: string): string => stableId("ad", conceptId);
@@ -132,13 +158,15 @@ export async function openEarly(deps: GenDeps, ctx: GenContext, groupId: string)
   return createAds(deps, ctx, ideas.slice(0, ctx.settings.earlyPerGroup).map((s) => s.candidate.row));
 }
 
-/** The next best idea that has not been made yet, when one that was chosen did not work out. */
-export async function openReplacements(deps: GenDeps, ctx: GenContext, groupId: string, count: number): Promise<string[]> {
-  if (count <= 0) return [];
+/** The next best ideas that have not been made yet, when some that were chosen did not work out. A film counts as one of the missing ads. */
+export async function openReplacements(deps: GenDeps, ctx: GenContext, groupId: string, count: number, films = 0): Promise<string[]> {
+  if (count <= 0 && films <= 0) return [];
   const { left, cap } = await budgetOf(ctx);
   if (left <= 0) throw new Error(capNotice(cap));
   const rows = ok(await deps.db.from("concepts").select("*").eq("group_id", groupId).eq("status", "runner_up").order("rank")) ?? [];
-  const next = rows.filter((r) => draftOf(r).format !== "video").slice(0, count);
+  const moving = rows.filter((r) => draftOf(r).format === "video").slice(0, films);
+  const film = [...moving, ...(await intoFilms(deps, rows, films - moving.length))], taken = new Set(film.map((r) => r.id));
+  const next = [...film, ...rows.filter((r) => draftOf(r).format !== "video" && !taken.has(r.id)).slice(0, Math.max(0, count - film.length))];
   if (next.length) ok(await deps.db.from("concepts").update({ status: "selected" }).in("id", next.map((r) => r.id)));
   return createAds(deps, ctx, next);
 }

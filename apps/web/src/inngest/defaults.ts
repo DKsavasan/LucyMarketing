@@ -27,6 +27,8 @@ export interface FailureOptions<N extends EventName> {
   title: string;
   subject(data: EventData<N>): { type: "brand" | "campaign" | "ad" | "demo"; id: string };
   href?(data: EventData<N>): string;
+  /** The press this job came from, when one press starts several jobs. They leave one notification together. */
+  together?(eventId: string | undefined, data: EventData<N>): { key: string; title: string; href: string } | null;
   /** Mark the job's own rows as failed. `message` is safe to show. */
   mark?(data: EventData<N>, message: string): Promise<void>;
 }
@@ -36,11 +38,11 @@ export function onFailed<N extends EventName>(_event: N, o: FailureOptions<N>) {
   return async ({ event, error }: { event: { data: { run_id?: string; event: { id?: string; data?: unknown } } }; error: Error }): Promise<void> => {
     const data = event.data.event.data as EventData<N>;
     const message = plainMessage(error);
-    const workspaceId = (data as { workspaceId: string }).workspaceId;
+    const workspaceId = (data as { workspaceId: string }).workspaceId, all = o.together?.(event.data.event.id, data) ?? null;
     const results = await Promise.allSettled([
       o.mark?.(data, message),
       progress({ workspaceId, subject: o.subject(data), step: o.step, label: o.title, status: "failed", detail: { message } }),
-      notify({ workspaceId, kind: "job_failed", title: o.title, body: message, href: o.href?.(data), dedupeKey: event.data.run_id ? `failed:${event.data.run_id}` : undefined }),
+      notify({ workspaceId, kind: "job_failed", title: all?.title ?? o.title, body: message, href: all?.href ?? o.href?.(data), dedupeKey: all ? `failed:${all.key}` : event.data.run_id ? `failed:${event.data.run_id}` : undefined }),
     ]);
     for (const r of results) if (r.status === "rejected") reportError(r.reason, `onFailed ${o.step}`);
   };

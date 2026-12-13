@@ -5,7 +5,7 @@ import { restoreAdminRow } from "@/server/admin/actions.ts";
 import { at, label } from "./words.ts";
 import { useSave } from "./use-admin.ts";
 
-export const ADMIN_LABELS: Record<string, string> = { platform_rules: "Platform limits", model_registry: "Models", frameworks: "Copy frameworks", playbooks: "Playbooks", banned_phrases: "Banned phrases", benchmarks: "Benchmarks", insight_rules: "Insight rules", metric_map: "Metric names", learning_rules: "Learning rules" };
+export const ADMIN_LABELS: Record<string, string> = { platform_rules: "Platform limits", model_registry: "Models", frameworks: "Copy frameworks", playbooks: "Playbooks", banned_phrases: "Banned phrases", benchmarks: "Benchmarks", insight_rules: "Insight rules", metric_map: "Metric names", learning_rules: "Learning rules", spending_limits: "Spending limits", service_prices: "Service prices" };
 
 /** Earlier versions of one row or of a whole table. Each can be put back. */
 export function History({ changes, nameOf, onRestored }: { changes: RowChange[]; nameOf?: (c: RowChange) => string; onRestored?: () => void }) {

@@ -10,7 +10,7 @@ import { notify } from "@/server/notify.ts";
 import { progress } from "@/server/progress.ts";
 import { platformRows } from "./launch.ts";
 import type { RunRef } from "./ledger.ts";
-import { noteRejection } from "./rejection.ts";
+import { allDown, noteRejection, rejectionsOf } from "./rejection.ts";
 import { RUNNING, SETTLED } from "./words.ts";
 
 /** How often a review is looked at, and how many times in one part of the job. */
@@ -92,4 +92,22 @@ export async function settlePlatform(workspaceId: string, campaignId: string, pl
     }
   }
   return settled;
+}
+
+const STILL_GOING = ["publishing", "in_review", "live", "paused"];
+/**
+ * A campaign that nothing runs in, and that nothing is on its way for, does not stay at "publishing": it waits for the person. From there a fixed
+ * ad can be sent, a platform left out, or the campaign stopped.
+ */
+export async function settleCampaign(workspaceId: string, campaignId: string): Promise<void> {
+  const db = serviceDb();
+  const [campaign, platforms, runs, refused, rows] = await Promise.all([
+    db.from("campaigns").select("status").eq("id", campaignId).eq("workspace_id", workspaceId).single().then(must), db.from("campaign_platforms").select("platform, status").eq("campaign_id", campaignId).then(must),
+    db.from("publish_runs").select("status, rejection").eq("campaign_id", campaignId).not("status", "in", "(preflight,needs_answer)").then(must),
+    db.from("platform_entities").select("platform").eq("campaign_id", campaignId).eq("level", "ad").eq("plain_status", "rejected").then(must), platformRows(),
+  ]);
+  if (campaign.status !== "publishing" || !runs.length || platforms.some((p) => STILL_GOING.includes(p.status))) return;
+  if (runs.some((r) => r.status === "publishing" || rejectionsOf(r).some((x) => x.status === "replacing"))) return;
+  const down = rows.filter((r) => platforms.some((p) => p.platform === r.key && p.status === "failed") && refused.some((e) => e.platform === r.key)).map((r) => r.name);
+  ok(await db.from("campaigns").update({ status: "failed", error: down.length ? allDown(down) : "No platform accepted the campaign. Nothing is spending." }).eq("id", campaignId).eq("status", "publishing"));
 }

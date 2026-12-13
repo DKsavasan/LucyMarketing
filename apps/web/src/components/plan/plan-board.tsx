@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { DotsThreeIcon } from "@phosphor-icons/react/dist/ssr/DotsThree";
 import { SlidersIcon } from "@phosphor-icons/react/dist/ssr/Sliders";
-import { Badge, Button, EditableText, IconButton, Popover, StickyActionBar, toast, ToneShape } from "@marketone/ui";
+import { Badge, Button, EditableText, IconButton, money, Popover, StickyActionBar, toast, ToneShape } from "@marketone/ui";
 import { useRealtimeRows } from "@/lib/realtime.ts";
 import { routes } from "@/lib/routes.ts";
 import { approvePlan, createFromTemplate, renameCampaign } from "@/server/plan/actions.ts";
@@ -18,6 +18,7 @@ import { MoneySection } from "./money-section.tsx";
 import { Notes, TopNotes } from "./notes.tsx";
 import { People } from "./people.tsx";
 import { CampaignMenu } from "./plan-menu.tsx";
+import { ProductPhotos } from "./product-photos.tsx";
 import { RewordDialog } from "./reword.tsx";
 import { usePlan, type LoadedPlan } from "./use-plan.ts";
 import { pageProblem, plural, shortUrl, withProtocol } from "./words.ts";
@@ -31,6 +32,8 @@ export function PlanBoard({ screen, next }: { screen: Omit<PlanScreen, "plan"> &
   const { campaign, editable, plan } = screen, editor = usePlan(campaign.id, plan), { view, cost } = editor;
   const [advanced, setAdvanced] = useState(false), [going, go] = useTransition();
   const all = editable === "all", ads = view.plan.groups.length * view.plan.adsPerGroup, set = changedCount(plan.advanced);
+  // Pictures, video and writing are billed in US dollars. Next to a budget in another currency that needs saying
+  const near = plan.usdRate === null ? null : money(cost.totalUsd * plan.usdRate, view.plan.currency);
 
   // Someone else moved this campaign on, or changed the plan in another window
   const first = useMemo(() => [], []);
@@ -44,6 +47,10 @@ export function PlanBoard({ screen, next }: { screen: Omit<PlanScreen, "plan"> &
     seen.current = changed > seen.current ? changed : seen.current;
     if (status !== campaign.status || (newer && !own)) router.refresh();
   }, [status, changed]);
+
+  // Another product has other photos, and the server knows them
+  const promoted = view.plan.promoted.productId ?? null, loaded = plan.state.plan.promoted.productId ?? null;
+  useEffect(() => { if (!editor.saving && promoted !== loaded) router.refresh(); }, [editor.saving, promoted, loaded, router]);
 
   const make = () => go(async () => {
     moving.current = true;
@@ -73,26 +80,27 @@ export function PlanBoard({ screen, next }: { screen: Omit<PlanScreen, "plan"> &
 
       <div className="mt-4 md:mt-5">
         {campaign.status === "failed" && campaign.error && <p role="alert" className="mb-5 flex gap-2.5 rounded-panel bg-bad-soft px-4 py-3 text-bad-ink"><ToneShape tone="bad" className="mt-[5px]" /><span className="max-w-reading">{campaign.error}</span></p>}
-        <TopNotes editor={editor} />
+        <TopNotes editor={editor} home={screen.homeCountry} editable={editable !== "none" || campaign.status === "generating"} />
       </div>
       <div className="grid gap-x-14 gap-y-9 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_328px]">
         <div className="min-w-0">
-          <Headline editor={editor} products={screen.products} editable={editable} />
+          <Headline editor={editor} products={screen.products} editable={editable} budgetNow={screen.budgetNow} />
           <div className="mt-5 flex flex-col gap-2.5 text-ink-2">
             <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1.5">
               <div className="flex min-w-0 items-baseline gap-x-2"><span className="shrink-0">People land on</span><div className="min-w-0"><EditableText label="Page people land on" placeholder="Add a page" disabled={editable === "none"} value={view.plan.landingUrl ? shortUrl(view.plan.landingUrl) : ""} onSave={async (text) => { const wrong = pageProblem(text); if (wrong) throw new Error(wrong); const r = await editor.commit({ landingUrl: withProtocol(text) || null }, { quiet: true }); if (!r.ok) throw new Error(r.message); }} className="font-[560] text-ink" /></div></div>
               {all && campaign.request && <p>Not what you meant? <RewordDialog campaignId={campaign.id} request={campaign.request} replaces trigger={<button type="button" className="rounded-[4px] font-[560] text-accent-ink hover:underline">Say it another way</button>} /></p>}
             </div>
+            {all && screen.photos?.productId === promoted && screen.photos && <ProductPhotos photos={screen.photos} className="mt-1.5" />}
             {all && <Notes editor={editor} place="sentence" limit={1} className="mt-1" />}
           </div>
         </div>
         <Expect editor={editor} editable={editable !== "none"} />
       </div>
 
-      <Learned items={view.plan.learned} />
+      <Learned items={view.plan.learned} notes={view.plan.warnings} />
       <div className="mt-10 flex flex-1 flex-col gap-11 pb-10">
+        <MoneySection editor={editor} editable={editable} budgetNow={screen.budgetNow} leftOutLater={screen.leftOutLater} />
         <People editor={editor} personas={screen.personas} editable={all} />
-        <MoneySection editor={editor} editable={editable} />
       </div>
 
       <StickyActionBar
@@ -103,11 +111,11 @@ export function PlanBoard({ screen, next }: { screen: Omit<PlanScreen, "plan"> &
           <>
             <p className="font-[600]">{plural(ads, "ad")} {view.plan.groups.length > 1 ? `for ${view.plan.groups.length} kinds of people` : ""}</p>
             <p className={cost.overCap ? "type-note text-warn-ink" : "type-note text-ink-2"}>
-              {cost.overCap ? cost.note : <>About {formatUsd(cost.totalUsd)} to make. </>}{" "}
+              {cost.overCap ? cost.note : <>About {near ?? formatUsd(cost.totalUsd)} to make. </>}{" "}
               <Popover side="top" aria-label="What making the ads costs" className="w-[320px]" trigger={<button type="button" className="rounded-[4px] font-[560] text-accent-ink hover:underline">{cost.overCap ? "See why" : "What is in that"}</button>}>
                 <div className="type-note">
                   <ul className="flex flex-col gap-2">{cost.lines.map((l) => <li key={l.key} className="flex justify-between gap-4"><span>{l.label}</span><span className="tabular font-[580]">{formatUsd(l.costUsd)}</span></li>)}</ul>
-                  <p className="mt-3 border-t border-line pt-3 text-ink-2">{cost.note} This is separate from what you spend on showing them.</p>
+                  <p className="mt-3 border-t border-line pt-3 text-ink-2">{cost.note}{view.plan.currency !== "USD" && ` These are US dollars, the currency this work is billed in.${near ? ` ${formatUsd(cost.totalUsd)} is about ${near} today.` : ""}`} This is separate from what you spend on showing them.</p>
                 </div>
               </Popover>
             </p>

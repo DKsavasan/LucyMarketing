@@ -4,6 +4,7 @@ import type { LaunchSpec, RuleRow } from "@marketone/connectors";
 import { UserError } from "@/server/errors.ts";
 import { routes } from "@/lib/routes.ts";
 import { convert } from "@/server/plan/fx.ts";
+import { Countries } from "@/server/plan/places.ts";
 import { fitMinimums, roundMoney, shareOut, type BudgetRow } from "./budgets.ts";
 import { floorOf, isFloor } from "./floor.ts";
 import { appIdsIn } from "./links.ts";
@@ -31,7 +32,7 @@ function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
   return out;
 }
 /** The same for every platform, so it is asked once. */
-const SHARED = new Set(["campaign.specialCategories", "campaign.advertiserLegalName", "campaign.appId", "ad.link"]);
+const SHARED = new Set(["campaign.specialCategories", "campaign.advertiserLegalName", "campaign.appId", "ad.link", "targeting.countries"]);
 const list = (names: string[]) => (names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
 /** Daily minimums are settled across platforms instead, so the total stays what was approved. Some rules only count where the ads are shown, and a smallest carousel is written next to the largest one. */
@@ -71,10 +72,17 @@ export async function decide(data: LaunchData, prior: { answers: Record<string, 
 
   const on = data.setups.filter((s) => !laid.excluded.includes(s.platform));
   const open: PlatformSetup[] = [];
+  // The page for accounts knows which campaign sent the person there, so it can send them back
+  const connections = `${routes.connections}?campaign=${campaign.id}`;
+  const account = (s: PlatformSetup, problem: string, verb: string): Partial<Question> & { text: string } => ({
+    // Leaving out the only platform would leave nothing to publish
+    text: on.length > 1 ? `${problem} ${verb} it, or leave it out?` : `${problem} ${verb} it to publish this campaign.`, ...(on.length > 1 ? {} : { options: [] }),
+    detail: s.mode === "demo" ? "It is a sample account for trying things out. You need no password, and no real money is spent." : null, href: { to: connections, label: `${verb} ${s.name}` },
+  });
   for (const s of on) {
     const runnable = data.ads.filter((a) => runsOn(a, s) && !laid.excludedAds[s.platform]?.includes(a.id) && dailyFor(data, laid, a.group_id, s.platform) > 0);
-    if (!s.connection) ask(s, "connect", { text: `${s.name} is not connected yet. Connect it, or leave it out?`, href: { to: routes.connections, label: `Connect ${s.name}` } });
-    else if (s.connectionStatus === "expired" || s.connectionStatus === "error") ask(s, "connect", { text: `The connection to ${s.name} has stopped working. Reconnect it, or leave it out?`, href: { to: routes.connections, label: `Reconnect ${s.name}` } });
+    if (!s.connection) ask(s, "connect", account(s, `${s.name} is not connected yet.`, "Connect"));
+    else if (s.connectionStatus === "expired" || s.connectionStatus === "error") ask(s, "connect", account(s, `The connection to ${s.name} has stopped working.`, "Reconnect"));
     else if (convert(1, currency, s.connection.currency, data.rates) === null) ask(s, "currency", { text: `We have no exchange rate from ${currency} to ${s.connection.currency}, the currency of your ${s.name} account. Leave it out for now?` });
     else if (!runnable.length) ask(s, "ads", { text: `None of the approved ads can run on ${s.name}. Make one for it, or leave it out?`, href: { to: routes.campaignAds(campaign.id), label: "Go to the ads" } });
     else open.push(s);
@@ -242,7 +250,14 @@ export async function decide(data: LaunchData, prior: { answers: Record<string, 
     if (issue.field === "campaign.advertiserLegalName") return ask(s, issue.field, { text, detail, input: { kind: "text", label: "Legal name of the business" } });
     if (issue.field === "campaign.appId") return ask(s, issue.field, { text, detail, input: { kind: "url", label: "Link to your app in the App Store or Google Play" } });
     if (issue.field === "ad.link") return ask(s, issue.field, { text, detail, input: { kind: "url", label: "Page the ads should open" } });
-    if (issue.field.startsWith("connection.")) return ask(s, ruleKey, { text, detail, href: { to: routes.connections, label: `Check the ${s.name} connection` } });
+    if (issue.field === "targeting.countries") {
+      const without = data.groups.filter((g) => !g.targeting.countries.length).map((g) => g.row.name), home = asObject(data.workspace.settings).country;
+      return ask(s, issue.field, {
+        text, options: [], input: { kind: "countries", label: "Countries", suggested: typeof home === "string" && /^[A-Z]{2}$/.test(home) ? [home] : [] },
+        detail: without.length && without.length < data.groups.length ? `${list(without)} ${without.length === 1 ? "has" : "have"} none yet, and nobody sees an ad without one.` : "None is set yet, and nobody sees an ad without one. Your ads and your budget stay as they are.",
+      });
+    }
+    if (issue.field.startsWith("connection.")) return ask(s, ruleKey, { text, detail, href: { to: connections, label: `Check the ${s.name} connection` } });
     if (ads.length) {
       const runs = new Set(data.ads.filter((a) => runsOn(a, s)).map((a) => a.id)).size;
       return ask(s, ruleKey, {
@@ -268,6 +283,11 @@ export function readAnswer(q: Question, value: string): string {
   if (v === LEAVE_ADS && q.ads.length) return `${LEAVE_ADS}:${q.ads.join(",")}`;
   if (q.options.some((o) => o.value === v)) return v;
   if (!q.input || !v) throw new UserError("Pick one of the answers.", "value");
+  if (q.input.kind === "countries") {
+    const codes = Countries.safeParse([...new Set(v.split(",").map((c) => c.trim()).filter(Boolean))]);
+    if (!codes.success) throw new UserError(codes.error.issues[0]!.message, "value");
+    return codes.data.join(",");
+  }
   if (q.input.kind === "text") { if (v.length > 200) throw new UserError("Keep it under 200 characters.", "value"); return v; }
   const url = URL.parse(/^https?:\/\//i.test(v) ? v : `https://${v}`);
   if (!url?.hostname.includes(".")) throw new UserError("Enter a full web address, like https://example.com/page.", "value");

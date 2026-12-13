@@ -6,6 +6,8 @@ export const FORMAT_SHAPE: Record<AdFormat, AspectRatio> = { image: "4:5", carou
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 /** How wide an ad stands in a row, so every shape keeps about the same area. Full-screen ads are narrow and tall. */
 export const POST_WIDTH: Record<Platform, number> = { meta: 288, tiktok: 244, snapchat: 244, reddit: 316, x: 324 };
+/** The first full sentence. A full stop inside a number or a price does not end it. */
+export const firstSentence = (text: string): string => /^.+?[.!?](?=\s+[A-Z"“]|$)/.exec(text)?.[0] ?? text;
 export const OFFLINE = "That did not go through. Check your connection and try again.";
 
 /** Best shape first, for the place people meet the ad on each platform. */
@@ -28,6 +30,11 @@ export function stillOf(ad: AdCard): { src: string; aspect: AspectRatio } | null
   const own = FORMAT_SHAPE[ad.format];
   const list = ad.media.flatMap((m) => (m.kind === "video" ? (m.posterUrl ? [{ src: m.posterUrl, aspect: m.aspect }] : []) : [{ src: m.url, aspect: m.aspect }]));
   return list.find((m) => m.aspect === own) ?? list[0] ?? null;
+}
+/** The platform most of these ads run on, in the order of the campaign when two are even. An ad without its own list runs anywhere. */
+export function busiest(platforms: readonly Platform[], ads: Pick<AdCard, "platforms">[]): Platform {
+  const count = (p: Platform) => ads.filter((a) => !a.platforms.length || a.platforms.includes(p)).length;
+  return platforms.reduce<Platform | null>((best, p) => (best === null || count(p) > count(best) ? p : best), null) ?? "meta";
 }
 /** Where an ad is shown first: the chosen platform when it runs there, otherwise its own first one. */
 export const platformOf = (ad: AdCard, wanted: Platform): Platform => (!ad.platforms.length || ad.platforms.includes(wanted) ? wanted : ad.platforms[0]!);

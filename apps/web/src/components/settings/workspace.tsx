@@ -61,7 +61,7 @@ export function DangerZone({ name }: { name: string }) {
     window.location.assign(routes.results);
   };
   return (
-    <Group id="delete" title="Delete this workspace" note="Removes the brand, every campaign and ad, all results and everything Lucy learned. Ads that are running on a platform keep running there until you pause them."
+    <Group id="delete" title="Delete this workspace" note="Removes the brand, every campaign and ad, all results and everything Lucy learned. If a campaign is running on a real ad account, end it first."
       aside={<Button variant="danger" onClick={() => { setTyped(""); setError(null); setOpen(true); }}>Delete</Button>}>
       <Dialog open={open} onOpenChange={setOpen} size="sm" title={`Delete ${name}?`} description="This cannot be undone." footer={<><Button onClick={() => setOpen(false)}>Keep it</Button><Button variant="danger" disabled={typed.trim() !== name.trim()} loading={busy} loadingLabel="Deleting" onClick={() => void remove()}>Delete everything</Button></>}>
         <div className="pb-2"><Field label={`Type ${name} to confirm`} error={error ?? undefined}><Input data-autofocus value={typed} autoComplete="off" onChange={(e) => { setTyped(e.target.value); setError(null); }} /></Field></div>

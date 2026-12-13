@@ -32,8 +32,8 @@ export function MarketPage({ brandId, name, view, canEdit }: { brandId: string; 
     return (
       <>
         {hasRun(view.progress, "market")
-          ? <EmptyState className="pt-14" title="We could not tell who your buyers compare you with" action={canEdit && <Button variant="primary" onClick={() => setAdding(true)}>Add a competitor</Button>} secondary={canEdit && <Button loading={busy} onClick={start}>Search again</Button>}>Name one company and we read their website, put it next to yours and look for what they leave out.</EmptyState>
-          : <EmptyState className="pt-14" title="We have not looked at your market yet" action={canEdit && <Button variant="primary" loading={busy} onClick={start}>Look at my market</Button>} secondary={add || undefined}>It takes two or three minutes. We find who your buyers compare you with, what those companies promise, and what none of them is saying.</EmptyState>}
+          ? <EmptyState className="pt-14" title="We could not tell who your buyers compare you with" action={canEdit && <Button variant="primary" onClick={() => setAdding(true)}>Add a competitor</Button>} secondary={canEdit && <Button loading={busy} onClick={start}>Search again</Button>}>Name one other person or business they might pick. We read their website, put it next to what you offer and look for what they leave out.</EmptyState>
+          : <EmptyState className="pt-14" title="We have not looked at your market yet" action={canEdit && <Button variant="primary" loading={busy} onClick={start}>Look at my market</Button>} secondary={add || undefined}>It takes two or three minutes. We find who your buyers compare you with, what those others promise, and what none of them is saying.</EmptyState>}
         <AddCompetitor open={adding} onClose={() => setAdding(false)} />
       </>
     );
@@ -130,7 +130,7 @@ function Comparison({ name, view, canEdit, add }: { name: string; view: MarketVi
   return (
     <section aria-labelledby="compared" className="pt-12">
       <div className="flex flex-wrap items-end justify-between gap-4"><h2 id="compared" className="type-title">You and them</h2>{add}</div>
-      <div className={cn("type-note mt-4 hidden gap-x-6 pb-2 text-ink-2 md:grid", COLUMNS)} aria-hidden><span>Company</span><span>Price</span><span>Promise</span><span>Proof</span></div>
+      <div className={cn("type-note mt-4 hidden gap-x-6 pb-2 text-ink-2 md:grid", COLUMNS)} aria-hidden><span>Who</span><span>Price</span><span>Promise</span><span>Proof</span></div>
       <ul>
         {mine && (
           <li className={cn("grid gap-x-6 gap-y-1.5 border-t-2 border-ink py-4 md:-mx-4 md:rounded-b-media md:px-4", COLUMNS, "bg-accent-soft max-md:-mx-4 max-md:px-4")}>

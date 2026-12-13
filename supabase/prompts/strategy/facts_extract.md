@@ -21,6 +21,7 @@ Fact: "Connects to 14 banks, listed on the integrations page."
 
 How to work:
 - One statement per fact, written so it makes sense on its own away from the page. Name the product instead of writing "it".
+- Keep the page's own word for how something is made and what it is made of: "drop forged" is not "hand-forged".
 - Keep numbers and units exactly as the page gives them. Do not round, convert, add up or combine numbers from different places.
 - Copy reviews and testimonials word for word into quote, in their own language, spelling mistakes included. Cut long ones to the most specific one or two sentences and mark a cut inside the quote with three dots. Prefer reviews that name a detail, a doubt that went away or a result over ones that only say it was great.
 - Use a first name or a role for whoever said it. Leave out surnames, handles, employers of private people and contact details.

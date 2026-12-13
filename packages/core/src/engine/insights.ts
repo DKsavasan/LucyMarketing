@@ -15,7 +15,7 @@ export interface ResultWords { singular: string; plural: string }
 
 export interface InsightCampaign {
   id: string; name: string; goal: Goal; currency: string; words: ResultWords;
-  targetCost: number | null; totalBudget: number | null; startsOn: string; endsOn: string; landingUrl?: string | null;
+  targetCost: number | null; totalBudget: number | null; startsOn: string; endsOn: string; /** Where the spending plan counts from: the launch, or the last time a person changed the budget. */ countFrom?: PaceStart | null; landingUrl?: string | null;
 }
 export interface InsightPlatform { platform: Platform; name: string; status: PlainStatus; totals: AdditiveValues; dailyBudget: number; minDailyBudget: number }
 export interface InsightGroup { id: string; name: string; isTest: boolean; daysLive: number; /** The last 7 days only. */ lastWeek: AdditiveValues }
@@ -43,7 +43,7 @@ export interface InsightInput {
   /** What is normal for this goal, from the brand's history or the benchmarks table. */
   normal?: { conversionRate?: number | null };
   /** Where an "open" action leads. */
-  links: { campaign: string; connections: string; market?: string };
+  links: { campaign: string; connections: string; market?: string; /** Where the whole budget can be changed. */ budget?: string; /** Where a copy of this campaign with another goal is started. */ copy?: string };
 }
 
 const HORIZON_DAYS = 7;
@@ -104,6 +104,8 @@ export function referenceCost(i: Pick<InsightInput, "campaign" | "platforms">): 
 
 /* ---------- Pacing ---------- */
 
+/** A moment, and what had been spent by then. */
+export interface PaceStart { at: Date; spent: number }
 export interface Pace {
   state: "not_started" | "on_track" | "fast" | "slow" | "ended";
   spent: number; budget: number; expected: number;
@@ -111,14 +113,17 @@ export interface Pace {
   elapsedDays: number; totalDays: number; remainingDays: number;
   /** Daily spend that would land exactly on the budget. */
   neededPerDay: number;
+  /** Average daily spend since the counting started. */
+  perDay: number;
 }
-export function pace(i: { startsOn: string; endsOn: string; totalBudget: number; spent: number; now: Date; timeZone: string; tolerance: number }): Pace {
-  const totalDays = Math.max(1, daysInclusive(i.startsOn, i.endsOn));
-  const elapsedDays = Math.min(totalDays, Math.max(0, (i.now.getTime() - startOfDay(i.startsOn, i.timeZone).getTime()) / DAY_MS));
-  const spent = num(i.spent), budget = pos(i.totalBudget), expected = (budget * elapsedDays) / totalDays, remainingDays = totalDays - elapsedDays;
+export function pace(i: { startsOn: string; endsOn: string; totalBudget: number; spent: number; now: Date; timeZone: string; tolerance: number; /** Ads that go live in the evening cannot spend that whole day, and a budget changed halfway starts a new plan. Without it, counting starts with the first day. */ from?: PaceStart | null; /** Days to count before calling it fast or slow. Platforms never spread a budget evenly over hours, and numbers arrive late. */ minDays?: number }): Pace {
+  const dayStart = startOfDay(i.startsOn, i.timeZone).getTime(), allDays = Math.max(1, daysInclusive(i.startsOn, i.endsOn)), before = Math.max(0, num(i.from?.spent));
+  const missed = Math.min(allDays - 0.01, Math.max(0, ((i.from?.at.getTime() ?? dayStart) - dayStart) / DAY_MS)), totalDays = allDays - missed;
+  const elapsedDays = Math.min(totalDays, Math.max(0, (i.now.getTime() - dayStart) / DAY_MS - missed));
+  const spent = num(i.spent), budget = pos(i.totalBudget), expected = Math.min(before, budget) + (Math.max(0, budget - before) * elapsedDays) / totalDays, remainingDays = totalDays - elapsedDays;
   const over = daysBetween(i.endsOn, dateInZone(i.now, i.timeZone)) > 0;
-  const state: Pace["state"] = elapsedDays === 0 ? "not_started" : over ? "ended" : budget === 0 || Math.abs(spent - expected) <= i.tolerance * expected ? "on_track" : spent > expected ? "fast" : "slow";
-  return { state, spent, budget, expected, elapsedDays, totalDays, remainingDays, neededPerDay: remainingDays > 0 ? Math.max(0, budget - spent) / Math.max(1, remainingDays) : 0 };
+  const state: Pace["state"] = elapsedDays === 0 ? "not_started" : over ? "ended" : budget === 0 || elapsedDays < (i.minDays ?? 0) || Math.abs(spent - expected) <= i.tolerance * expected ? "on_track" : spent > expected ? "fast" : "slow";
+  return { state, spent, budget, expected, elapsedDays, totalDays, remainingDays, neededPerDay: remainingDays > 0 ? Math.max(0, budget - spent) / Math.max(1, remainingDays) : 0, perDay: Math.max(0, spent - before) / Math.max(1, elapsedDays) };
 }
 
 /* ---------- Fatigue ---------- */
@@ -289,7 +294,7 @@ export function detectInsights(input: InsightInput, rules: Rules): InsightDraft[
       const gone = days <= 0, lost = daily * Math.max(0, horizon - Math.max(0, days));
       add("something_broke", key, { ...base, severity: days <= 1 ? "urgent" : "warn", money: lost, what: gone ? `Your ${name} connection has expired.` : `Your ${name} connection ends in ${Math.ceil(days)} ${Math.ceil(days) === 1 ? "day" : "days"}.`, why: gone ? "Results have stopped coming in and changes cannot be sent until you reconnect." : "After that, results stop coming in and changes cannot be sent.", actionLabel: `Reconnect ${name}`, action: { type: "reconnect", platform: problem.platform }, evidence: [{ label: "Ends", value: problem.expiresAt.slice(0, 10) }] });
     } else if (problem.silentHours >= p.something_broke.pixelSilentHours && goal !== "awareness" && goal !== "traffic") {
-      add("something_broke", key, { ...base, money: atRisk, what: `The ${name} pixel on your site has been silent for ${formatNumber(problem.silentHours, { digits: 0 })} hours.`, why: `${atRisk > 0 ? `${t.money(atRisk)} ${overHorizon} would be spent` : "Money is being spent"} without ${name} knowing which ads bring ${t.things}.`, actionLabel: "Check the pixel", action: { type: "open", href: input.links.connections, label: "Check the pixel" }, evidence: [{ label: "Silent for", value: `${formatNumber(problem.silentHours, { digits: 0 })} hours` }] });
+      add("something_broke", key, { ...base, money: atRisk, what: `Your site has not told ${name} about ${t.things} for ${formatNumber(problem.silentHours, { digits: 0 })} hours.`, why: `People still click, so the pixel, the small code on your site that counts ${t.things}, may be broken. ${atRisk > 0 ? `${t.money(atRisk)} ${overHorizon} would be spent` : "Money is being spent"} without ${name} knowing which ads bring ${t.things}.`, actionLabel: "Check the pixel", action: { type: "open", href: input.links.connections, label: "Check the pixel" }, evidence: [{ label: "Silent for", value: `${formatNumber(problem.silentHours, { digits: 0 })} hours` }] });
     }
   }
 
@@ -334,7 +339,7 @@ export function detectInsights(input: InsightInput, rules: Rules): InsightDraft[
       const hook = ratios(ad.totals).hook_rate, floor = p.weak_opening.hookRateFloor, seen = pos(ad.totals.impressions);
       if (hook !== null && hook < floor && seen >= (p.weak_opening.hookMinImpressions ?? 1)) {
         const s = standing(input, ad, reference, 1), money = s.dailySpend * (1 - hook / floor) * horizon;
-        complain(ad.id, draft("weak_opening", ad.id, { severity: "warn", money, adId: ad.id, groupId: ad.groupId, what: `Only ${t.percent(hook)} of people keep watching "${ad.name}" past the opening.`, why: `A video that holds people usually keeps at least ${t.percent(floor)}. Most of what this one spends is gone before your offer appears.`,
+        complain(ad.id, draft("weak_opening", ad.id, { severity: "warn", money, adId: ad.id, groupId: ad.groupId, what: `${t.percent(hook) === t.percent(floor) ? "Fewer than" : "Only"} ${t.percent(hook)} of people keep watching "${ad.name}" past the opening.`, why: `A video that holds people usually keeps at least ${t.percent(floor)}. Most of what this one spends is gone before your offer appears.`,
           actionLabel: "Make a stronger opening", action: { type: "regenerate_hook", adId: ad.id }, evidence: [{ label: "Keep watching", value: t.percent(hook) }, { label: "Times shown", value: formatNumber(seen) }] }));
       }
     }
@@ -352,9 +357,9 @@ export function detectInsights(input: InsightInput, rules: Rules): InsightDraft[
       const gain = amount * (1 / best.cost - (worst.results > 0 ? 1 / worst.cost : 0)), money = waste(amount > 0 ? amount : pos(worst.x.dailyBudget), best.cost, worst.cost) * horizon;
       add("better_platform", `${worst.x.platform}:${best.x.platform}`, { severity: "info", money, platform: best.x.platform,
         what: worst.results > 0 ? `${best.x.name} ${t.brings} for ${lessThan(best.cost / worst.cost, worst.x.name)}.` : `${worst.x.name} has spent ${t.money(pos(worst.x.totals.spend))} ${t.nothing}, while ${best.x.name} gets them for ${t.money(best.cost)}${goal === "awareness" ? " per 1,000" : " each"}.`,
-        why: amount > 0 ? `Moving ${t.money(amount)} a day would ${t.more(gain * horizon)} ${overHorizon} for the same money.` : `${worst.x.name} is already at its minimum budget, so the choice is to keep it or stop it there.`,
+        why: amount > 0 && goal !== "awareness" && gain * horizon < 0.5 ? `${t.money(amount)} a day is a small step. It may not bring an extra ${c.words.singular} ${overHorizon}, but so far the same money goes further on ${best.x.name}.` : amount > 0 ? `Moving ${t.money(amount)} a day would ${t.more(gain * horizon)} ${overHorizon} for the same money.` : `${worst.x.name} is already at its minimum budget, so the choice is to keep it or stop it there.`,
         actionLabel: amount > 0 ? `Move ${t.money(amount)} a day from ${worst.x.name} to ${best.x.name}` : `Look at ${worst.x.name}`,
-        action: amount > 0 ? { type: "move_budget", from: { platform: worst.x.platform, groupId: null }, to: { platform: best.x.platform, groupId: null }, amountPerDay: amount } : { type: "open", href: input.links.campaign, label: `Look at ${worst.x.name}` },
+        action: amount > 0 ? { type: "move_budget", from: { platform: worst.x.platform, groupId: null }, to: { platform: best.x.platform, groupId: null }, amountPerDay: amount } : { type: "open", href: `${input.links.campaign}${input.links.campaign.includes("?") ? "&" : "?"}platform=${worst.x.platform}`, label: `Look at ${worst.x.name}` },
         evidence: [best, worst].map((r) => ({ label: r.x.name, value: `${t.count(r.results)} for ${t.money(pos(r.x.totals.spend))}` })) });
     }
   }
@@ -386,24 +391,24 @@ export function detectInsights(input: InsightInput, rules: Rules): InsightDraft[
     if (stuck.length) {
       const results = stuck.reduce((s, g) => s + pos(g.lastWeek.results), 0), spend = stuck.reduce((s, g) => s + pos(g.lastWeek.spend), 0), merge = stuck.length > 1;
       add("stuck_learning", stuck.map((g) => g.id).sort().join("+"), { severity: "info", groupId: merge ? null : (stuck[0]?.id ?? null), money: reference !== null ? (Math.max(0, spend - results * reference) * horizon) / HORIZON_DAYS : null,
-        what: merge ? `${stuck.length} audiences are stuck learning, with ${t.count(results)} between them last week.` : `"${stuck[0]?.name}" is stuck learning, with ${t.count(results)} last week.`, why: `Platforms need about ${need} a week per audience before costs settle.${merge ? " Together they would get there sooner." : " An easier goal, such as visits, would get there sooner."}`,
-        actionLabel: merge ? "Merge these audiences" : "Look at an easier goal", action: merge ? { type: "merge_groups", groupIds: stuck.map((g) => g.id) } : { type: "open", href: input.links.campaign, label: "Look at an easier goal" },
+        what: merge ? `${stuck.length} audiences brought ${t.count(results)} between them last week, too few for the platform to learn from.` : `"${stuck[0]?.name}" brought ${t.count(results)} last week, too few for the platform to learn from.`, why: `Platforms get better at finding the right people from about ${need} a week for each audience.${merge ? " Together they would get there sooner." : " At this budget, a campaign that asks for visits gets there sooner."}`,
+        actionLabel: merge ? "Merge these audiences" : "Copy it with an easier goal", action: merge ? { type: "merge_groups", groupIds: stuck.map((g) => g.id) } : { type: "open", href: input.links.copy ?? input.links.campaign, label: "Copy it with an easier goal" },
         evidence: stuck.map((g) => ({ label: g.name, value: `${t.count(pos(g.lastWeek.results))} last week` })) });
     }
   }
 
   if (p.pacing && c.totalBudget && c.totalBudget > 0) {
-    const going = pace({ startsOn: c.startsOn, endsOn: c.endsOn, totalBudget: c.totalBudget, spent: num(whole.spend), now: input.now, timeZone: input.timeZone, tolerance: p.pacing.paceTolerance });
-    if ((going.state === "fast" || going.state === "slow") && going.elapsedDays >= (p.pacing.paceMinDays ?? 0) && going.remainingDays > 0) {
+    const going = pace({ startsOn: c.startsOn, endsOn: c.endsOn, totalBudget: c.totalBudget, spent: num(whole.spend), now: input.now, timeZone: input.timeZone, tolerance: p.pacing.paceTolerance, minDays: p.pacing.paceMinDays, from: c.countFrom });
+    if ((going.state === "fast" || going.state === "slow") && going.remainingDays > 0) {
       const fast = going.state === "fast", live = input.platforms.filter((x) => LIVE.has(x.status) && pos(x.dailyBudget) > 0), current = live.reduce((s, x) => s + pos(x.dailyBudget), 0), gap = Math.abs(going.spent - going.expected);
       const byCost = [...live].sort((a, b) => costSoFar(pos(a.totals.spend), judgedResults(goal, a.totals)) - costSoFar(pos(b.totals.spend), judgedResults(goal, b.totals)));
-      const pick = fast ? byCost.at(-1) : byCost[0], change = going.neededPerDay - (fast ? Math.max(current, going.spent / Math.max(1, going.elapsedDays)) : current);
+      const pick = fast ? byCost.at(-1) : byCost[0], change = going.neededPerDay - (fast ? Math.max(current, going.perDay) : current);
       const raw = pick ? (fast ? Math.max(pos(pick.minDailyBudget), pick.dailyBudget + Math.min(0, change)) : pick.dailyBudget + Math.max(change, gap / Math.max(1, going.remainingDays))) : 0;
       const next = pick && raw > 0 ? Math.max(pos(pick.minDailyBudget), roundAmount(raw, c.currency)) : 0, moves = pick && next > 0 && Math.abs(next - pick.dailyBudget) >= 1;
-      const runsOut = going.spent > 0 ? Math.max(0, Math.round((going.budget - going.spent) / (going.spent / Math.max(going.elapsedDays, 0.5)))) : 0;
+      const runsOut = going.perDay > 0 ? Math.max(0, Math.round((going.budget - going.spent) / going.perDay)) : 0;
       add("pacing", "", { severity: "warn", money: gap, platform: moves ? (pick?.platform ?? null) : null, what: `Spending is running ${fast ? "ahead of" : "behind"} plan: ${t.money(going.spent)} of ${t.money(going.budget)} with ${Math.max(1, Math.round(going.remainingDays))} ${Math.round(going.remainingDays) <= 1 ? "day" : "days"} to go.`,
         why: fast ? (runsOut < going.remainingDays ? `At this speed the budget runs out in about ${runsOut} ${runsOut === 1 ? "day" : "days"}, before the campaign ends.` : `That is ${t.money(gap)} more than planned by now.`) : `At this speed part of the budget is never used. You are ${t.money(gap)} short of plan.`,
-        actionLabel: moves && pick ? `Set ${pick.name} to ${t.money(next)} a day` : "Review the budget", action: moves && pick ? { type: "set_budget", platform: pick.platform, groupId: null, dailyBudget: next, previous: pick.dailyBudget } : { type: "open", href: input.links.campaign, label: "Review the budget" },
+        actionLabel: moves && pick ? `Set ${pick.name} to ${t.money(next)} a day` : "Review the budget", action: moves && pick ? { type: "set_budget", platform: pick.platform, groupId: null, dailyBudget: next, previous: pick.dailyBudget } : { type: "open", href: input.links.budget ?? input.links.campaign, label: "Review the budget" },
         evidence: [{ label: "Spent", value: t.money(going.spent) }, { label: "Planned by now", value: t.money(going.expected) }, { label: "Needed a day from here", value: t.money(going.neededPerDay) }] });
     }
   }
@@ -472,6 +477,8 @@ export interface VerdictOptions {
   currency: string; words: ResultWords; locale?: string;
   /** How far past the target still counts as close. */ closeWithin?: number;
   /** Spend needed before judging, as a multiple of the target. Same number as the insight rules. */ minSpendMultiple?: number;
+  /** The last words, by how the cost compares with the target, for a caller who knows more than the numbers: that no change is safe yet, or that everything is over. */
+  closing?: Partial<Record<"good" | "close" | "off", string>>;
 }
 export function verdict(summary: Pick<Summary, "totals" | "reach">, target: Pick<SuccessTarget, "metric" | "value"> | null, pacing: Pace | null, o: VerdictOptions): Verdict {
   const money = (v: number) => formatMoney(v, o.currency, { locale: o.locale }), spent = pos(summary.totals.spend), reported = summary.totals.results, metric = target?.metric ?? "cost_per_result";
@@ -496,7 +503,7 @@ export function verdict(summary: Pick<Summary, "totals" | "reach">, target: Pick
   const miss = metric === "roas" ? (target.value - v) / target.value : (v - target.value) / target.value, aim = metric === "roas" ? `target of ${formatNumber(target.value, { digits: 1 })} times` : `${money(target.value)} target`;
   const compared = Math.abs(miss) < 0.005 ? `right on your ${aim}` : miss <= 0 ? `${metric === "roas" ? "above" : "under"} your ${aim}` : miss <= (o.closeWithin ?? 0.2) ? `just ${metric === "roas" ? "under" : "over"} your ${aim}` : `${metric === "roas" ? "under" : "over"} your ${aim}`;
   const cost = miss < 0.005 ? "good" : miss <= (o.closeWithin ?? 0.2) ? "close" : "off";
-  const speed = pacing?.state === "fast" ? "Spending is ahead of plan." : pacing?.state === "slow" ? "Spending is behind plan." : ended ? "The campaign has ended." : cost === "good" ? "On track." : cost === "close" ? "Nearly there." : "Needs a change.";
+  const speed = pacing?.state === "fast" ? "Spending is ahead of plan." : pacing?.state === "slow" ? "Spending is behind plan." : ended ? "The campaign has ended." : (o.closing?.[cost] ?? (cost === "good" ? "On track." : cost === "close" ? "Nearly there." : "Needs a change."));
   return say(cost === "good" && (pacing?.state === "fast" || pacing?.state === "slow") ? "close" : cost, `${at}, ${compared}. ${speed}`);
 }
 

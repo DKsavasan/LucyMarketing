@@ -71,8 +71,8 @@ async function questionsFor(workspace: Row<"workspaces">, brand: Row<"brands">, 
   return {
     win: { why: "Every platform then looks for people likely to do exactly that.", answer: a.win ?? null, suggested: positioning?.likelyGoals[0] ?? null, options: goals.map((g) => ({ value: g.key, label: g.label, detail: g.description })) },
     locations: { why: "Your ads only show in the places you pick.", answer: a.locations ?? null, suggested: card.countries.length ? { countries: card.countries, cities: [] } : null, options: null },
-    monthlyBudget: { why: "It decides how many platforms and audiences you can test at once. You set the real amount for each campaign.", answer: a.monthlyBudget ?? null, suggested: null, options: ranges },
-    has: { why: "It decides which goals are open to you and what to measure.", answer: a.has ?? null, suggested: model ? { app: model === "app", shop: model === "online_shop" || model === "marketplace", booking: model === "local_service" } : null, options: null },
+    monthlyBudget: { why: "Small is fine. It decides how many platforms are worth using at once, and you set the real amount for each campaign.", answer: a.monthlyBudget ?? null, suggested: null, options: ranges },
+    has: { why: "It decides which goals are open to you and what to measure.", answer: a.has ?? null, suggested: model === "app" || model === "online_shop" || model === "marketplace" || model === "local_service" ? { app: model === "app", shop: model === "online_shop" || model === "marketplace", booking: model === "local_service" } : null, options: null },
     specialCategories: { why: "These have legal rules on most platforms. We declare them on every campaign for you.", answer: a.specialCategories ?? null, suggested: category ? [category] : null, options: categories.map((c) => ({ value: c.key, label: c.label, detail: c.description })) },
   };
 }

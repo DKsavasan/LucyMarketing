@@ -64,11 +64,13 @@ describe.skipIf(!hasLocalDb)("starting over", () => {
     expect(await clearFiles(shop.workspaceId)).toBe(0);
   });
 
-  it("asks for an established account's past again, under a new id each time", async () => {
+  it("brings the past back only when somebody had asked for one", async () => {
     sent.length = 0;
+    expect(await askForHistory(shop.workspaceId, "run-0")).toBe(false);
+    ok(await admin.from("demo_settings").update({ account_profile: { age: "established", past: true } }).eq("workspace_id", shop.workspaceId));
     expect(await askForHistory(shop.workspaceId, "run-1")).toBe(true);
     expect(sent).toEqual([{ name: "demo/history.requested", data: { workspaceId: shop.workspaceId, brandId: shop.brandId } }]);
-    ok(await admin.from("demo_settings").update({ account_profile: { age: "new" } }).eq("workspace_id", shop.workspaceId));
+    ok(await admin.from("demo_settings").update({ account_profile: { age: "new", past: true } }).eq("workspace_id", shop.workspaceId));
     expect(await askForHistory(shop.workspaceId, "run-2")).toBe(false);
   });
 

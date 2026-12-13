@@ -120,9 +120,9 @@ export interface StickyActionBarProps {
 /** The screen's main action, always within reach: bottom right on desktop, pinned to the bottom on a phone. */
 export function StickyActionBar({ children, action, secondary, className }: StickyActionBarProps) {
   return (
-    <div className={cn("sticky bottom-[calc(var(--tab-bar,0px)+0px)] z-30 -mx-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-raised px-4 py-3 shadow-[0_-1px_0_var(--line),0_-14px_30px_-18px_color-mix(in_oklab,var(--shadow-color)_26%,transparent)] md:bottom-4 md:mx-0 md:rounded-panel md:py-3 md:pl-5 md:pr-3 md:shadow-float", className)}>
+    <div data-action-bar className={cn("sticky bottom-[calc(var(--tab-bar,0px)+0px)] z-30 -mx-4 flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-raised px-4 py-3 shadow-[0_-1px_0_var(--line),0_-14px_30px_-18px_color-mix(in_oklab,var(--shadow-color)_26%,transparent)] md:bottom-4 md:mx-0 md:rounded-panel md:py-3 md:pl-5 md:pr-3 md:shadow-float", className)}>
       <div className="min-w-0 flex-1 basis-52">{children}</div>
-      <div className="flex items-center gap-2 max-md:w-full max-md:[&>*:last-child]:flex-1">
+      <div className="flex items-center gap-2 max-md:w-full max-md:flex-wrap-reverse max-md:[&>*]:grow max-md:[&>*:last-child:not(:first-child)]:grow-[999]">
         {secondary}
         {action}
       </div>

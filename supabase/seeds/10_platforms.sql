@@ -129,10 +129,10 @@ on conflict (key) do update set name = excluded.name, api_version = excluded.api
 
 -- Goals
 insert into public.goals (key, label, description, result_singular, result_plural, action_verb, cost_label, sort) values
-('awareness', 'Get people to know us', 'Show your brand to as many of the right people as you can.', 'person reached', 'people reached', 'reach', 'Cost per 1,000 people reached', 1),
-('traffic', 'Get visits to my site', 'Bring people to a page on your website.', 'site visit', 'site visits', 'visit', 'Cost per site visit', 2),
-('sales', 'Get sales', 'Find people who are likely to buy and bring them to your shop.', 'sale', 'sales', 'buy', 'Cost per sale', 3),
-('leads', 'Get leads', 'Find people who will sign up, book or ask you to get in touch.', 'lead', 'leads', 'sign up', 'Cost per lead', 4),
+('awareness', 'Get known', 'Show what you do to as many of the right people as you can.', 'person reached', 'people reached', 'reach', 'Cost per 1,000 people reached', 1),
+('traffic', 'Get more visits', 'Bring people to your website, shop or profile.', 'visit', 'visits', 'visit', 'Cost per visit', 2),
+('sales', 'Get sales', 'Find people who are likely to buy or book, and bring them to you.', 'sale', 'sales', 'buy', 'Cost per sale', 3),
+('leads', 'Get enquiries', 'Find people who will sign up, ask for a price or get in touch.', 'enquiry', 'enquiries', 'sign up', 'Cost per enquiry', 4),
 ('app_installs', 'Get app installs', 'Find people who will install your app.', 'install', 'installs', 'install', 'Cost per install', 5)
 on conflict (key) do update set label = excluded.label, description = excluded.description, result_singular = excluded.result_singular, result_plural = excluded.result_plural, action_verb = excluded.action_verb, cost_label = excluded.cost_label, sort = excluded.sort;
 
@@ -158,7 +158,7 @@ from jsonb_to_recordset($j$[
   "params": {"campaign": {"buying_type": "AUCTION", "is_adset_budget_sharing_enabled": false}, "group": {"bid_strategy": "LOWEST_COST_WITHOUT_CAP", "destination_type": "WEBSITE", "targeting_automation": {"advantage_audience": 0}}, "fallback_optimization": "LINK_CLICKS"},
   "verified": true, "source_url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adsets"},
  {"goal": "sales", "platform": "meta", "objective": "OUTCOME_SALES", "optimization": "OFFSITE_CONVERSIONS", "billing_event": "IMPRESSIONS", "result_event": "PURCHASE", "needs_pixel": true,
-  "best_formats": ["carousel", "image", "video"], "base_weight": 1.5, "reason": "The best at finding people who buy, once your pixel reports sales.",
+  "best_formats": ["carousel", "image", "video"], "base_weight": 1.5, "reason": "The best at finding people who buy, once it can see the sales on your website.",
   "params": {"campaign": {"buying_type": "AUCTION", "is_adset_budget_sharing_enabled": false}, "group": {"bid_strategy": "LOWEST_COST_WITHOUT_CAP", "destination_type": "WEBSITE", "promoted_object": {"custom_event_type": "PURCHASE"}, "attribution_spec": [{"event_type": "CLICK_THROUGH", "window_days": 7}, {"event_type": "VIEW_THROUGH", "window_days": 1}], "targeting_automation": {"advantage_audience": 0}}},
   "verified": true, "source_url": "https://developers.facebook.com/documentation/ads-commerce/marketing-api/reference/ad-account/adsets"},
  {"goal": "leads", "platform": "meta", "objective": "OUTCOME_LEADS", "optimization": "OFFSITE_CONVERSIONS", "billing_event": "IMPRESSIONS", "result_event": "LEAD", "needs_pixel": true,

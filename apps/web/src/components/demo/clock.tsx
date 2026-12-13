@@ -4,12 +4,12 @@ import { useEffect, useState } from "react";
 import { ChartLineUpIcon } from "@phosphor-icons/react/dist/ssr/ChartLineUp";
 import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
 import { PlayIcon } from "@phosphor-icons/react/dist/ssr/Play";
-import { addDays, Button, cn, formatDay, Select, WorkingMark } from "@marketone/ui";
+import { addDays, Button, cn, Select, useDates, WorkingMark } from "@marketone/ui";
 import { routes } from "@/lib/routes.ts";
 import { pauseDemoClock, resumeDemoClock, setDemoClockSpeed, startDemoClock } from "@/server/demo/actions.ts";
 import type { ClockView, DemoView } from "@/server/demo/load.ts";
 import type { Demo } from "./use-demo.ts";
-import { dayCount, duration, longDay, timeLeft } from "./words.ts";
+import { dayCount, duration, LONG_DAY, timeLeft } from "./words.ts";
 
 const DAYS = [3, 7, 14, 21, 30, 45, 60], SECONDS = [30, 60, 90, 120, 180, 300, 600];
 const choices = (list: number[], extra: number, say: (n: number) => string) => [...new Set([...list, extra])].filter((n) => n > 0).sort((a, b) => a - b).map((n) => ({ value: String(n), label: say(n) }));
@@ -21,7 +21,7 @@ export function Clock({ view, today, lastDay, demo }: { view: DemoView; today: s
   const [seconds, setSeconds] = useState(120);
   const [pace, setPace] = useState(clock.realSeconds);
   const [again, setAgain] = useState(false);
-  const left = useCountdown(clock);
+  const left = useCountdown(clock), dates = useDates();
   useEffect(() => setPace(clock.realSeconds), [clock.realSeconds]);
   useEffect(() => { if (state === "playing" || state === "starting") setAgain(false); }, [state]);
 
@@ -34,7 +34,7 @@ export function Clock({ view, today, lastDay, demo }: { view: DemoView; today: s
 
   return (
     <section aria-label="Demo clock">
-      <h1 className="type-display">{longDay(today)}</h1>
+      <h1 className="type-display">{dates.day(today, LONG_DAY)}</h1>
       <p className="mt-3 max-w-reading text-lg text-ink-2">This is today in the demo. Play the days ahead and results come in as they pass.</p>
 
       <DayLine days={total} passed={passed} moving={playing} waiting={starting} from={addDays(end, -total)} to={end} />
@@ -95,8 +95,9 @@ function useCountdown(clock: ClockView): number | null {
 
 /** One frame for each day, on the shared baseline. A day fills in when it has passed. */
 function DayLine({ days, passed, moving, waiting, from, to }: { days: number; passed: number; moving: boolean; waiting: boolean; from: string; to: string }) {
+  const dates = useDates();
   return (
-    <div className="mt-7 md:mt-9" role="img" aria-label={`${passed} of ${dayCount(days)} played, ${formatDay(from)} to ${formatDay(to)}`}>
+    <div className="mt-7 md:mt-9" role="img" aria-label={`${passed} of ${dayCount(days)} played, ${dates.day(from)} to ${dates.day(to)}`}>
       <div className={cn("flex h-20 items-end border-b-2 border-ink md:h-28", days > 30 ? "gap-0.5 sm:gap-1" : "gap-1 sm:gap-1.5")}>
         {Array.from({ length: days }, (_, i) => {
           const done = i < passed, current = moving && i === passed - 1;
@@ -108,7 +109,7 @@ function DayLine({ days, passed, moving, waiting, from, to }: { days: number; pa
           );
         })}
       </div>
-      <div className="type-note mt-2 flex justify-between text-ink-2"><span>{formatDay(from)}</span><span>{formatDay(to)}</span></div>
+      <div className="type-note mt-2 flex justify-between text-ink-2"><span>{dates.day(from)}</span><span>{dates.day(to)}</span></div>
     </div>
   );
 }

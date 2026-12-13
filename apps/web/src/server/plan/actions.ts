@@ -3,11 +3,13 @@
 import { Goal, Platform } from "@marketone/core";
 import { z } from "zod";
 import { action, UserError } from "@/server/action.ts";
+import { notTwice } from "@/server/limits.ts";
 import { AdvancedInput } from "./advanced.ts";
 import { PlanChange } from "./change.ts";
 import { duplicate, removeOrArchive, saveTemplate, unarchive, fromTemplate } from "./copies.ts";
 import { addPersona, approve, changeAdvanced, changePlan, dropGroup, includePlatform, rename, replan } from "./edit.ts";
 import { startCampaign } from "./pipeline.ts";
+import { chooseCountries, Countries } from "./places.ts";
 
 const campaignId = z.uuid();
 const name = z.string().trim().min(1, "Give the campaign a name.").max(120, "Keep the name under 120 letters.");
@@ -18,7 +20,8 @@ export const createCampaign = action({
   name: "campaign.created", limit: perDay,
   input: z.object({ request, productId: z.uuid().nullish(), goal: Goal.nullish(), budget: z.number("Enter the budget as a number.").positive("Set a budget above zero.").max(1_000_000_000).nullish() }),
 }, async (i, ctx) => {
-  if (!ctx.brand) throw new UserError("Add your website first, so we know what to advertise.");
+  if (!ctx.brand) throw new UserError("Tell us about your work first, so we know what to advertise.");
+  await notTwice(`campaign:${ctx.workspace.id}:${ctx.user.id}`, [i.request, i.productId ?? null, i.goal ?? null, i.budget ?? null]);
   return startCampaign({ workspaceId: ctx.workspace.id, brandId: ctx.brand.id, request: i.request, goal: i.goal, budget: i.budget, productId: i.productId, createdBy: ctx.user.id });
 });
 
@@ -31,6 +34,9 @@ export const setPlatformIncluded = action({ name: "campaign.platform_set", input
 export const addGroup = action({ name: "campaign.group_added", input: z.object({ campaignId, personaId: z.uuid(), isTest: z.boolean().default(false) }) }, (i, ctx) => addPersona({ workspaceId: ctx.workspace.id, campaignId: i.campaignId }, i.personaId, i.isTest));
 export const removeGroup = action({ name: "campaign.group_removed", input: z.object({ campaignId, groupId: z.uuid() }) }, (i, ctx) => dropGroup({ workspaceId: ctx.workspace.id, campaignId: i.campaignId }, i.groupId));
 export const renameCampaign = action({ name: "campaign.renamed", input: z.object({ campaignId, name }) }, (i, ctx) => rename({ workspaceId: ctx.workspace.id, campaignId: i.campaignId }, i.name));
+
+/** Where the ads run, for a plan that has no country yet. Works after the ads are made too, because nothing about them changes. */
+export const setCountries = action({ name: "campaign.countries_set", input: z.object({ campaignId, countries: Countries }) }, async (i, ctx) => { await chooseCountries({ workspaceId: ctx.workspace.id, campaignId: i.campaignId, countries: i.countries, userId: ctx.user.id }); return { countries: i.countries }; });
 
 /** `settings` is per platform; null puts a field back to the platform's own choice. `generationCapUsd` is the most this campaign may spend on making ads. */
 export const setAdvanced = action({ name: "campaign.advanced_set", input: z.object({ campaignId, settings: AdvancedInput.default({}), generationCapUsd: z.number().positive("Set a limit above zero.").max(1000, "1,000 dollars is the most one campaign can spend on making ads.").nullish() }) },

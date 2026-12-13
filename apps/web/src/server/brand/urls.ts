@@ -21,13 +21,17 @@ export const sameSite = (a: string, b: string): boolean => {
   return x !== "" && y !== "" && (x === y || x.endsWith(`.${y}`) || y.endsWith(`.${x}`));
 };
 
+/** The same for an address with and without www, or with http. Many sites list their pages under the other one. */
+export const pageKey = (url: string): string => { const c = cleanUrl(url); return c ? hostOf(c) + c.slice(new URL(c).origin.length) : ""; };
+
 /** What the person typed, turned into an address we are willing to open. `lookUp` also checks that the site exists. */
-export async function publicSiteUrl(typed: string, o: { lookUp?: boolean } = {}): Promise<string> {
+export async function publicSiteUrl(typed: string, o: { lookUp?: boolean; /** "link" when it is only where people should go, and nothing is read there. */ as?: "site" | "link" } = {}): Promise<string> {
+  const link = o.as === "link", field = link ? "link" : "url";
   const trimmed = typed.trim().replace(/^['"<]+|['">]+$/g, "");
   const url = cleanUrl(/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
-  if (!url || !hostOf(url).includes(".")) throw new UserError("That does not look like a website address. Try something like yourshop.com.", "url");
-  try { assertPublicUrl(url); } catch { throw new UserError("We can only read websites that are open to everyone on the internet.", "url"); }
-  if (o.lookUp) { try { await assertPublicHost(url); } catch { throw new UserError(`We could not find a website at ${hostOf(url)}. Check the spelling and try again.`, "url"); } }
+  if (!url || !hostOf(url).includes(".") || (link && /^@|\s/.test(trimmed))) throw new UserError(link ? "That does not look like a link. Copy it from your browser or your profile, such as instagram.com/yourname." : "That does not look like a website address. Try something like yourshop.com.", field);
+  try { assertPublicUrl(url); } catch { throw new UserError(link ? "Use a link that is open to everyone on the internet." : "We can only read websites that are open to everyone on the internet.", field); }
+  if (o.lookUp) { try { await assertPublicHost(url); } catch { throw new UserError(`We could not find ${link ? "" : "a website at "}${hostOf(url)}. Check the spelling and try again.`, field); } }
   return url;
 }
 

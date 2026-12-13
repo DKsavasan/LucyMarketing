@@ -12,6 +12,7 @@ vi.mock("@/server/learning/recall.ts", () => ({ recallFor: async () => ({ recall
 const { pullMetrics } = await import("@/server/results/pull.ts");
 const { campaignInput } = await import("@/server/results/input.ts");
 const { budgetMoves } = await import("@/server/results/budget.ts");
+const { minimumBudget } = await import("@/server/results/minimums.ts");
 
 describe.skipIf(!hasLocalDb)("weighing budgets", () => {
   let c: Made;
@@ -39,6 +40,25 @@ describe.skipIf(!hasLocalDb)("weighing budgets", () => {
     expect(after.arms.from.prior!.costPerResult).toBeLessThan(before.costPerResult);
     expect(after.move.action).toMatchObject({ from: { platform: "meta" }, to: { platform: "tiktok" } });
     memory.recall = null;
+  });
+
+  it("goes by the minimum a platform sets for the account's own currency, as publishing does", async () => {
+    expect(await minimumBudget("tiktok", "GBP", today())).toBe(20);
+    expect(await minimumBudget("tiktok", "JPY", today())).toBe(2000);
+    // A dollar account shown in pounds keeps the dollar minimum
+    const shown = await minimumBudget("tiktok", "GBP", today(), "USD");
+    expect(shown).toBeGreaterThan(10);
+    expect(shown).toBeLessThan(20);
+  });
+
+  it("warns about a sign-in by the real date, also while the clock is simulated", async () => {
+    const day = 86_400_000, found = async () => (await campaignInput(c.workspaceId, c.campaignId))!, left = async () => { const { input } = await found(), p = input.problems?.find((x) => x.kind === "connection_expiring"); return p?.kind === "connection_expiring" ? Math.round((Date.parse(p.expiresAt) - input.now.getTime()) / day) : null; };
+    ok(await admin.from("ad_connections").update({ connection_expires_at: new Date(Date.now() + 30 * day).toISOString() }).eq("workspace_id", c.workspaceId).eq("platform", "tiktok"));
+    expect(await left()).toBe(30);
+    const real = new Date().toISOString();
+    ok(await admin.from("demo_settings").upsert({ workspace_id: c.workspaceId, seed: 1, clock_real_anchor: real, clock_sim_anchor: new Date(Date.now() + 2 * day).toISOString() }));
+    expect(await left()).toBe(30);
+    ok(await admin.from("demo_settings").update({ clock_real_anchor: real, clock_sim_anchor: real }).eq("workspace_id", c.workspaceId));
   });
 
   it("never moves more than Autopilot may, and leaves a switched-off platform out", async () => {

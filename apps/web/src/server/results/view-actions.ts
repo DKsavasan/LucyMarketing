@@ -11,11 +11,13 @@ import { readUndo } from "./undo.ts";
 const CARDS = 3, CHANGES = 20;
 type Insight = Row<"insights"> & { suggested_actions: Pick<Row<"suggested_actions">, "id" | "payload" | "label" | "status" | "error" | "created_at">[] };
 
-/** The next moves for what is on screen, the most money at stake first. */
-export async function actionsView(db: Db, s: Scope, names: Map<string, string>): Promise<{ actions: ActionCard[]; more: ActionCard[] }> {
+/** The next moves for what is on screen, the most money at stake first. `resting` campaigns are paused or over: they spend nothing, so nothing is at stake and nothing can be changed. */
+export async function actionsView(db: Db, s: Scope, names: Map<string, string>, resting: ReadonlySet<string>): Promise<{ actions: ActionCard[]; more: ActionCard[] }> {
   let q = db.from("insights").select("*, suggested_actions(id, payload, label, status, error, created_at)").eq("workspace_id", s.workspaceId).eq("status", "open");
   if (s.ad) q = q.eq("ad_id", s.ad);
   else if (s.group) q = q.eq("group_id", s.group);
+  if (s.campaigns?.length) q = q.or(`campaign_id.is.null,campaign_id.in.(${s.campaigns.join(",")})`);
+  if (resting.size) q = q.or(`campaign_id.is.null,campaign_id.not.in.(${[...resting].join(",")})`);
   if (s.platforms) q = q.or(`platform.is.null,platform.in.(${s.platforms.join(",")})`);
   const rows = must(await q.order("money_at_stake", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false }).limit(60)) as unknown as Insight[];
   const inScope = rows.filter((r) => r.campaign_id === null || names.has(r.campaign_id));

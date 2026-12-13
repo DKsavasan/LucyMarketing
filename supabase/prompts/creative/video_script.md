@@ -1,7 +1,7 @@
 ---
 key: video_script
 task: video_script
-version: 1
+version: 2
 schema: VideoScriptLlm
 vars: seconds, shotCount, language, concept, spec, brandContext, audience, facts, phrases, platforms, productPhotos, people, banned, note
 notes: Each shot becomes a still from its visual, then a clip from its motion. Finish with scriptFromLlm({ maxSeconds }).
@@ -27,8 +27,9 @@ Voice:
 - Count about two words for each second of the shot, and leave the last half second quiet. A five second shot holds ten or eleven words.
 - The product's name is said once, early enough that someone who leaves at the halfway point has heard it.
 - The last shot says what it costs or what to do next.
+- Write prices, weights, dates and other numbers as figures: "£24", "340 grams", never "twenty-four pounds". The voice reads figures out correctly, and the same text is shown on screen a few words at a time, where half a spelled-out price is a wrong price.
 
-Captions are the words on screen. Up to six words, carrying the point and not repeating the whole sentence.
+Captions are the words on screen. Up to six words, carrying the point and not repeating the whole sentence. Voice and captions hold only words for the viewer, never "Shot 1", "Scene 2" or a ref such as F3.
 
 Weak script for a drain cleaner. Voice: "Are you tired of slow drains? Introducing the revolutionary solution your home deserves!" Picture: a smiling woman beside a spotless sink.
 Strong script for the same product. Voice: "This came out of my shower. I live alone." Picture: a gloved hand lifting a long grey clump out of a drain, bathroom light on, phone-height, the tap still dripping.

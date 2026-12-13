@@ -6,7 +6,7 @@ select r.key, r.name, r.description, r.when_to_use, r.slots,
   array(select jsonb_array_elements_text(r.hook_types)), array(select jsonb_array_elements_text(r.best_goals)), array(select jsonb_array_elements_text(r.best_platforms)), r.example
 from jsonb_to_recordset($frameworks$[
   {
-    "key": "problem_agitate_solve", "name": "Problem, agitate, solve",
+    "key": "problem_agitate_solve", "name": "The problem, then the fix",
     "description": "Name one problem the buyer already feels, show what it costs them on an ordinary day, then show the product ending it.",
     "when_to_use": "The buyer knows the problem but has got used to it. Needs a pain from the brief that is small and recognisable, not a disaster.",
     "slots": [
@@ -19,7 +19,7 @@ from jsonb_to_recordset($frameworks$[
     "example": "Laundry smells fine, then you put it on and it doesn't. Damp drum, wrong cycle, washed again on Sunday night. One tablet in an empty drum at 60 degrees clears it. Box of 12 is 9.50, enough for a year."
   },
   {
-    "key": "before_after_bridge", "name": "Before, after, bridge",
+    "key": "before_after_bridge", "name": "Life before and after",
     "description": "Show the buyer's day before, the same day after, and the one thing that connects the two.",
     "when_to_use": "The change is visible in a place, a task or a routine. Never use it for bodies, skin, weight or health.",
     "slots": [
@@ -45,7 +45,7 @@ from jsonb_to_recordset($frameworks$[
     "example": "4,212 kilometres. That is how far our test pair went before the sole wore through. Most people walk that in three years. 129 for the pair, resoled for 35."
   },
   {
-    "key": "objection_first", "name": "Objection first",
+    "key": "objection_first", "name": "Answer the doubt first",
     "description": "Open with the doubt the buyer has right now, agree that it is fair, then answer it with a fact.",
     "when_to_use": "One objection keeps coming up in reviews, search or the audience test. Strong for people who have seen the product before.",
     "slots": [
@@ -97,7 +97,7 @@ from jsonb_to_recordset($frameworks$[
     "example": "The usual way: five quotes, five site visits, nothing in writing. This way: send six photos, get one fixed price by Thursday. Painting included, the filling too."
   },
   {
-    "key": "founder_note", "name": "Founder note",
+    "key": "founder_note", "name": "A personal note",
     "description": "A short note from the person behind it: what annoyed them, what they made, what they still refuse to do.",
     "when_to_use": "The facts or the about page hold a real founding story. Never invent one. Good when the buyer distrusts companies in this field.",
     "slots": [
@@ -591,3 +591,13 @@ from jsonb_to_recordset($banned$[
   ]}
 ]$banned$::jsonb) as g(scope text, kind text, reason text, items jsonb), jsonb_array_elements_text(g.items) as item
 on conflict (workspace_id, phrase) do update set kind = excluded.kind, scope = excluded.scope, reason = excluded.reason;
+
+-- Vertical safe areas (platforms.safe_area), as shares of a 1080 x 1920 frame. Checked 2026-12-12.
+-- tiktok: 240 px top, 660 px bottom, 120 px sides, a 180 x 1080 px button column, as measured on TikTok's own In-Feed Standard template by manypixels.co and adnabu.com.
+-- snapchat: 150 px top, 330 px bottom and about 6% each side, as published for single image and video ads. meta: 14% top, 35% bottom, 6% each side, for stories and reels.
+-- TikTok and Snapchat publish templates and a switch in their ad managers, not numbers, so compare with those when an ad looks tight.
+update public.platforms p set safe_area = v.area from (values
+  ('tiktok', '{"top": 0.125, "bottom": 0.344, "left": 0.111, "right": 0.111, "buttons": {"width": 0.167, "height": 0.563}}'::jsonb),
+  ('snapchat', '{"top": 0.078, "bottom": 0.172, "left": 0.06, "right": 0.06, "buttons": {"width": 0.06, "height": 0}}'::jsonb),
+  ('meta', '{"top": 0.14, "bottom": 0.35, "left": 0.06, "right": 0.06, "buttons": {"width": 0.12, "height": 0.5}}'::jsonb)
+) as v (key, area) where p.key = v.key;

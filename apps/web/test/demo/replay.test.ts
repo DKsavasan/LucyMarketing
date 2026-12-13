@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+
+const listed = vi.hoisted(() => [] as string[]);
+vi.mock("@/env.ts", async (original) => { const real = await original<typeof import("@/env.ts")>(); return { ...real, serverEnv: () => ({ ...real.serverEnv(), ADMIN_EMAILS: listed }) }; });
 import { z } from "zod";
 import type { BroxStudyInput } from "@marketone/core";
 import { must, ok } from "@marketone/core/db";
@@ -28,6 +31,7 @@ describe.skipIf(!hasLocalDb)("replay", () => {
   const mode = async (on: boolean) => { await saveDemoSettings(shop.workspaceId, { replay_mode: on }); forgetReplayMode(shop.workspaceId); };
   beforeAll(async () => {
     shop = await makeShop("demo-replay");
+    listed.push(shop.person.email.toLowerCase());
     await setClock(shop.workspaceId, "2026-10-05T10:00:00Z");
     const real = await integrationsFor(shop.workspaceId);
     calls = [];
@@ -96,6 +100,17 @@ describe.skipIf(!hasLocalDb)("replay", () => {
     const twinRef = again.twinAnswers[0]!.twinRef, said = await ai.judge.askTwin({ studyId: b.studyId, twinRef, question: "Why not?" });
     expect(await ai.judge.askTwin({ studyId: b.studyId, twinRef, question: "why not? " })).toEqual(said);
     expect(calls.filter((c) => c === "ask")).toHaveLength(1);
+  });
+
+  it("keeps nothing for people who cannot open the demo page", async () => {
+    await mode(false);
+    listed.length = 0;
+    forgetReplayMode(shop.workspaceId);
+    const before = await recordedSteps(shop.workspaceId);
+    await write(randomUUID(), { idea: "Never kept" });
+    expect(await recordedSteps(shop.workspaceId)).toEqual(before);
+    listed.push(shop.person.email.toLowerCase());
+    forgetReplayMode(shop.workspaceId);
   });
 
   it("counts what it has, and stays out of the way in live mode", async () => {

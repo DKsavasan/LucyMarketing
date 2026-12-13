@@ -7,7 +7,6 @@ import { recallFor } from "@/server/learning/recall.ts";
 import { queryMetrics } from "./data.ts";
 import { campaignInput, type CampaignInput } from "./input.ts";
 import { budgetKey } from "./insights.ts";
-import { minimumBudget } from "./minimums.ts";
 import { benchmarkRows, rateOn } from "./reference.ts";
 import { storeInsights } from "./store.ts";
 import { resultsDb } from "./tables.ts";
@@ -40,17 +39,17 @@ async function reviewCampaign(workspaceId: string, campaignId: string): Promise<
   if (!c) return 0;
   const found = await budgetMoves(c);
   const drafts = found.map(({ move, arms }): InsightDraft => ({
-    kind: "better_platform", severity: "info", campaignId, groupId: arms.to.groupId ?? null, platform: arms.to.platform, what: `${arms.to.name} brings ${c.input.campaign.words.plural} for less than ${arms.from.name}.`, why: move.reason,
-    moneyAtStake: move.moneyAtStake, actionLabel: move.label, action: move.action, evidence: [arms.to, arms.from].map((a) => evidence(c, a)), dedupeKey: `${budgetKey(campaignId)}:${move.from}:${move.to}`,
+    kind: "better_platform", severity: "info", campaignId, groupId: arms.to.groupId ?? null, platform: arms.to.platform, what: move.what, why: move.reason,
+    moneyAtStake: move.moneyAtStake, actionLabel: move.label, action: move.action, evidence: [evidence(c, arms.to, move.names.to), evidence(c, arms.from, move.names.from)], dedupeKey: `${budgetKey(campaignId)}:${move.from}:${move.to}`,
   }));
   await storeInsights({ workspaceId, campaignId, brandId: c.brandId, brandName: c.brandName, source: c.source, now: c.input.now, drafts, owns: (key) => key.startsWith(`${budgetKey(campaignId)}:`) });
   return drafts.length;
 }
 
-const evidence = (c: CampaignInput, a: BudgetArm) => {
+const evidence = (c: CampaignInput, a: BudgetArm, label: string) => {
   const { currency, words, goal } = c.input.campaign, money = new Intl.NumberFormat("en", { style: "currency", currency }).format(a.spend);
   const count = goal === "awareness" ? `${Math.round(a.results * 1000).toLocaleString("en")} views` : `${Math.round(a.results).toLocaleString("en")} ${Math.round(a.results) === 1 ? words.singular : words.plural}`;
-  return { label: a.name, value: `${count} for ${money}` };
+  return { label, value: `${count} for ${money}` };
 };
 
 /**
@@ -66,14 +65,14 @@ export async function budgetMoves(c: CampaignInput): Promise<{ move: BudgetMove;
   const rows = await queryMetrics(serviceDb(), { workspaceId: workspace.id, source: c.source, platforms: null, campaigns: [input.campaign.id], group: null, ad: null, goal: null, format: null }, { since: addDays(today, -LOOK_BACK), until: addDays(today, 1) }, ["platform", "group"]);
   const running = await runningGroups(input.campaign.id), learned = await learnedIndex(c, [...new Set(own.map((a) => a.platform))]);
   const severalGroups = new Set(own.map((a) => a.groupId)).size > 1, severalPlatforms = new Set(own.map((a) => a.platform)).size > 1;
-  const priors = new Map(await Promise.all([...new Set(own.map((a) => a.platform))].map(async (p) => [p, { prior: await priorFor(c, p, goal, today), least: await minimumBudget(p, workspace.currency, today) }] as const)));
+  const priors = new Map(await Promise.all([...new Set(own.map((a) => a.platform))].map(async (p) => [p, { prior: await priorFor(c, p, goal, today), least: c.minimums.get(p) ?? 0 }] as const)));
   const arms = own.map((a): BudgetArm => {
     const totals = rows.find((r) => r.platform === a.platform && r.groupId === a.groupId)?.values ?? {}, platform = input.platforms.find((p) => p.platform === a.platform)?.name ?? a.platform, group = groups.get(a.groupId)!;
     const daily = a.daily * c.rate, { prior: usual, least } = priors.get(a.platform)!;
     // Ads built from what worked for this brand before are expected to cost less, and the other way round
     const prior = usual && { ...usual, costPerResult: usual.costPerResult / (learned.get(`${a.platform}.${a.groupId}`) ?? 1) };
     return {
-      id: `${a.platform}.${a.groupId}`, platform: a.platform, groupId: a.groupId, name: !severalGroups ? platform : severalPlatforms ? `${group.name} on ${platform}` : group.name, spend: totals.spend ?? 0, results: judgedResults(goal, totals), prior,
+      id: `${a.platform}.${a.groupId}`, platform: a.platform, groupId: a.groupId, name: !severalGroups ? platform : severalPlatforms ? `${group.name} on ${platform}` : group.name, audience: severalGroups ? group.name : null, place: severalPlatforms ? platform : null, spend: totals.spend ?? 0, results: judgedResults(goal, totals), prior,
       // The test audience keeps its budget: it exists to try things, not to win
       dailyBudget: daily, minDailyBudget: Math.max(least, daily * (1 - (rule.maxMoveShare ?? 1))), live: running.has(`${a.platform}.${a.groupId}`) && !group.isTest,
     };

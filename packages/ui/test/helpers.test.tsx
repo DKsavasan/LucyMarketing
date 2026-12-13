@@ -1,7 +1,7 @@
 import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { Gallery, GALLERY_SECTIONS } from "../src/gallery.tsx";
-import { cn, formatRange, money, niceTicks, number, percent, previousRange, resolvePreset } from "../src/index.ts";
+import { cn, DateRangePicker, DatesProvider, DayRange, formatRange, money, niceTicks, number, percent, previousRange, resolvePreset } from "../src/index.ts";
 
 describe("numbers", () => {
   it("writes money the same way everywhere", () => {
@@ -35,6 +35,13 @@ describe("dates", () => {
   it("writes ranges in words", () => {
     expect(formatRange({ from: "2026-06-03", to: "2026-06-12" })).toBe("Jun 3 to 12");
     expect(formatRange({ from: "2026-06-03", to: "2026-06-03" })).toBe("Jun 3, 2026");
+    expect(formatRange({ from: "2026-12-13", to: "2026-12-26" }, "en-GB")).toBe("13 to 26 Dec");
+    expect(formatRange({ from: "2026-11-14", to: "2026-12-13" }, "en-GB")).toBe("14 Nov to 13 Dec");
+  });
+  it("are written the way the provider says, in shared parts too", () => {
+    const range = { from: "2026-12-13", to: "2026-12-26" }, parts = <><DayRange {...range} /><DateRangePicker value={{ ...range, preset: null }} onChange={() => {}} today="2026-12-26" /></>;
+    expect(renderToString(parts).match(/Dec 13 to 26/g)).toHaveLength(2);
+    expect(renderToString(<DatesProvider locale="en-GB">{parts}</DatesProvider>).match(/13 to 26 Dec/g)).toHaveLength(2);
   });
 });
 

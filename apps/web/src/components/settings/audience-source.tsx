@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DownloadSimpleIcon } from "@phosphor-icons/react/dist/ssr/DownloadSimple";
 import { UploadSimpleIcon } from "@phosphor-icons/react/dist/ssr/UploadSimple";
-import { Button, ChoiceCards, Field, Select } from "@marketone/ui";
+import { Button, ChoiceCards, Field, Select, useDates } from "@marketone/ui";
 import { downloadBroxSheet, importBroxResults, setJudgeSource } from "@/server/settings/actions.ts";
 import type { SettingsScreen } from "@/server/settings/loaders.ts";
 import { Group } from "./group.tsx";
@@ -12,14 +12,14 @@ type Judge = SettingsScreen["judge"];
 const plural = (n: number) => `${n} ${n === 1 ? "ad" : "ads"}`;
 /** Who answers when ads are tested before they run. */
 export function AudienceSource({ judge, canManage, canEdit }: { judge: Judge; canManage: boolean; canEdit: boolean }) {
-  const { save } = useSave(), [source, setSource] = useState(judge.source);
+  const { save } = useSave(), dates = useDates(), [source, setSource] = useState(judge.source);
   useEffect(() => setSource(judge.source), [judge.source]);
   const choose = async (next: Judge["source"]) => { const before = source; setSource(next); if (!(await save(() => setJudgeSource({ source: next }), { done: "Used for the next campaign" })).ok) setSource(before); };
   return (
     <Group id="audience" title="Who tests your ads" note="Before ads run, an audience picks between them.">
       <ChoiceCards aria-label="Who tests your ads" columns={1} value={source} onChange={(v) => void choose(v)} disabled={!canManage} options={judge.choices.map((c) => ({ value: c.key, title: c.label, reason: c.description }))} />
       {source === "brox_demo_import" && canEdit && <ImportFile judge={judge} />}
-      {judge.imports.length > 0 && <ul className="mt-5 border-b border-line">{judge.imports.slice(0, 5).map((i) => <li key={i.id} className="flex justify-between gap-6 border-t border-line py-2.5"><span className="min-w-0 truncate">{i.campaignName}</span><span className="type-note shrink-0 text-ink-2">{plural(i.items)}, {new Date(i.at).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}</span></li>)}</ul>}
+      {judge.imports.length > 0 && <ul className="mt-5 border-b border-line">{judge.imports.slice(0, 5).map((i) => <li key={i.id} className="flex justify-between gap-6 border-t border-line py-2.5"><span className="min-w-0 truncate">{i.campaignName}</span><span className="type-note shrink-0 text-ink-2">{plural(i.items)}, {dates.day(i.at.slice(0, 10))}</span></li>)}</ul>}
     </Group>
   );
 }

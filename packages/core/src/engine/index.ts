@@ -1,5 +1,6 @@
 export * from "./rules.ts";
 export * from "./metrics.ts";
+export * from "./evidence.ts";
 export * from "./budget.ts";
 export * from "./sampling.ts";
 export * from "./insight-params.ts";

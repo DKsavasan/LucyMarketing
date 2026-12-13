@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/ssr/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
 import { PauseIcon } from "@phosphor-icons/react/dist/ssr/Pause";
@@ -36,14 +36,24 @@ export function Film({ media, alt }: { media: MediaView; alt: string }) {
   );
 }
 
-/** Cards side by side, moved with the arrows, a swipe or the arrow keys. */
-export function Cards({ media, alt }: { media: MediaView; alt: string }) {
+/** What changed on a carousel: which cards, how to mark them, and when, so the same card can be pointed out twice. */
+export interface CardNews { cards: (of: number) => number[]; mark: ReactNode; at: string }
+/** Cards side by side, moved with the arrows, a swipe or the arrow keys. After a change it turns to the first card that is different. */
+export function Cards({ media, alt, news }: { media: MediaView; alt: string; news?: CardNews }) {
   const row = useRef<HTMLDivElement>(null), [at, setAt] = useState(0), last = media.frames.length - 1;
   const go = (to: number) => { const el = row.current; if (el) el.scrollTo({ left: el.clientWidth * Math.min(last, Math.max(0, to)), behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); };
+  const marked = news?.cards(media.frames.length) ?? [], first = marked[0], since = news?.at;
+  // Only when something new came in, never while someone is looking through the cards
+  useEffect(() => { if (since && first !== undefined) go(first); }, [since]);
   return (
     <div role="group" aria-roledescription="carousel" aria-label={`${alt}, card ${at + 1} of ${last + 1}`} className="absolute inset-0">
       <div ref={row} tabIndex={-1} onScroll={(e) => setAt(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))} className="scrollbar-none flex size-full snap-x snap-mandatory overflow-x-auto">
-        {media.frames.map((f, i) => <img key={f.id} src={f.url} alt={i === 0 ? alt : ""} className="size-full shrink-0 snap-center object-cover" />)}
+        {media.frames.map((f, i) => (
+          <div key={f.id} className="relative size-full shrink-0 snap-center">
+            <img src={f.url} alt={i === 0 ? alt : ""} className="size-full object-cover" />
+            {marked.includes(i) && news?.mark}
+          </div>
+        ))}
       </div>
       {at > 0 && <button type="button" onClick={() => go(at - 1)} aria-label="Previous card" className={cn(knob, "absolute left-2 top-1/2 size-8 -translate-y-1/2")}><CaretLeftIcon weight="bold" className="size-3.5" /></button>}
       {at < last && <button type="button" onClick={() => go(at + 1)} aria-label="Next card" className={cn(knob, "absolute right-2 top-1/2 size-8 -translate-y-1/2")}><CaretRightIcon weight="bold" className="size-3.5" /></button>}

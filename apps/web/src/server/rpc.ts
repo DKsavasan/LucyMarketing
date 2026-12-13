@@ -6,6 +6,7 @@ import { serviceDb } from "./db.ts";
 interface Functions {
   create_first_workspace: { args: { p_user: string; p_name: string; p_currency: string; p_timezone: string; p_settings: Json }; returns: string };
   generation_spend: { args: { p_workspace: string; p_campaign: string | null }; returns: { workspace_month: number; campaign_total: number }[] };
+  site_spending: { args: Record<string, never>; returns: { daily_cap: number; spent_today: number; new_workspace_month: number; max_workspace_month: number }[] };
   write_with_outbox: { args: { p_writes: Json; p_outbox: Json }; returns: Json[][] };
   claim_memory_outbox: { args: { p_limit: number; p_lease_seconds: number; p_workspace: string | null }; returns: OutboxRow[] };
   take_rate_limit: { args: { p_key: string; p_limit: number; p_window_seconds: number }; returns: { allowed: boolean; remaining: number; resets_at: string }[] };

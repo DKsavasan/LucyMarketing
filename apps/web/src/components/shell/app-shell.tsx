@@ -33,15 +33,18 @@ const MORE: NavItem[] = [
 
 export interface AppShellProps {
   workspaceId: string; brandName: string | null; email: string; demo: boolean; admin: boolean; collapsed: boolean;
+  /** Says so when earlier answers are being played back. */
+  replay: string | null;
   notifications: Row<"notifications">[]; children: ReactNode;
 }
 
-export function AppShell({ workspaceId, brandName, email, demo, admin, collapsed, notifications, children }: AppShellProps) {
+export function AppShell({ workspaceId, brandName, email, demo, admin, collapsed, replay, notifications, children }: AppShellProps) {
   const path = usePathname();
   const signOut = useRef<HTMLFormElement>(null);
-  const name = brandName || "Your business";
+  const name = brandName || "Your brand";
   const { rows, refresh } = useRealtimeRows({ table: "notifications", filter: { column: "workspace_id", value: workspaceId }, initial: notifications, order: { column: "created_at", ascending: false }, limit: NOTIFICATIONS_SHOWN });
-  const badge = demo && (admin ? <Link href={routes.demo} aria-label="Demo settings"><DemoBadge /></Link> : <DemoBadge />);
+  const stamp = replay ? <DemoBadge title={replay}>Replay</DemoBadge> : <DemoBadge />;
+  const badge = demo && (admin ? <Link href={routes.demo} aria-label={replay ? "Demo settings. Replay is on" : "Demo settings"}>{stamp}</Link> : stamp);
 
   const account: MenuEntry[] = [
     { type: "heading", label: email },

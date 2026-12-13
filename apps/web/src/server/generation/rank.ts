@@ -1,3 +1,4 @@
+import { namesAnAd } from "./labels.ts";
 import type { AdFormat, BroxItemResult, Platform, RecallResponse } from "@marketone/core";
 
 /**
@@ -5,7 +6,7 @@ import type { AdFormat, BroxItemResult, Platform, RecallResponse } from "@market
  * and how ads like this one did before. Everything here is plain arithmetic so it can be explained and tested.
  */
 export interface Evidence { judge: BroxItemResult | null; past: { index: number; ads: number } | null }
-export interface Candidate extends Evidence { id: string; angle: string; framework: string; format: AdFormat; explores: boolean; hook: string }
+export interface Candidate extends Evidence { id: string; angle: string; framework: string; format: AdFormat; explores: boolean; hook: string; /** Nearly the same as another idea, and only there to fill a place. */ close?: boolean }
 export interface Scored<C extends Candidate = Candidate> { candidate: C; total: number; misread: boolean }
 export interface GradeRow { sector: string; platform: string; round: number; comparisons: number; weight: number; created_at: string }
 
@@ -61,7 +62,8 @@ export interface PickOptions { count: number; exploreShare: number; /** At least
 export function pick<C extends Candidate>(scored: Scored<C>[], o: PickOptions): Scored<C>[] {
   const open = scored.filter((s) => !s.misread);
   const chosen: Scored<C>[] = [];
-  const nearness = (s: Scored<C>) => chosen.reduce((sum, c) => sum + (c.candidate.framework === s.candidate.framework ? 0.06 : 0) + (c.candidate.angle === s.candidate.angle ? 0.06 : 0), 0);
+  const nearness = (s: Scored<C>) => chosen.reduce((sum, c) => sum + (c.candidate.framework === s.candidate.framework ? 0.06 : 0) + (c.candidate.angle === s.candidate.angle ? 0.06 : 0), s.candidate.close ? 0.2 : 0);
+  // An idea that came back although it is close to another one waits until the others have had their place
   const best = (from: Scored<C>[]) => from.filter((s) => !chosen.includes(s)).sort((a, b) => b.total - nearness(b) - (a.total - nearness(a)))[0];
   while (chosen.length < o.count) {
     const next = best(open);
@@ -83,7 +85,7 @@ export function pick<C extends Candidate>(scored: Scored<C>[], o: PickOptions): 
 }
 
 const oneDecimal = (n: number) => n.toFixed(1);
-const quoteOf = (j: BroxItemResult | null, list: "topReasons" | "objections") => j?.[list].find((r) => r.trim().length > 0)?.trim().replace(/[.\s]+$/, "") ?? null;
+const quoteOf = (j: BroxItemResult | null, list: "topReasons" | "objections") => j?.[list].find((r) => r.trim().length > 0 && !namesAnAd(r))?.trim().replace(/[.\s]+$/, "") ?? null;
 
 /** One plain line on why an idea was kept back, shown next to it as a runner-up. */
 export function keptBackReason(s: Scored, lowestPick: Scored | undefined): string {

@@ -12,12 +12,14 @@ export interface Voice { text: string; count: number }
 /** What the test audience made of one idea or one finished ad. The score runs from 0 to 5. */
 export interface Reaction {
   studyId: string; round: 1 | 2; score: number; simulated: boolean;
-  /** Everyone's answer to "would you stop scrolling for this", 5 is yes and 1 is no, highest first. */
+  /** How many people took the test. */
+  people: number;
+  /** Everyone's answer to "would you stop scrolling for this", 5 is yes and 1 is no, highest first. Empty when the test only passed on a few answers. */
   votes: number[];
   liked: Voice | null; worry: Voice | null;
 }
 /** Reactions keyed by idea and by ad, and the idea each ad came from, so a frame can stay itself from first words to finished picture. */
-export interface Audience { reactions: Record<string, Reaction>; ideaOf: Record<string, string>; order: Record<string, number> }
+export interface Audience { reactions: Record<string, Reaction>; ideaOf: Record<string, string>; order: Record<string, number>; /** What matters to each audience group, from the plan. */ minds: Record<string, string[]> }
 /** The brand as it appears at the top of an ad. */
 export interface AdBrand { name: string; host: string | null; color: string | null; avatarUrl: string | null }
 
@@ -39,26 +41,38 @@ async function countStudy(id: string): Promise<Record<string, Reaction>> {
   return Object.fromEntries(study.items.map((item): [string, Reaction] => {
     const stop = study.twinAnswers.filter((a) => a.itemId === item.itemId && a.question === "stop" && typeof a.score === "number");
     return [item.itemId, {
-      studyId: row.id, round: row.round as 1 | 2, score: item.score, simulated: row.adapter === "simulated", votes: stop.map((a) => a.score as number).sort((a, b) => b - a),
+      studyId: row.id, round: row.round as 1 | 2, score: item.score, simulated: row.adapter === "simulated", people: study.panel.matched, votes: stop.length * 2 < study.panel.matched ? [] : stop.map((a) => a.score as number).sort((a, b) => b - a),
       liked: mostSaid(stop.filter((a) => (a.score as number) >= WOULD_STOP).map((a) => a.answer)) ?? (item.topReasons[0] ? { text: item.topReasons[0], count: 0 } : null),
       worry: mostSaid(stop.filter((a) => (a.score as number) <= WOULD_PASS).map((a) => a.answer)) ?? (item.objections[0] ? { text: item.objections[0], count: 0 } : null),
     }];
   }));
 }
 
+/** Their own words first, then what bothers them today, then what makes them hesitate. */
+function mindOf(brief: unknown): string[] {
+  const list = (name: string) => { const v = brief && typeof brief === "object" ? (brief as Record<string, unknown>)[name] : null; return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && x.length > 5) : []; };
+  const said = list("phrases").filter((p) => p.length < 70).slice(0, 1).map((p) => `“${p.replace(/[.]$/, "")}”`);
+  return [...new Set([...said, ...list("pains").slice(0, 2), ...list("objections"), ...list("pains").slice(2)])].slice(0, 3);
+}
+
 /** What people said about everything in a campaign. An ad that was not tested itself carries the reaction to its idea. */
 export async function loadAudience(campaignId: string): Promise<Audience> {
   const { campaign } = await requireCampaign(campaignId);
   const db = serviceDb();
-  const [studies, ads, ideas] = await Promise.all([
+  const [studies, ads, ideas, groups] = await Promise.all([
     db.from("brox_studies").select("id").eq("campaign_id", campaign.id).eq("status", "complete").order("round").then(must),
-    db.from("ads").select("id, concept_id").eq("campaign_id", campaign.id).then(must),
+    db.from("ads").select("id, concept_id, based_on_ad_id, tested").eq("campaign_id", campaign.id).then(must),
     db.from("concepts").select("id").eq("campaign_id", campaign.id).order("created_at").order("position").then(must),
+    db.from("audience_groups").select("id, brief").eq("campaign_id", campaign.id).then(must),
   ]);
   const reactions: Record<string, Reaction> = Object.assign({}, ...(await Promise.all(studies.map((s) => counted.get(s.id, () => countStudy(s.id))))));
   const ideaOf = Object.fromEntries(ads.flatMap((a) => (a.concept_id ? [[a.id, a.concept_id]] : [])));
-  for (const [ad, idea] of Object.entries(ideaOf)) if (!reactions[ad] && reactions[idea]) reactions[ad] = reactions[idea];
-  return { reactions, ideaOf, order: Object.fromEntries(ideas.map((c, i) => [c.id, i])) };
+  // A later version has new words and a new picture, so what people said about the first one is not about it. The same goes for an ad that was changed
+  for (const { id, concept_id: idea, based_on_ad_id, tested } of ads) {
+    if (tested !== null) delete reactions[id];
+    else if (idea && !based_on_ad_id && !reactions[id] && reactions[idea]) reactions[id] = reactions[idea];
+  }
+  return { reactions, ideaOf, order: Object.fromEntries(ideas.map((c, i) => [c.id, i])), minds: Object.fromEntries(groups.map((g) => [g.id, mindOf(g.brief)])) };
 }
 
 export async function adBrand(brand: Row<"brands"> | null): Promise<AdBrand> {

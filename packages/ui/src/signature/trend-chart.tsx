@@ -3,7 +3,7 @@ import type { Platform } from "@marketone/core";
 import { useId, useMemo, useState, type ReactNode } from "react";
 import { Area, ComposedChart, Line, ReferenceLine, ResponsiveContainer, Tooltip, usePlotArea, useXAxisScale, useYAxisScale, XAxis, YAxis, type TooltipContentProps } from "recharts";
 import { cn } from "../lib/cn.ts";
-import { formatDay } from "../lib/dates.ts";
+import { useDates } from "../lib/use-dates.tsx";
 import { number } from "../lib/format.ts";
 import { platformColor } from "../components/platform.tsx";
 
@@ -74,7 +74,7 @@ export function TrendChart({ data, series, label, format = (v) => number(v), for
     return niceTicks(Math.max(target?.value ?? 0, ...values.map((v) => v ?? 0)));
   }, [data, series, showCompare, target?.value]);
 
-  const tickText = (x: string) => (granularity === "hour" ? x : formatDay(x));
+  const dates = useDates(), tickText = (x: string) => (granularity === "hour" ? x : dates.day(x));
   const dim = (key: string) => (solo !== null && solo !== key ? 0.18 : 1);
   const line = { type: "monotone" as const, dot: false, isAnimationActive: false, strokeWidth: 2, strokeLinecap: "round" as const, strokeLinejoin: "round" as const, connectNulls: false };
 

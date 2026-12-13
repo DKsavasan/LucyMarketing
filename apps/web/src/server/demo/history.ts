@@ -16,7 +16,7 @@ import { goalRows } from "@/server/results/reference.ts";
 import { chunk } from "@/server/results/rpc.ts";
 import { progress } from "@/server/progress.ts";
 import { historyPlan, type HistoryPlan } from "./history-plan.ts";
-import { pictureHistory, rememberHistory } from "./history-pictures.ts";
+import { pictureHistory, rememberHistory, stillThere } from "./history-pictures.ts";
 import { scoreOutcomes } from "./learning.ts";
 import { fxRates, ratesFor } from "./pins.ts";
 import { demoSettings, saveDemoSettings } from "./settings.ts";
@@ -49,17 +49,22 @@ export async function readyForHistory(workspaceId: string, brandId: string): Pro
   return { ready: brand.status !== "scanning" && personas.length > 0, accounts: fresh.map((a) => a.id).sort().join() };
 }
 
+/** Nobody gets made-up results without asking, and nobody keeps getting them after taking them away. Asked minutes later too, when the workspace itself may be gone. */
+export const historyWanted = async (workspaceId: string): Promise<boolean> => must(await serviceDb().from("workspaces").select("id").eq("id", workspaceId).limit(1)).length > 0 && (await demoSettings(workspaceId)).profile.past;
+
+export const TOO_LITTLE = "There is too little about your brand to make good examples";
 /**
  * Writes the past campaigns for every connected sample account that does not have them yet. Null when there is nothing to add: a new account,
- * no account, or a brand nothing is known about. Every id comes from the plan, so running it again writes the same rows.
+ * no account, or a brand too little is known about, which the person is told. Every id comes from the plan, so running it again writes the same rows.
  */
 export async function writeHistory(i: { workspaceId: string; brandId: string }): Promise<HistoryWork | null> {
-  const db = serviceDb(), settings = await demoSettings(i.workspaceId);
-  if (settings.profile.age === "new") return null;
-  const [workspace, { all, fresh }, now] = await Promise.all([db.from("workspaces").select("*").eq("id", i.workspaceId).single().then(must), waiting(i.workspaceId), workspaceNow(i.workspaceId)]);
+  // This runs again minutes later, and the workspace may have been deleted by then
+  const workspace = ok(await serviceDb().from("workspaces").select("*").eq("id", i.workspaceId).maybeSingle());
+  if (!workspace || (await demoSettings(i.workspaceId)).profile.age === "new") return null;
+  const [{ all, fresh }, now] = await Promise.all([waiting(i.workspaceId), workspaceNow(i.workspaceId)]);
   if (fresh.length === 0) return null;
   const plan = await historyPlan(workspace, i.brandId, all.map((a) => a.platform), now);
-  if (!plan) return null;
+  if (!plan) { await historyNote(i.workspaceId, "failed", TOO_LITTLE); return null; }
   const today = dateInZone(now, workspace.timezone), written = await Promise.all(plan.campaigns.map((c) => writeCampaign(workspace, i.brandId, plan, c, all, fresh)));
   forgetWorld(i.workspaceId);
   return {
@@ -163,12 +168,13 @@ async function writeEntities(i: { workspace_id: string; campaign_id: string; pla
 export interface HistoryPull { workspaceId: string; campaignId: string; since: string; until: string }
 /** Results day by day through the same path as every other pull, then the scores the normal learning path gives them. */
 export async function pullHistory(i: HistoryPull): Promise<void> {
+  if (!(await stillThere(i))) return;
   await pullMetrics({ ...i, kind: "daily" });
   await scoreOutcomes({ workspaceId: i.workspaceId, campaignId: i.campaignId, now: await workspaceNow(i.workspaceId) });
 }
 /** Results by age, place and device. Platforms only take so many report calls a minute, so these come last and nobody waits for them. */
 export async function pullHistoryDetails(i: HistoryPull): Promise<void> {
-  await pullMetrics({ ...i, kind: "breakdown" });
+  if (await stillThere(i)) await pullMetrics({ ...i, kind: "breakdown" });
 }
 
 export async function finishHistory(workspaceId: string, work: HistoryWork): Promise<void> {
@@ -182,6 +188,12 @@ export async function finishHistory(workspaceId: string, work: HistoryWork): Pro
 }
 
 export const historyNote = (workspaceId: string, status: "running" | "done" | "failed", label: string) => progress({ workspaceId, subject: { type: "demo", id: workspaceId }, step: "history", label, status });
+/** What the job last said. A start that has been quiet for ten minutes no longer counts as running. */
+export async function historyProgress(workspaceId: string): Promise<{ state: "adding" | "failed" | null; label: string | null }> {
+  const note = must(await serviceDb().from("progress_events").select("label, status, created_at").eq("workspace_id", workspaceId).eq("subject_type", "demo").eq("step", "history").order("id", { ascending: false }).limit(1))[0];
+  const state = note?.status === "failed" ? "failed" : note?.status === "running" && Date.now() - Date.parse(note.created_at) < 10 * 60_000 ? "adding" : null;
+  return { state, label: state ? (note?.label ?? null) : null };
+}
 
 /** All of it in one call, for scripts and tests. The background job runs the same parts as separate steps and adds the details afterwards. */
 export async function seedHistory(i: { workspaceId: string; brandId: string }): Promise<HistoryWork | null> {

@@ -2,10 +2,11 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useRef, useState, useTransition } from "react";
 import type { Goal } from "@marketone/core";
-import { addDays, Button, cn, formatRange, money } from "@marketone/ui";
+import { addDays, Button, cn, money, useDates } from "@marketone/ui";
 import { routes } from "@/lib/routes.ts";
 import { createCampaign } from "@/server/plan/actions.ts";
 import type { NewCampaign } from "@/server/plan/screen.ts";
+import { inOwn, inWords } from "@/server/plan/said-money.ts";
 import { readSentence } from "@/server/plan/sentence.ts";
 import { carry } from "./plan-loading.tsx";
 import { SuggestionLineup, type Suggestion } from "./suggestion-lineup.tsx";
@@ -13,36 +14,46 @@ import { plural } from "./words.ts";
 
 const PER = { total: "in total", per_day: "a day", per_week: "a week", per_month: "a month" };
 
+/** The budget in the account's own money, and what it was written as when that is another currency. */
+function budgetHeard({ budget, written }: ReturnType<typeof readSentence>, { currency, rates }: NewCampaign): string | null {
+  if (!budget) return null;
+  const { amount, from } = inOwn(budget.amount, written, currency, rates);
+  if (amount === null) return `${inWords(budget.amount, from!)} ${PER[budget.per]}. No exchange rate for it, so Lucy suggests a budget`;
+  return `${money(amount, currency)} ${PER[budget.per]}${from ? `, which is ${inWords(budget.amount, from)} at today’s rate` : ""}`;
+}
+
 /** One sentence in. Everything else on the page helps write it. */
 export function Composer({ screen, today, title = "What do you want to advertise?" }: { screen: NewCampaign; today: string; title?: string }) {
   const router = useRouter();
   const field = useRef<HTMLTextAreaElement>(null);
   const go = useRef<HTMLButtonElement>(null);
   const [text, setText] = useState("");
-  const [goal, setGoal] = useState<Goal | null>(null);
-  const [from, setFrom] = useState<Suggestion | null>(null);
+  const [picked, setPicked] = useState<Goal | null>(null);
+  const [from, setFrom] = useState<(Omit<Suggestion, "goal"> & { goal: Goal | null }) | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sending, send] = useTransition();
 
-  const read = useMemo(() => readSentence(text, today), [text, today]);
+  const dates = useDates(), read = useMemo(() => readSentence(text, today, screen.currency), [text, today, screen.currency]);
+  // What a suggestion brought along counts only while its sentence is still there
+  const kept = from && text.includes(from.request) ? from : null, goal = picked ?? kept?.goal ?? null;
   const heard = [
-    read.budget && `${money(read.budget.amount, screen.currency)} ${PER[read.budget.per]}`,
-    read.dates ? formatRange({ from: read.dates.startsOn, to: read.dates.endsOn }) : read.days ? `${plural(read.days, "day")}, ${formatRange({ from: today, to: addDays(today, read.days - 1) })}` : null,
+    read.budget && budgetHeard(read, screen),
+    read.dates ? (read.dates.endsOn ? dates.range({ from: read.dates.startsOn, to: read.dates.endsOn }) : `From ${dates.day(read.dates.startsOn)}`) : read.days ? `${plural(read.days, "day")}, ${dates.range({ from: today, to: addDays(today, read.days - 1) })}` : null,
     goal && screen.goals.find((g) => g.key === goal)?.label,
   ].filter(Boolean);
-  const example = screen.suggestions[0]?.request ?? "Fill our Saturday tables next month";
-  // What a suggestion brought along counts only while its sentence is still there
-  const kept = from && text.includes(from.request) ? from : null;
+  // Their own product, when it makes a short sentence like one they would type
+  const example = screen.suggestions.find((s) => (s.kind === "product" || s.kind === "offer") && s.request.length <= 60)?.request ?? "Fill my Saturday class next month, £10 a day";
 
   const write = (value: string) => { setText(value); setError(null); };
   const choose = (s: Suggestion) => {
-    write(s.request); setFrom(s); setGoal(s.goal);
+    write(s.request); setFrom(s); setPicked(null);
     field.current?.scrollIntoView({ block: "center", behavior: "smooth" });
     go.current?.focus({ preventScroll: true });
   };
   const pickGoal = (g: NewCampaign["goals"][number]) => {
     const off = goal === g.key;
-    setGoal(off ? null : g.key);
+    setPicked(off ? null : g.key);
+    if (off && kept) setFrom({ ...kept, goal: null });
     if (!text.trim() && !off) write(g.label);
     if (off && text === g.label) write("");
   };

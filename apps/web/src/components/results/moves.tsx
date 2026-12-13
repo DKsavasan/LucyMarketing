@@ -5,8 +5,9 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, cn, PLATFORM_NAMES, PlatformMark, toast, ToneShape, useIsMobile, type Tone } from "@marketone/ui";
 import type { Platform, Verdict } from "@marketone/core";
 import type { ActionCard, Change } from "@/server/results/types.ts";
+import { routes } from "@/lib/routes.ts";
 import { applySuggestion, dismissSuggestion, undoChange } from "@/server/results/actions.ts";
-import { agoWords, didWords, roundMoney } from "./words.ts";
+import { agoWords, changesWords, didWords, roundMoney } from "./words.ts";
 
 const SHOWN = 3;
 const TONE: Record<ActionCard["severity"], Tone> = { good: "good", info: "accent", warn: "warn", urgent: "bad" };
@@ -16,9 +17,10 @@ type Phase = "applying" | "gone";
  * Up to three moves, the most money first. One tap makes the change; the card then says what was done and offers the way back,
  * in the same place, so nobody has to look for it.
  */
-export function Moves({ actions, more, changes, pictures, currency, canEdit, state }: { actions: ActionCard[]; more: ActionCard[]; changes: Change[]; pictures: Record<string, string>; currency: string; canEdit: boolean; state: Verdict["state"] }) {
+export function Moves({ actions, more, changes, pictures, currency, canEdit, state, ended, paused }: { actions: ActionCard[]; more: ActionCard[]; changes: Change[]; pictures: Record<string, string>; currency: string; canEdit: boolean; state: Verdict["state"]; /** Everything on the page has finished, so nothing can be changed any more. */ ended: boolean; /** Nothing on the page is running now. */ paused: boolean }) {
   const router = useRouter();
-  const [held, setHeld] = useState<{ card: ActionCard; at: number; phase: Phase }[]>([]);
+  // A change that was still running when the page was opened is followed like one pressed here
+  const [held, setHeld] = useState<{ card: ActionCard; at: number; phase: Phase }[]>(() => actions.flatMap((card, at) => (card.status === "applying" ? [{ card, at, phase: "applying" as const }] : [])));
   const [open, setOpen] = useState(false);
 
   const hold = (card: ActionCard, phase: Phase, at: number) => setHeld((h) => [...h.filter((x) => x.card.insightId !== card.insightId), { card, at, phase }]);
@@ -61,6 +63,13 @@ export function Moves({ actions, more, changes, pictures, currency, canEdit, sta
 
   const done = made.length > 0 && <div aria-live="polite" className="flex flex-col gap-3">{made.map((c) => <Done key={c.actionId} change={c} canEdit={canEdit} className="rounded-panel px-5 py-3.5 shadow-[inset_0_0_0_1px_var(--line)]" />)}</div>;
   if (cards.length === 0) {
+    if (ended && !done) return (
+      <div>
+        <p className="max-w-[62ch] text-lg">Nothing is running, so there is nothing to change. What these ads showed goes into your next campaign.</p>
+        <div className="mt-4 flex flex-wrap gap-1.5"><Button asChild variant="primary"><Link href={routes.newCampaign}>Plan the next campaign</Link></Button><Button asChild variant="ghost"><Link href={routes.learning}>See what Lucy learned</Link></Button></div>
+      </div>
+    );
+    if (paused && !done) return <p className="max-w-[62ch] text-lg">Nothing is being spent, so nothing needs changing. Suggestions come back once the ads run again.</p>;
     return done || (
       <p className="flex items-start gap-2.5 text-lg">
         <ToneShape tone={state === "early" || state === "off" ? "learning" : "good"} className="mt-[7px]" />
@@ -189,7 +198,7 @@ export function Done({ change: c, canEdit, className, when }: { change: Change; 
     setTimeout(() => setBusy(false), 15_000);
   };
   useEffect(() => { if (undone) toast.dismiss(`undo-${c.actionId}`); }, [undone, c.actionId]);
-  const who = c.by === "autopilot" ? "Autopilot did this" : MADE.has(c.type ?? "") ? "Started by your team" : "Done by your team", made = !c.canUndo && !undone && c.href;
+  const who = c.by === "autopilot" ? "Autopilot did this" : MADE.has(c.type ?? "") ? "Started by hand" : "Done by hand", made = !c.canUndo && !undone && c.href;
   return (
     <article className={cn("flex flex-wrap items-center justify-between gap-x-4 gap-y-2", className)}>
       <div className="flex min-w-0 flex-1 basis-60 gap-2.5">
@@ -223,7 +232,7 @@ export function Changes({ changes, canEdit, now, footer }: { changes: Change[]; 
         </ul>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {changes.length > pinned.length && <Button variant="ghost" size="sm" className="-ml-2.5" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide past changes" : pinned.length ? `All ${changes.length} changes` : `${changes.length} ${changes.length === 1 ? "change" : "changes"} made lately`}</Button>}
+        {changes.length > pinned.length && <Button variant="ghost" size="sm" className="-ml-2.5" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Hide past changes" : pinned.length ? "All past changes" : changesWords(changes)}</Button>}
         {footer}
       </div>
     </div>

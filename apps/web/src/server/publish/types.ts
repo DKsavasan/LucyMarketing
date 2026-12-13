@@ -4,7 +4,7 @@ import type { AdFormat, AdsMode, PlainStatus, Platform } from "@marketone/core";
 export interface Fix { id: string; platform: Platform; field: string; kind: string; label: string; ads: { id: string; name: string; before: string | null; after: string | null }[]; before: string | null; after: string | null }
 export interface QuestionOption { value: string; label: string; detail: string | null }
 /** At most one per problem. `input` is set when the answer is typed rather than picked, `href` when it is settled elsewhere in the app. */
-export interface Question { id: string; platform: Platform; text: string; detail: string | null; options: QuestionOption[]; input: { kind: "text" | "url"; label: string } | null; href: { to: string; label: string } | null; ads: string[] }
+export interface Question { id: string; platform: Platform; text: string; detail: string | null; options: QuestionOption[]; input: { kind: "text" | "url"; label: string } | { kind: "countries"; label: string; /** Where this person is, so the likely answer is one press away. */ suggested: string[] } | null; href: { to: string; label: string } | null; ads: string[] }
 export interface Note { platform: Platform | null; text: string }
 
 /** One changed value, laid over the saved campaign whenever a launch is built. `groupId` may name one part of a split group. */
@@ -36,7 +36,7 @@ export type PreflightResult = Pick<PreflightState, "checkedAt" | "checkMs" | "cu
 
 export interface Offer { kind: "runner_up" | "fixed_text" | "none"; replacementAdId: string | null; replacementName: string | null; text: string; before: string | null; after: string | null }
 /** publish_runs.rejection holds a list of these. */
-export interface Rejection { adId: string; platform: Platform; adName: string; reason: string; platformWord: string; offer: Offer; status: "open" | "replacing" | "replaced"; replacedBy: string | null; /** Why the last swap did not work. */ error: string | null }
+export interface Rejection { adId: string; platform: Platform; adName: string; reason: string; platformWord: string; offer: Offer; status: "open" | "replacing" | "replaced"; replacedBy: string | null; /** Why the last swap did not work. */ error: string | null; /** When the swap was asked for. */ since?: string }
 
 export interface StepView {
   id: string; seq: number; kind: string; label: string; status: "pending" | "running" | "done" | "failed" | "skipped"; attempt: number;
@@ -45,12 +45,18 @@ export interface StepView {
   request: { method: string; url: string; body: unknown } | null; response: unknown;
 }
 export interface AdStatusView { adId: string; name: string; format: AdFormat; platformWord: string | null; plainStatus: PlainStatus; reason: string | null }
+/** What the campaign costs without one of its platforms, in its own currency. A total is null when none is set. */
+export interface CostWithout { perDay: number; total: number | null; perDayNow: number; totalNow: number | null }
 export interface PlatformView {
   platform: Platform; name: string; mode: AdsMode; accountName: string | null; status: "planned" | "publishing" | "in_review" | "live" | "paused" | "failed" | "ended" | "excluded"; plain: string; error: string | null; canRetry: boolean;
   steps: StepView[]; ads: AdStatusView[]; done: number; total: number;
+  /** Filled when the campaign can go on without this platform, because nothing runs there. */
+  without: CostWithout | null;
 }
 export interface PublishView {
-  campaign: { id: string; name: string; status: string; currency: string; startsOn: string | null; endsOn: string | null };
+  campaign: { id: string; name: string; status: string; currency: string; startsOn: string | null; endsOn: string | null; /** At least one of its ads has been live. */ hasRun: boolean };
   run: { id: string; status: string; startedAt: string; finishedAt: string | null } | null;
   preflight: PreflightResult | null; platforms: PlatformView[]; rejections: Rejection[]; showRequests: boolean; canEdit: boolean;
+  /** Something is being sent to a platform right now, so the campaign cannot be called off yet. */
+  sending: boolean;
 }

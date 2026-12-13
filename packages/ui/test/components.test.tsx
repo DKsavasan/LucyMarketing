@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { BudgetBar, Button, ChoiceCards, DataTable, Dialog, EditableText, Field, frameWordSize, FrameWords, Input, Lineup, LINEUP_ORDER, MoneyInput, RangeSlider, Segmented, sentenceType, SidebarShell, StatusMark, Switch, Timeline, type BudgetSegment, type Column } from "../src/index.ts";
+import { BudgetBar, Button, ChoiceCards, DataTable, Dialog, EditableText, Field, frameWordSize, FrameWords, Input, Lineup, LINEUP_ORDER, MoneyInput, PlatformFrame, RangeSlider, Segmented, sentenceType, SidebarShell, StatusMark, Switch, Timeline, type BudgetSegment, type Column } from "../src/index.ts";
 
 beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
@@ -27,6 +27,15 @@ describe("Button", () => {
     render(<form onSubmit={onSubmit}><Button type="submit" loading>Send</Button></form>);
     await userEvent.click(screen.getByRole("button"));
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlatformFrame", () => {
+  it("lets presses through what it lays over the ad, on every platform", () => {
+    for (const platform of ["meta", "tiktok", "snapchat", "reddit", "x"] as const) {
+      render(<PlatformFrame platform={platform} brandName="Thistle" overlay={<i data-testid={platform} />}><button type="button">Next card</button></PlatformFrame>);
+      expect(screen.getByTestId(platform).parentElement!.className).toContain("pointer-events-none");
+    }
   });
 });
 

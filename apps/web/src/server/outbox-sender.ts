@@ -25,19 +25,25 @@ export async function sendOutboxBatch(workspaceId: string | null = null): Promis
   return { claimed: rows.length, sent: total("sent"), failed: total("failed"), waiting: total("waiting") };
 }
 
+const answering = (workspaceId: string) => integrationsFor(workspaceId).then(({ memory }) => memory.health()).then((h) => h.ok, () => false);
+
 async function sendInOrder(rows: OutboxRow[]): Promise<Omit<SendResult, "claimed">> {
   const out = { sent: 0, failed: 0, waiting: 0 };
   const db = serviceDb();
+  let told = false;
   for (const [i, row] of rows.entries()) {
     try {
       const { memory } = await integrationsFor(row.workspace_id);
+      // Real results have a branch of their own, and the service only uses it once it has been told
+      if (row.source === "real" && !told) { await memory.setMode(row.workspace_id, "main"); told = true; }
       await memory.send({ idempotencyKey: row.idempotency_key, workspaceId: row.workspace_id, source: row.source, kind: row.kind, payload: row.payload, occurredAt: row.created_at });
       ok(await db.from("memory_outbox").update({ status: "done", sent_at: new Date().toISOString(), error: null }).eq("id", row.id));
       out.sent++;
     } catch (e) {
       const error = (e instanceof Error ? e.message : String(e)).slice(0, 500);
       const hopeless = e instanceof IntegrationError && !e.retryable && e.kind === "invalid_input";
-      if (hopeless || row.attempts >= MAX_ATTEMPTS) {
+      // While the service itself is away nothing is given up: the row is fine and goes out when the service is back
+      if (hopeless || (row.attempts >= MAX_ATTEMPTS && (await answering(row.workspace_id)))) {
         ok(await db.from("memory_outbox").update({ status: "failed", error }).eq("id", row.id));
         reportError(e, "memory outbox", { kind: row.kind, row: row.id });
         out.failed++;

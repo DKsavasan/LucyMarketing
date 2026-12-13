@@ -7,21 +7,14 @@ import { industries as industryChoices } from "@/server/brand/read-brand.ts";
 import { platformRows } from "@/server/results/reference.ts";
 import { stopClock } from "./clock.ts";
 import { isLive, LIVE_REASON } from "./guard.ts";
-import { readyForHistory } from "./history.ts";
-import { recordedSteps, type Recorded } from "./replay.ts";
+import { historyProgress, readyForHistory } from "./history.ts";
+import { recordedSteps, REPLAY_NOTICE, type Recorded } from "./replay.ts";
 import { demoSettings, type DemoSettings } from "./settings.ts";
 import type { ClockRun } from "./tables.ts";
 
 const DAY = 86_400_000;
 /** The database lets a new run take over after the same time. */
 const SILENT_MS = 3 * 60_000;
-
-export const REPLAY_NOTICE = "Replay is on. Steps that were recorded before are played back instead of made again.";
-/** For the app shell and the screens where ads are made. Null when nothing needs saying. */
-export async function replayNotice(workspaceId: string): Promise<string | null> {
-  const row = ok(await serviceDb().from("demo_settings").select("replay_mode, workspaces (ads_mode)").eq("workspace_id", workspaceId).maybeSingle());
-  return row?.replay_mode && row.workspaces.ads_mode !== "live" ? REPLAY_NOTICE : null;
-}
 
 export interface ClockView {
   state: "idle" | "playing" | "paused" | "done" | "failed"; day: number; days: number; realSeconds: number;
@@ -74,12 +67,11 @@ export async function demoView(workspace: Access["workspace"], brand: Access["br
   const [now, campaigns, allCampaigns, ads, lessons, days, connections, platforms, industries, recorded, note] = await Promise.all([
     workspaceNow(id), db.from("campaigns").select("id, name, status").eq("workspace_id", id).eq("is_history", false).not("launched_at", "is", null).in("status", ["live", "paused", "publishing", "ended"]).order("launched_at", { ascending: false }).limit(50).then(must),
     count("campaigns"), count("ads"), count("lessons"), db.from("metrics_rollup_daily").select("date").eq("workspace_id", id).order("date").limit(1).then(must),
-    db.from("ad_connections").select("platform").eq("workspace_id", id).eq("mode", "demo").neq("status", "disconnected").then(must), platformRows(), industryChoices(), recordedSteps(id),
-    db.from("progress_events").select("label, status, created_at").eq("workspace_id", id).eq("subject_type", "demo").eq("step", "history").order("id", { ascending: false }).limit(1).then(must),
+    db.from("ad_connections").select("platform").eq("workspace_id", id).eq("mode", "demo").neq("status", "disconnected").then(must), platformRows(), industryChoices(), recordedSteps(id), historyProgress(id),
   ]);
   const past = must(await db.from("campaigns").select("id").eq("workspace_id", id).eq("is_history", true)).length;
-  const connected = new Set(connections.map((c) => c.platform)), latest = note[0], adding = latest?.status === "running" && Date.now() - Date.parse(latest.created_at) < 10 * 60_000;
-  const history = settings.profile.age === "new" ? "new_account" : adding ? "adding" : settings.historySeeded && past > 0 ? "added" : latest?.status === "failed" ? "failed" : "none";
+  const connected = new Set(connections.map((c) => c.platform));
+  const history = settings.profile.age === "new" ? "new_account" : note.state === "adding" ? "adding" : settings.historySeeded && past > 0 ? "added" : note.state === "failed" ? "failed" : "none";
   const brandReady = brand?.status === "ready" || brand?.status === "partial";
   return {
     now: now.toISOString(), timezone: workspace.timezone, clock: clockView(run, now), campaigns,
@@ -87,7 +79,7 @@ export async function demoView(workspace: Access["workspace"], brand: Access["br
     industries: industries.map((i) => ({ key: i.key, label: i.label })), rejectPlatform: settings.rejectPlatform, showApiRequests: settings.showApiRequests,
     platforms: PLATFORMS.map((key) => ({ key, name: platforms.find((p) => p.key === key)?.name ?? key, connected: connected.has(key) })),
     replay: { on: settings.replayMode, notice: settings.replayMode ? REPLAY_NOTICE : null, recorded },
-    history: { state: history, label: history === "adding" || history === "failed" ? (latest?.label ?? null) : null, campaigns: past, canAdd: history !== "adding" && brandReady && (await readyForHistory(id, brand.id)) !== null },
+    history: { state: history, label: history === "adding" || history === "failed" ? note.label : null, campaigns: past, canAdd: history !== "adding" && brandReady && (await readyForHistory(id, brand.id)) !== null },
     contents: { campaigns: allCampaigns, ads, lessons, daysOfResults: days[0] ? Math.max(1, Math.round((now.getTime() - Date.parse(days[0].date)) / DAY)) : 0 },
     brand: brand ? { name: brand.name ?? "", url: brand.url, ready: brandReady } : null,
   };

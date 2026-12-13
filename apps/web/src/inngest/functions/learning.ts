@@ -20,7 +20,7 @@ const campaignEnded = inngest.createFunction(
   async ({ event, step }) => {
     const r = event.data, at = async () => workspaceNow(r.workspaceId);
     await step.run("scores", async () => finalScores(r, await at()));
-    // The graph may be away for a while. Lessons come from the database, so they do not wait for it
+    // The graph may be away for a while. Lessons come from the database, so they do not wait for it, and the daily run grades what is left
     const [grade, lessons] = await Promise.all([
       step.run("grade", async () => gradePanel(r, await at())).catch((e: unknown) => { reportError(e, "judge grade", { campaignId: r.campaignId }); return null; }),
       step.run("lessons", async () => writeLessons(r, await at())),

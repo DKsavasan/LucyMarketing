@@ -2,9 +2,12 @@ import "server-only";
 import { AdCopy, Platform, type CampaignStatus } from "@marketone/core";
 import type { Db, Json, Row } from "@marketone/core/db";
 import { send } from "@/inngest/client.ts";
+import { askForPhotos } from "@/server/brand/photo-state.ts";
+import { countriesOf } from "@/server/brand/places.ts";
 import { must, ok, serviceDb } from "@/server/db.ts";
 import { UserError } from "@/server/errors.ts";
 import { reportError } from "@/server/report.ts";
+import { mustBeOpenToday } from "@/server/spending.ts";
 import { advancedChoices, advancedOptions, mergeAdvanced, type AdvancedInput } from "./advanced.ts";
 import { applyChange, type PlanChange } from "./change.ts";
 import { computePlan, nowhereToRun } from "./compute.ts";
@@ -64,7 +67,9 @@ async function costNow(job: Edit, state: PlanState, campaign: Row<"campaigns">):
 export async function changePlan(job: Edit, change: PlanChange): Promise<PlanResult> {
   const fields = Object.keys(change).filter((k) => change[k as keyof PlanChange] !== undefined) as (keyof PlanChange)[];
   if (change.startsOn && change.endsOn && change.endsOn < change.startsOn) throw new UserError("The end date has to be after the start date.", "endsOn");
-  return rework(job, async (draft, inputs, saved) => {
+  let brandId = "";
+  const result = await rework(job, async (draft, inputs, saved) => {
+    brandId = saved.campaign.brand_id;
     const startsOn = change.startsOn ?? draft.startsOn, endsOn = change.endsOn ?? draft.endsOn;
     if (endsOn < startsOn) throw new UserError("The end date has to be after the start date.", "endsOn");
     if (change.startsOn && change.startsOn < inputs.today) throw new UserError("Pick a start date from today on.", "startsOn");
@@ -77,8 +82,10 @@ export async function changePlan(job: Edit, change: PlanChange): Promise<PlanRes
       if (unknown) throw new UserError("That platform does not support this goal.", "platforms");
       if (saved.campaign.status === "review") await checkCopy(job, change.platforms, inputs);
     }
-    return applyChange(draft, change);
+    return applyChange(draft, change, inputs);
   }, { needsAll: fields.some((f) => !WITH_ADS.has(f)), sets: change });
+  if (change.promoted?.productId) await askForPhotos({ ...job, brandId, productId: change.promoted.productId });
+  return result;
 }
 
 async function checkProduct(workspaceId: string, brandId: string, productId: string) {
@@ -107,7 +114,8 @@ export async function addPersona(job: Edit, personaId: string, isTest: boolean):
     if (!persona) throw new UserError("That audience could not be found. It may have been removed.");
     if (draft.groups.some((g) => g.personaId === personaId)) throw new UserError(`${persona.name} is already in this plan.`);
     if (draft.groups.length >= 4) throw new UserError("Four audiences is the most one campaign can have. Remove one first.");
-    const group = { personaId, name: persona.name, description: persona.description, brief: persona.brief, targeting: persona.targeting, isTest };
+    const places = persona.targeting.countries.length ? persona.targeting.countries : countriesOf(must(await serviceDb().from("brands").select("answers, card").eq("id", saved.campaign.brand_id).single()));
+    const group = { personaId, name: persona.name, description: persona.description, brief: persona.brief, targeting: { ...persona.targeting, countries: places }, isTest };
     const id = groupIdFor(job.campaignId, group), n = draft.groups.length + 1, set = draft.chosen.groupShares;
     // Shares set by hand make equal room for the new one
     const groupShares = Object.keys(set).length && !isTest ? { ...Object.fromEntries(Object.entries(set).map(([k, v]) => [k, (v * (n - 1)) / n])), [id]: 1 / n } : set;
@@ -166,6 +174,7 @@ export async function approve(job: Edit): Promise<void> {
   const { plan, split } = saved;
   if (plan.endsOn < (await loadPlanInputs({ workspaceId: job.workspaceId, brandId: campaign.brand_id, currency: campaign.currency })).today) throw new UserError("The end date of this plan has passed. Pick new dates first.", "endsOn");
   if (!split.length || !plan.platforms.length) throw new UserError("There is nothing to make yet. Pick at least one platform and one audience.");
+  await mustBeOpenToday();
   const workspace = must(await db.from("workspaces").select("id, settings, monthly_generation_cap_usd").eq("id", job.workspaceId).single());
   const costs = await loadCostInputs(workspace, campaign);
   if (costs.monthLeftUsd <= 0) throw new UserError(`Your workspace has used its ${formatUsd(Number(workspace.monthly_generation_cap_usd))} limit for making ads this month. Raise it in Settings to continue.`);

@@ -7,6 +7,7 @@ import { enqueueMemory } from "@/server/outbox.ts";
 import { progress } from "@/server/progress.ts";
 import { buildAd, finishAd, settleWords, wrapUp, type Opened } from "./ad.ts";
 import { assetPlan } from "./aspects.ts";
+import { batchOf } from "./batch.ts";
 import { embed } from "./concepts.ts";
 import { forgetContext, loadContext, type GenContext, type GenDeps } from "./context.ts";
 import { copyOf, fitCopy, nameFor, useHook, withFrames, writeCopy, writeHooks, type SavedCopy } from "./copy.ts";
@@ -19,13 +20,15 @@ import { drawDrafts, drawFinals, pictureSetup } from "./pictures.ts";
 import { asJson, TASTE } from "./record.ts";
 import { composeImages } from "./render.ts";
 import { line, usePrompts, type Line } from "./run.ts";
+import { valueAt } from "./value.ts";
 import type { Attempt, Steps } from "./steps.ts";
-import { beforeOf, familyVersion, hasStandIn, isOnPlatform, newVersion, putBack, type Before } from "./versions.ts";
+import { settleScore, shownNow, type Shown } from "./tested.ts";
+import { beforeOf, familyVersion, hasStandIn, isOnPlatform, newVersion, putBack, type Before, type Waiting } from "./versions.ts";
 
 export interface RedoJob { workspaceId: string; campaignId: string; adId: string; instruction: string | null; asNewVersion: boolean; hookOnly: boolean; /** The same for every retry of one request. */ key: string }
 export interface Redone { adId: string; changed: boolean; reply: string }
 type Mode = "build" | "hook" | "edit" | "pictures" | "fresh";
-interface Started { adId: string; mode: Mode; before: Before; version: number; format: AdFormat; name: string; isNew: boolean; waiting: { pictures: boolean; film: boolean } }
+interface Started { adId: string; mode: Mode; before: Before; version: number; format: AdFormat; name: string; isNew: boolean; waiting: Waiting; /** The ad as people knew it, when it is changed in place. */ shown: Shown | null }
 
 /** Changes one ad: by a sentence from the owner, with a new opening, with new pictures, or as a whole new take. What does not work out is taken back. */
 export async function redoAd(deps: GenDeps, steps: Steps, job: RedoJob): Promise<Redone> {
@@ -39,12 +42,13 @@ export async function redoAd(deps: GenDeps, steps: Steps, job: RedoJob): Promise
     const fork = ad.copy !== null && (job.asNewVersion || (await isOnPlatform(deps, ad.id)));
     const version = (await familyVersion(deps, ad)) + 1;
     const waiting = await hasStandIn(deps, ctx, ad);
+    const shown = fork || !ad.copy ? null : await shownNow(deps.db, ad.id);
     const mode: Mode = !ad.copy ? "build" : job.hookOnly ? "hook" : job.instruction ? "edit" : !fork && (waiting.pictures || waiting.film) ? "pictures" : "fresh";
     const adId = fork ? await newVersion(deps, ad, { key: job.key, version, why: job.instruction ? `A new version of "${ad.name}": ${job.instruction.replace(SELECTED, "")}` : `A new version of "${ad.name}".` }) : ad.id;
     // Approval was for the ad as it was, so a changed one is looked at again before it runs
     if (!fork) ok(await deps.db.from("ads").update({ version: mode === "build" ? ad.version : version, ...(ad.status === "approved" ? { status: "ready", approved_at: null, approved_by: null } : {}) }).eq("id", ad.id));
     await tell("edit", { build: "Making this ad", hook: "Looking for a new opening", edit: "Reading your request", pictures: "Trying the pictures again", fresh: "Making a new version" }[mode]);
-    return { adId, mode, before: beforeOf(ad), version, format: ad.format as AdFormat, name: ad.name, isNew: fork, waiting };
+    return { adId, mode, before: beforeOf(ad), version, format: ad.format as AdFormat, name: ad.name, isNew: fork, waiting, shown };
   });
   if (!s) return { adId: job.adId, changed: false, reply: "That ad is no longer there." };
   const l = line(deps, steps, { campaignId: job.campaignId, adId: s.adId });
@@ -59,8 +63,10 @@ export async function redoAd(deps: GenDeps, steps: Steps, job: RedoJob): Promise
       const said = must(await deps.db.from("ads").select("why").eq("id", s.adId).single()).why;
       ok(await deps.db.from("ads").update({ status, ...(Array.isArray(said) && said.length ? {} : { why: ["You asked for this idea to be made."] }) }).eq("id", s.adId));
     }
+    if (s.shown) await settleScore(deps.db, s.adId, s.shown);
     await tell("edit", out.reply, out.changed ? "done" : "failed", { adId: s.adId, changed: out.changed, ...(out.claims?.length ? { confirm: out.claims } : {}) });
-    if (s.isNew && out.changed) await notify({ workspaceId: job.workspaceId, kind: "ad_version", title: `A new version of "${s.name}" is ready`, body: "Look at it, then approve it to run it.", href: routes.ad(job.campaignId, s.adId), dedupeKey: `ad-version:${s.adId}` });
+    const batch = batchOf(job.key);
+    if (s.isNew && out.changed) await notify({ workspaceId: job.workspaceId, kind: "ad_version", title: batch ? "New versions of your ads are ready" : `A new version of "${s.name}" is ready`, body: "Look at it, then approve it to run it.", href: batch ? routes.campaignAds(job.campaignId) : routes.ad(job.campaignId, s.adId), dedupeKey: `ad-version:${batch ?? s.adId}` });
     return { adId: s.adId, changed: out.changed, reply: out.reply };
   });
 }
@@ -113,19 +119,15 @@ async function readRequest(l: Line, ctx: GenContext, asked: string, o: { from: S
   const r = await l.deps.ai.llm.object({
     task: "ad_edit", promptKey: "ad_edit", schema: AdEditLlm, schemaName: "AdEditLlm", cacheable: shared.cacheable, ctx: callCtx(ctx, l.adId),
     vars: {
-      ...shared.vars, instruction: o.note ? `${instruction}\n\n(Our check turned down the last try: ${o.note})` : instruction, selected: SELECTED.exec(asked)?.[1] ?? "Nothing", ad: JSON.stringify({ platforms: o.from.platforms, overlay: o.from.overlay }), locks: ad.locks.join("\n") || "None.", platforms: m.platformText(ctx, ad.format as AdFormat), banned: m.bannedText(ctx),
+      ...shared.vars, instruction: o.note ? `${instruction}\n\n(Our check turned down the last try: ${o.note})` : instruction, selected: SELECTED.exec(asked)?.[1] ?? "Nothing", ad: JSON.stringify({ platforms: o.from.platforms, ...(o.from.frames?.length ? { frames: o.from.frames } : {}), overlay: o.from.overlay }), locks: ad.locks.join("\n") || "None.", platforms: m.platformText(ctx, ad.format as AdFormat), banned: m.bannedText(ctx),
       visual: ad.visual_spec ? `${describeLook(ad.visual_spec as never)}${scriptOf(ad) ? `\nThe video: ${scriptOf(ad)?.shots.map((x) => `${x.visual} Said: "${x.voiceover}"`).join(" ")}` : ""}` : "There is no picture.",
     },
   });
   const e = adEditFromLlm(r.object, { copy: o.from, locks: ad.locks });
   const fitted = e.changed.length ? (await fitCopy(l.deps, ctx, l.adId, e.copy)).copy : o.from;
-  if (e.changed.length) ok(await l.deps.db.from("ads").update({ copy: asJson(withFrames(fitted, o.from)), name: nameFor(fitted.overlay.headline) }).eq("id", l.adId));
+  if (e.changed.length) ok(await l.deps.db.from("ads").update({ copy: asJson(withFrames(fitted, e.copy)), ...(e.changed.some((c) => c.path === "overlay.headline") ? { name: nameFor(fitted.overlay.headline) } : {}) }).eq("id", l.adId));
   await usePrompts(l.deps, l.adId, [r.promptVersion]);
   return { changed: e.changed.map((c) => ({ ...c, after: valueAt(fitted, c.path) ?? c.after })), visualNote: e.visualNote, scriptNote: e.scriptNote, claims: e.newClaims, preference: e.preference, reply: e.reply };
-}
-export function valueAt(copy: SavedCopy, path: string): string | null {
-  const v = path.split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), copy);
-  return typeof v === "string" ? v : null;
 }
 
 async function editBySentence(l: Line, s: Started, o: Opened, instruction: string, key: string, tell: Tell): Promise<Outcome> {
@@ -143,12 +145,12 @@ async function editBySentence(l: Line, s: Started, o: Opened, instruction: strin
       const mine = changed.map((x) => (x.after ?? "").toLowerCase());
       const untrue = c.verdict.claims.filter((x) => !x.supported).map((x) => x.claim.toLowerCase());
       // What was already in the ad passed before; only the new words are judged here
-      const blamed = untrue.some((u) => mine.some((t) => t.includes(u) || trigramSimilarity(t, u) > 0.5)) || c.verdict.policyRisks.some((r) => r.severity === "high");
+      const blamed = c.hard.length > 0 && (untrue.some((u) => mine.some((t) => t.includes(u) || trigramSimilarity(t, u) > 0.5)) || c.verdict.policyRisks.some((r) => r.severity === "high"));
       if (!blamed) await saveVerdict(l.deps, l.adId, c.grade === "fail" ? { ...c, verdict: { ...c.verdict, pass: true } } : c, n);
       return { blamed, note: c.note.slice(0, 2000), why: c.verdict.claims.find((x) => !x.supported)?.claim ?? null };
     });
     if (!seen.ok || !seen.value.blamed) break;
-    if (n === 1) return { changed: false, reply: seen.value.why ? `We could not back up "${seen.value.why}" with anything on your site, so the ad stays as it was. If it is true, add it to your brand facts and try again.` : "That wording would be turned down by the platform, so the ad stays as it was." };
+    if (n === 1) return { changed: false, reply: seen.value.why ? `We could not back up "${seen.value.why}" with anything we know about your brand, so the ad stays as it was. If it is true, add it to your brand facts and try again.` : "That wording would be turned down by the platform, so the ad stays as it was." };
     note = seen.value.note;
   }
   const r = read as Read;
@@ -208,23 +210,28 @@ async function newOpening(l: Line, s: Started, o: Opened, reason: string | null,
     return useHook(l.deps, ctx, l.adId, hooks[0] as (typeof hooks)[number], (path) => isLocked(path, ad.locks));
   });
   if (!hook.ok) return leftAlone(hook.plain);
-  if (hook.value.before === hook.value.after) return { changed: false, reply: "The opening is locked, so nothing changed. Unlock it to try again." };
+  const opening = hook.value;
+  if (!opening) return { changed: false, reply: "The opening is locked, so nothing changed. Unlock it to try again." };
   const words = await settleWords(l, o, { written: true });
   if (!words.ok) return leftAlone(words.plain);
   let notice = s.before.error;
   if (s.format === "video") {
-    await l.go("hook:script", async (ctx) => { await usePrompts(l.deps, l.adId, [await writeScript(l.deps, ctx, l.adId, { note: `Change only the opening. The first two seconds now say or show: "${hook.value.after}".` })]); return null; });
-    notice = await filmFor(l, `The film now opens with: "${hook.value.after}"`);
+    await l.go("hook:script", async (ctx) => { await usePrompts(l.deps, l.adId, [await writeScript(l.deps, ctx, l.adId, { note: `Change only the opening. The first two seconds now say or show: "${opening.after}".` })]); return null; });
+    notice = await filmFor(l, `The film now opens with: "${opening.after}"`);
   }
   const checked = await finishAd(l, o, { retriesLeft: 0, used: words.used, approved: [], tag: "hook:", keepPicture: true });
   if (checked.grade === "fail") return leftAlone(checked.plain);
   await wrapUp(l, { tag: key, notice });
-  await l.go("hook:record", async (ctx) => { await recordEdits(l.deps, ctx, l.adId, { key, instruction: reason, by: null, changes: [{ path: "overlay.headline", before: hook.value.before, after: hook.value.after }] }); return null; });
-  return { changed: true, reply: `New opening: "${hook.value.after}"` };
+  await l.go("hook:record", async (ctx) => { await recordEdits(l.deps, ctx, l.adId, { key, instruction: reason, by: null, changes: [opening] }); return null; });
+  return { changed: true, reply: `New opening: "${opening.after}"` };
 }
 
 async function picturesAgain(l: Line, s: Started, o: Opened): Promise<Outcome> {
   let notice: string | null = null;
+  if (s.waiting.photoCame) {
+    const planned = await l.go("again:spec", async (ctx) => { await usePrompts(l.deps, l.adId, [await writeSpec(l.deps, ctx, l.adId, { note: "There was no photo of the product when this was planned, so it was left out. There is one now. Plan the picture again around the product, exactly as it looks in the photo." })]); return null; });
+    if (!planned.ok) return leftAlone(planned.plain);
+  }
   if (s.waiting.pictures) {
     const drafts = await drawDrafts(l, o);
     if (!drafts.ok || !drafts.made) return leftAlone(drafts.notice ? "New pictures still cannot be made." : drafts.plain);

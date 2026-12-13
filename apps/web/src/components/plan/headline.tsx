@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr/Check";
 import type { CampaignPlan, Goal } from "@marketone/core";
-import { Button, cn, Field, formatRange, Input, money, Popover } from "@marketone/ui";
+import { Button, cn, DayRange, Field, Input, money, Popover } from "@marketone/ui";
 import type { PlanScreen } from "@/server/plan/screen.ts";
 import { Blank } from "./blank.tsx";
 import { BudgetField } from "./budget-field.tsx";
@@ -15,17 +15,17 @@ const row = "flex w-full items-start gap-3 rounded-control px-2.5 py-2 text-left
 const Tick = ({ on }: { on: boolean }) => <CheckIcon aria-hidden weight="bold" className={cn("mt-[3px] size-4 shrink-0 text-accent-ink", !on && "invisible")} />;
 
 /** The plan as one sentence, in the size it deserves. Every underlined value is changed right there. */
-export function Headline({ editor, products, editable }: { editor: PlanEditor; products: Products; editable: PlanScreen["editable"] }) {
+export function Headline({ editor, products, editable, budgetNow }: { editor: PlanEditor; products: Products; editable: PlanScreen["editable"]; budgetNow: PlanScreen["budgetNow"] }) {
   const { view, inputs, commit, preview } = editor, { plan } = view, all = editable === "all", some = editable !== "none";
   const length = plan.promoted.title.length;
   return (
-    <p className={cn("type-verdict", length > 70 ? "text-[clamp(22px,2.3vw,30px)] leading-[1.2]" : length > 40 && "text-[clamp(24px,2.8vw,38px)] leading-[1.14]")}>
+    <p className={cn("type-verdict", length > 70 ? "text-[clamp(22px,2.4vw,34px)] leading-[1.18]" : length > 40 ? "text-[clamp(25px,2.9vw,42px)] leading-[1.14]" : "text-[clamp(28px,3.3vw,48px)] leading-[1.1]")}>
       Advertise {all ? <PromotedField promoted={plan.promoted} landingUrl={plan.landingUrl ?? null} products={products} onSave={(change) => commit(change, { quiet: true })} /> : plan.promoted.title} to{" "}
       {all ? <GoalField editor={editor} /> : lowerFirst(inputs.goals[plan.goal].label)}, with{" "}
-      {some ? <BudgetField value={plan.totalBudget} currency={plan.currency} onPreview={(n) => preview(n ? { totalBudget: n } : null)} onSave={(n) => void commit({ totalBudget: n })} /> : money(plan.totalBudget, plan.currency)} from{" "}
+      {some ? <BudgetField value={plan.totalBudget} currency={plan.currency} onPreview={(n) => preview(n ? { totalBudget: n } : null)} onSave={(n) => void commit({ totalBudget: n })} /> : money(budgetNow?.total ?? plan.totalBudget, plan.currency)} from{" "}
       {some ? (
         <DatesField from={plan.startsOn} to={plan.endsOn} today={inputs.today} onSave={(from, to) => commit({ ...(from !== plan.startsOn ? { startsOn: from } : {}), ...(to !== plan.endsOn ? { endsOn: to } : {}) }, { quiet: true })} />
-      ) : formatRange({ from: plan.startsOn, to: plan.endsOn })}.
+      ) : <DayRange from={plan.startsOn} to={plan.endsOn} />}.
     </p>
   );
 }

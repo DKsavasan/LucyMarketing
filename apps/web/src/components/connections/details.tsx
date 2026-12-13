@@ -2,14 +2,14 @@
 import { useState } from "react";
 import { CheckIcon } from "@phosphor-icons/react/dist/ssr/Check";
 import { PencilSimpleIcon } from "@phosphor-icons/react/dist/ssr/PencilSimple";
-import { Button, cn, Dialog, Field, formatDay, IconButton, Input, Popover, Select, toDay, toast } from "@marketone/ui";
+import { Button, cn, Dialog, Field, IconButton, Input, Popover, Select, toast, toDay, useDates } from "@marketone/ui";
 import { updateConnection } from "@/server/brand/connection-actions.ts";
 import type { AccountView, ConnectionCard } from "@/server/brand/connections.ts";
 import { useSave } from "../brand/hooks.ts";
 import { count } from "../brand/words.ts";
 
 type Found = AccountView["found"][number];
-const WORKING: Record<string, string> = { active: "Reporting visits", silent: "No visits reported yet", missing: "Not found on your website", unknown: "Not checked yet" };
+const WORKING: Record<string, string> = { active: "Reporting visits", silent: "No visits reported yet", missing: "Not found on your page", unknown: "Not checked yet" };
 
 /** Everything the sign-in brought back, as one list. Anything that can be picked again has a pencil. */
 export function Details({ card, canManage, permissions, className }: { card: ConnectionCard; canManage: boolean; permissions?: string[]; className?: string }) {
@@ -22,7 +22,7 @@ export function Details({ card, canManage, permissions, className }: { card: Con
       const id = f.key === "profileId" || f.key === "pageId" ? a.profile?.id : f.key === "pixelId" ? a.pixel?.id : null;
       return { label: f.label, value: f.value ?? "Not set", hint: f.key === "pixelId" ? (a.pixel ? (WORKING[a.pixel.status ?? "unknown"] ?? null) : null) : id && id !== f.value ? id : null, edit: f };
     }),
-    { label: "Connected until", value: connectedUntil(a) ?? "You disconnect it", hint: a.daysLeft !== null && a.daysLeft < 60 ? count(a.daysLeft, "day") + " left" : null },
+    { label: "Connected until", value: a.expiresAt ? <ConnectedUntil account={a} /> : "You disconnect it", hint: a.daysLeft !== null && a.daysLeft < 60 ? count(a.daysLeft, "day") + " left" : null },
     ...(permissions?.length ? [{ label: "Allowed to", value: <Popover aria-label="What you allowed" trigger={<button type="button" className="rounded-chip underline decoration-line-strong underline-offset-4 hover:decoration-current">See {count(permissions.length, "permission")}</button>}><ul className="flex max-w-[280px] flex-col gap-2 text-sm font-[430]">{permissions.map((p) => <li key={p} className="flex gap-2"><CheckIcon aria-hidden weight="bold" className="mt-[3px] size-3.5 shrink-0 text-good-ink" />{p}</li>)}</ul></Popover> }] : []),
   ];
   return (
@@ -91,4 +91,4 @@ export function WhereToFind() {
   );
 }
 
-export const connectedUntil = (a: AccountView): string | null => (a.expiresAt ? formatDay(toDay(new Date(a.expiresAt))) : null);
+export function ConnectedUntil({ account: a }: { account: AccountView }) { const dates = useDates(); return a.expiresAt ? dates.day(toDay(new Date(a.expiresAt))) : null; }

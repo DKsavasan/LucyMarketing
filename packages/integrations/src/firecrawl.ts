@@ -1,6 +1,8 @@
 import { Firecrawl, type Document, type FormatOption } from "firecrawl";
+import { isPrivateAddress } from "./lib/addresses.ts";
 import { callVendor, hashKey } from "./lib/call.ts";
 import { asList, asText, isRecord } from "./lib/mcp.ts";
+import { getPublic, PrivateAddressError, publicAddresses, type Resolve } from "./lib/public-fetch.ts";
 import { IntegrationError, type CallContext, type FirecrawlClient, type IntegrationConfig, type IntegrationDeps, type ScrapedPage, type SearchHit } from "./types.ts";
 
 type PageFormat = Parameters<FirecrawlClient["scrape"]>[0]["formats"][number];
@@ -25,7 +27,7 @@ export function createFirecrawl(config: IntegrationConfig, deps: IntegrationDeps
     async map({ url, limit = 200, search, ctx }) {
       const site = assertPublicUrl(url).href;
       const { value } = await callVendor(deps, {
-        vendor: "firecrawl", task: "map", ctx, timeoutMs: TIMEOUT_MS, toError, cache: await cacheFor(DAY, "map", site, limit, search ?? null),
+        vendor: "firecrawl", task: "map", ctx, timeoutMs: TIMEOUT_MS, paid: true, toError, cache: await cacheFor(DAY, "map", site, limit, search ?? null),
         run: async () => {
           const r = await client().map(site, { limit, search, sitemap: "include", ignoreQueryParameters: true });
           const pages = r.links.filter((l) => isPublicUrl(l.url)).map((l) => ({ url: l.url, title: l.title?.trim() || null, description: l.description?.trim() || null }));
@@ -38,7 +40,7 @@ export function createFirecrawl(config: IntegrationConfig, deps: IntegrationDeps
     async scrape({ url, formats, maxAgeMs, ctx }) {
       const page = assertPublicUrl(url).href;
       const { value } = await callVendor(deps, {
-        vendor: "firecrawl", task: "scrape", ctx, timeoutMs: TIMEOUT_MS, toError, cache: await cacheFor(ttlFor(maxAgeMs), "scrape", page, [...formats].sort()),
+        vendor: "firecrawl", task: "scrape", ctx, timeoutMs: TIMEOUT_MS, paid: true, toError, cache: await cacheFor(ttlFor(maxAgeMs), "scrape", page, [...formats].sort()),
         run: async () => {
           const doc = await client().scrape(page, { formats: toFormats(formats), onlyMainContent: !isHome(page), timeout: TIMEOUT_MS - 5_000, autoResume: false, ...maxAge(maxAgeMs) });
           return { value: toPage(doc, page), units: { credits: doc.metadata?.creditsUsed ?? 1 } };
@@ -51,7 +53,7 @@ export function createFirecrawl(config: IntegrationConfig, deps: IntegrationDeps
       const pages = [...new Set(urls.map((u) => assertPublicUrl(u).href))];
       if (pages.length === 0) throw invalid("No pages were given.");
       const { value } = await callVendor(deps, {
-        vendor: "firecrawl", task: "batch", ctx, timeoutMs: TIMEOUT_MS, toError,
+        vendor: "firecrawl", task: "batch", ctx, timeoutMs: TIMEOUT_MS, paid: true, toError,
         run: async () => {
           const r = await client().startBatchScrape(pages, {
             options: { formats: toFormats(formats), onlyMainContent: true, ...maxAge(maxAgeMs) }, ignoreInvalidURLs: true,
@@ -86,7 +88,7 @@ export function createFirecrawl(config: IntegrationConfig, deps: IntegrationDeps
     async search({ query, limit = 10, includeDomains, recency, country, read, ctx }) {
       const domains = (includeDomains ?? []).map((d) => d.replace(/^https?:\/\//, "").replace(/\/.*$/, "").toLowerCase()).filter(Boolean);
       const { value } = await callVendor(deps, {
-        vendor: "firecrawl", task: "search", ctx, timeoutMs: TIMEOUT_MS, toError, cache: await cacheFor(DAY, "search", query, limit, domains, recency ?? null, country ?? null, read ?? false),
+        vendor: "firecrawl", task: "search", ctx, timeoutMs: TIMEOUT_MS, paid: true, toError, cache: await cacheFor(DAY, "search", query, limit, domains, recency ?? null, country ?? null, read ?? false),
         run: async () => {
           const r = await client().search(query, {
             limit, sources: ["web"], timeout: TIMEOUT_MS - 5_000, ignoreInvalidURLs: true, enrichment: false,
@@ -131,7 +133,7 @@ export function toPage(doc: Document, requested: string): ScrapedPage {
     markdown: doc.markdown ?? "", screenshotUrl: doc.screenshot || null,
     images: webUrls(doc.images), links: webUrls(doc.links),
     branding: doc.branding ?? null, products: doc.product ? [doc.product] : [], json: doc.json ?? null,
-    language: one(meta.language)?.split(",")[0]?.trim() ?? null, statusCode: typeof meta.statusCode === "number" ? meta.statusCode : null,
+    language: one(meta.language)?.split(",")[0]?.trim() ?? null, statusCode: typeof meta.statusCode === "number" ? meta.statusCode : null, socialImage: webUrls([one(meta.ogImage)])[0] ?? null,
   };
 }
 
@@ -178,66 +180,46 @@ export function assertPublicUrl(input: string): URL {
 
 export const isPublicUrl = (url: string): boolean => { try { assertPublicUrl(url); return true; } catch { return false; } };
 
-/** assertPublicUrl plus a DNS check. Use it before this server itself downloads a URL that came from a user or a page. */
+const notPublic = () => invalid("That does not look like a public website address.", "Refused URL: host does not resolve to a public address");
+
+/** assertPublicUrl plus a DNS check, to tell someone early that an address does not work. Downloads go through downloadPublicFile, which checks the connection itself. */
 export async function assertPublicHost(input: string): Promise<URL> {
   const url = assertPublicUrl(input);
-  const { lookup } = await import("node:dns/promises");
-  const found = await lookup(url.hostname.replace(/^\[|\]$/g, ""), { all: true }).catch(() => []);
-  if (found.length === 0 || found.some((a) => isPrivateAddress(a.address))) throw invalid("That does not look like a public website address.", "Refused URL: host does not resolve to a public address");
+  if (!/^[\d.]+$|^\[/.test(url.hostname)) await publicAddresses(url.hostname).catch(() => { throw notPublic(); });
   return url;
 }
 
 /** Downloads a file found on a scraped page (a logo, a product photo, a screenshot). Every redirect is checked again, and data: URLs are read in place. */
-export async function downloadPublicFile(input: string, o: { maxBytes?: number; timeoutMs?: number } = {}): Promise<{ bytes: Uint8Array; mediaType: string }> {
+export async function downloadPublicFile(input: string, o: { maxBytes?: number; timeoutMs?: number; resolve?: Resolve } = {}): Promise<{ bytes: Uint8Array; mediaType: string }> {
   const { maxBytes = 15_000_000, timeoutMs = 20_000 } = o;
   const signal = AbortSignal.timeout(timeoutMs);
-  const inline = /^data:/i.test(input);
+  if (/^data:/i.test(input)) {
+    const res = await fetch(input);
+    return { bytes: await collect(res.body as unknown as AsyncIterable<Uint8Array>, maxBytes), mediaType: mediaTypeOf(res.headers.get("content-type")) };
+  }
   let at = input;
   for (let hop = 0; hop < 5; hop++) {
-    const res = await fetch(inline ? at : await assertPublicHost(at), { signal, redirect: "manual" });
-    const next = res.headers.get("location");
-    if (res.status >= 300 && res.status < 400 && next) { at = new URL(next, at).href; await res.body?.cancel(); continue; }
-    if (!res.ok || !res.body) throw new IntegrationError({ vendor: "firecrawl", kind: res.status === 404 ? "not_found" : "unavailable", status: res.status, message: `Download answered ${res.status}`, plain: "We could not download that file." });
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-      size += chunk.byteLength;
-      if (size > maxBytes) throw invalid("That file is too large.", `Download over ${maxBytes} bytes`);
-      chunks.push(chunk);
-    }
-    const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const c of chunks) { bytes.set(c, offset); offset += c.byteLength; }
-    return { bytes, mediaType: (res.headers.get("content-type") ?? "application/octet-stream").split(";")[0]!.trim() };
+    const res = await getPublic(assertPublicUrl(at), signal, o.resolve).catch((e: unknown) => { throw e instanceof PrivateAddressError ? notPublic() : e; });
+    try {
+      if (res.status >= 300 && res.status < 400 && res.headers.location) { at = new URL(res.headers.location, at).href; continue; }
+      if (res.status < 200 || res.status >= 300) throw new IntegrationError({ vendor: "firecrawl", kind: res.status === 404 ? "not_found" : "unavailable", status: res.status, message: `Download answered ${res.status}`, plain: "We could not download that file." });
+      return { bytes: await collect(res.body, maxBytes), mediaType: mediaTypeOf(res.headers["content-type"]) };
+    } finally { res.body.destroy(); }
   }
   throw invalid("We could not download that file.", "Too many redirects");
 }
 
-export function isPrivateAddress(ip: string): boolean {
-  if (!ip.includes(":")) {
-    const [a = 0, b = 0, c = 0] = ip.split(".").map(Number);
-    return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31)
-      || (a === 192 && b === 168) || (a === 192 && b === 0 && (c === 0 || c === 2)) || (a === 198 && (b === 18 || b === 19 || (b === 51 && c === 100))) || (a === 203 && b === 0 && c === 113);
+const mediaTypeOf = (header: string | null | undefined) => (header ?? "application/octet-stream").split(";")[0]!.trim();
+async function collect(body: AsyncIterable<Uint8Array>, maxBytes: number): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of body) {
+    size += chunk.byteLength;
+    if (size > maxBytes) throw invalid("That file is too large.", `Download over ${maxBytes} bytes`);
+    chunks.push(chunk);
   }
-  const groups = expandIpv6(ip);
-  if (!groups) return true;
-  const [g0 = 0, g1 = 0] = groups;
-  const tail4 = () => isPrivateAddress([groups[6]! >> 8, groups[6]! & 255, groups[7]! >> 8, groups[7]! & 255].join("."));
-  if (groups.slice(0, 5).every((g) => g === 0)) return groups[5] === 0xffff ? tail4() : true;
-  if (g0 === 0x64 && g1 === 0xff9b) return tail4();
-  if (g0 === 0x2002) return isPrivateAddress([g1 >> 8, g1 & 255, groups[2]! >> 8, groups[2]! & 255].join("."));
-  // Only 2000::/3 is public unicast. 2001:db8:: is documentation space and 2001:0:: is Teredo.
-  return (g0 & 0xe000) !== 0x2000 || (g0 === 0x2001 && (g1 === 0xdb8 || g1 === 0));
-}
-
-function expandIpv6(ip: string): number[] | null {
-  let text = ip.toLowerCase().split("%")[0]!;
-  const v4 = /:(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(text);
-  if (v4) { const [a, b, c, d] = v4.slice(1).map(Number) as [number, number, number, number]; text = `${text.slice(0, v4.index)}:${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`; }
-  const [left = "", right] = text.split("::");
-  const part = (s: string) => (s ? s.split(":").map((g) => parseInt(g, 16)) : []);
-  const a = part(left);
-  const b = right === undefined ? [] : part(right);
-  const groups = right === undefined ? a : [...a, ...Array<number>(Math.max(0, 8 - a.length - b.length)).fill(0), ...b];
-  return groups.length === 8 && groups.every((g) => g >= 0 && g <= 0xffff) ? groups : null;
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const c of chunks) { bytes.set(c, offset); offset += c.byteLength; }
+  return bytes;
 }

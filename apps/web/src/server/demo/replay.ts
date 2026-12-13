@@ -4,8 +4,10 @@ import type { z } from "zod";
 import { BroxStudy, type BroxStudyInput } from "@marketone/core";
 import type { Json } from "@marketone/core/db";
 import { IntegrationError, type FalClient, type FalMedia, type FalSubmitInput, type ImageInput, type Integrations, type JudgeClient, type LlmClient, type Vendor } from "@marketone/integrations";
+import { serverEnv } from "@/env.ts";
 import { sourceFor, workspaceNow } from "@/server/clock.ts";
 import { ok, serviceDb } from "@/server/db.ts";
+import { workspaceEmails } from "@/server/email.ts";
 import { getMedia, putMedia } from "@/server/media.ts";
 import { memo } from "@/server/memo.ts";
 import { reportError } from "@/server/report.ts";
@@ -14,14 +16,17 @@ import { hide, places, sha, show } from "./replay-keys.ts";
 
 /**
  * Answers of the writing, picture and judging services in a demo workspace are kept, so the same steps can be shown again without calling
- * anyone. Recording is always on there. Playing back is the "replay" switch on the demo page, and a step that was never recorded is made for real.
+ * anyone. Playing back is the "replay" switch on the demo page, and a step that was never recorded is made for real. Only people who can open
+ * that page could ever play anything back, so nothing is kept for anybody else.
  */
 const KEPT_DAYS = 90, FOLDER = "replay", SCHEME = "replay:";
 const modes = memo<"record" | "play" | "off">(5_000);
 export const forgetReplayMode = (workspaceId: string): void => modes.delete(workspaceId);
 const modeOf = (workspaceId: string) => modes.get(workspaceId, async () => {
   if ((await sourceFor(workspaceId)) === "live") return "off";
-  return ok(await serviceDb().from("demo_settings").select("replay_mode").eq("workspace_id", workspaceId).maybeSingle())?.replay_mode ? "play" : "record";
+  if (ok(await serviceDb().from("demo_settings").select("replay_mode").eq("workspace_id", workspaceId).maybeSingle())?.replay_mode) return "play";
+  const { ADMIN_EMAILS: admins } = serverEnv();
+  return admins.length > 0 && (await workspaceEmails(workspaceId)).some((e) => admins.includes(e.toLowerCase())) ? "record" : "off";
 });
 const todayIn = async (workspaceId: string) => (await workspaceNow(workspaceId)).toISOString().slice(0, 10);
 const VENDOR = { llm: "llm", fal: "fal", job: "fal", panel: "brox", study: "brox", ticket: "brox", answer: "brox" } as const satisfies Record<string, Vendor>;
@@ -190,6 +195,18 @@ function judge(real: JudgeClient, workspaceId: string): JudgeClient {
 export function withReplay(workspaceId: string, real: Integrations): Integrations {
   const brandOf = async () => ok(await serviceDb().from("brands").select("id").eq("workspace_id", workspaceId).order("created_at", { ascending: false }).limit(1).maybeSingle())?.id ?? "shared";
   return { ...real, llm: llm(real.llm, workspaceId), fal: fal(real.fal, workspaceId, brandOf), judge: judge(real.judge, workspaceId) };
+}
+
+/** Recordings are not tied to a row, so they go when the workspace does. The files are removed with its other files. */
+export async function forgetRecordings(workspaceId: string): Promise<void> {
+  ok(await serviceDb().from("integration_cache").delete().like("key", `${SCHEME}${workspaceId}:%`));
+}
+
+export const REPLAY_NOTICE = "Replay is on. Steps that were recorded before are played back instead of made again.";
+/** For the app shell and the screens where ads are made. Null when nothing needs saying. */
+export async function replayNotice(workspaceId: string): Promise<string | null> {
+  const row = ok(await serviceDb().from("demo_settings").select("replay_mode, workspaces (ads_mode)").eq("workspace_id", workspaceId).maybeSingle());
+  return row?.replay_mode && row.workspaces.ads_mode !== "live" ? REPLAY_NOTICE : null;
 }
 
 export interface Recorded { writing: number; media: number; studies: number; lastAt: string | null }

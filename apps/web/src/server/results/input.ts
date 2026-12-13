@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  addDays, aggregate, dateInZone, daysBetween, parseInsightRules, PLATFORMS, SuccessTarget, type AdFormat, type Goal, type InsightAd, type InsightDay, type InsightInput, type InsightSlice, type ParsedInsightRules,
+  addDays, aggregate, dateInZone, daysBetween, parseInsightRules, PLATFORMS, SuccessTarget, type AdFormat, type Goal, type InsightAd, type InsightDay, type InsightInput, type InsightSlice, type PaceStart, type ParsedInsightRules,
   type PlainStatus, type Platform, type Problem,
 } from "@marketone/core";
 import type { Row } from "@marketone/core/db";
@@ -19,7 +19,7 @@ import { pixelSilence } from "./silence.ts";
 import { narrowTargeting } from "./split.ts";
 import { asObject, groupBy, sum } from "./util.ts";
 
-const CAMPAIGN = "id, brand_id, name, goal, status, currency, total_budget, target_cost, starts_on, ends_on, launched_at, landing_url, is_history, success:plan->successTarget" as const;
+const CAMPAIGN = "id, brand_id, name, goal, status, currency, total_budget, target_cost, starts_on, ends_on, launched_at, landing_url, is_history, advanced, success:plan->successTarget" as const;
 /** Days of audience slices looked at. Enough for a pattern, recent enough to still be true. */
 const SLICE_DAYS = 30;
 
@@ -36,9 +36,16 @@ export function targetOf(c: { goal: string; target_cost: number | null; success?
   return { metric, value: metric === "roas" ? value : value * rate, label: saved.success ? saved.data.label : "" };
 }
 
+/** Where the spending plan counts from: the launch, or the last time a person changed the budget. */
+export function countFrom(c: { launched_at: string; advanced: unknown }, rate: number): PaceStart {
+  const set = asObject(asObject(c.advanced).budgetFrom), at = typeof set.at === "string" ? Date.parse(set.at) : NaN;
+  return Number.isFinite(at) && typeof set.spent === "number" ? { at: new Date(at), spent: set.spent * rate } : { at: new Date(c.launched_at), spent: 0 };
+}
+
 export interface CampaignInput {
   input: InsightInput; rules: ParsedInsightRules; workspace: Row<"workspaces">; source: "demo" | "live"; goal: GoalRow;
   brandId: string; brandName: string; status: string; isHistory: boolean; launched: boolean; currency: string; rate: number; allocations: Allocation[]; country: string | null; industry: string | null;
+  /** Least one audience may spend a day on each platform, in the workspace currency. */ minimums: Map<Platform, number>;
 }
 
 /** Everything the detectors need to know about one campaign, with all money in the workspace currency. Null for a campaign that has never run. */
@@ -46,12 +53,12 @@ export async function campaignInput(workspaceId: string, campaignId: string): Pr
   const db = serviceDb();
   const c = ok(await db.from("campaigns").select(CAMPAIGN).eq("workspace_id", workspaceId).eq("id", campaignId).maybeSingle());
   if (!c || !c.launched_at) return null;
-  const [workspace, source, now, platforms, goals, ruleRows, brand, groups, ads, entities, connections, allocations] = await Promise.all([
+  const [workspace, source, now, platforms, goals, ruleRows, brand, groups, ads, entities, connections, allocations, left] = await Promise.all([
     workspaceRow(db, workspaceId), sourceFor(workspaceId), workspaceNow(workspaceId), platformRows(), goalRows(), insightRuleRows(),
     db.from("brands").select("id, name, card").eq("id", c.brand_id).maybeSingle().then(ok), db.from("audience_groups").select("id, name, is_test, targeting, status").eq("campaign_id", c.id).order("position").then(must),
     db.from("ads").select("id, name, group_id, format, status, judge_score").eq("campaign_id", c.id).then(must),
     pages<{ level: string; platform: string; ad_id: string | null; group_id: string | null; plain_status: string; review_reason: string | null }>((from, to) => db.from("platform_entities").select("level, platform, ad_id, group_id, plain_status, review_reason").eq("campaign_id", c.id).order("id").range(from, to)),
-    connectionsFor(workspaceId), allocationsOf(c.id),
+    connectionsFor(workspaceId), allocationsOf(c.id), db.from("campaign_platforms").select("platform").eq("campaign_id", c.id).eq("status", "excluded").then(must),
   ]);
   const goal = goals.find((g) => g.key === c.goal);
   if (!goal) return null;
@@ -75,8 +82,10 @@ export async function campaignInput(workspaceId: string, campaignId: string): Pr
   const slices = home && c.status === "live" ? await homeSlices(scope, home.id, groups.find((g) => g.id === home.id)?.targeting, addDays(today, -SLICE_DAYS), today) : [];
 
   const live = allocations.filter((a) => active.has(a.groupId) && a.daily > 0);
-  const onPlatform = [...new Set([...entities.map((e) => e.platform as Platform), ...live.map((a) => a.platform)])].sort((a, b) => PLATFORMS.indexOf(a) - PLATFORMS.indexOf(b));
-  const minimums = new Map(await Promise.all(onPlatform.map(async (p) => [p, await minimumBudget(p, workspace.currency, today)] as const)));
+  // A platform somebody left out has nothing left to repair. It only counts for what it spent before
+  const gone = new Set(left.map((l) => l.platform)), isOn = (p: string) => !gone.has(p);
+  const onPlatform = [...new Set([...entities.map((e) => e.platform as Platform), ...live.map((a) => a.platform)])].filter((p) => isOn(p) || byPlatform.some((r) => r.platform === p)).sort((a, b) => PLATFORMS.indexOf(a) - PLATFORMS.indexOf(b));
+  const minimums = new Map(await Promise.all(onPlatform.map(async (p) => [p, await minimumBudget(p, workspace.currency, today, connections.find((x) => x.platform === p)?.currency)] as const)));
   const adEntities = entities.filter((e) => e.level === "ad" && e.ad_id);
   const platformInputs = onPlatform.map((p) => {
     const own = live.filter((a) => a.platform === p), statuses = adEntities.filter((e) => e.platform === p).map((e) => e.plain_status as PlainStatus);
@@ -98,21 +107,21 @@ export async function campaignInput(workspaceId: string, campaignId: string): Pr
   const target = targetOf(c, rate);
 
   return {
-    rules, workspace, source, goal, brandId: c.brand_id, brandName: brand?.name ?? "", status: c.status, isHistory: c.is_history, launched: true, currency: c.currency, rate, allocations, country, industry,
+    rules, workspace, source, goal, brandId: c.brand_id, brandName: brand?.name ?? "", status: c.status, isHistory: c.is_history, launched: true, currency: c.currency, rate, allocations, country, industry, minimums,
     input: {
       now, timeZone: workspace.timezone,
       campaign: {
         id: c.id, name: c.name, goal: c.goal as Goal, currency: workspace.currency, words: { singular: goal.result_singular, plural: goal.result_plural }, targetCost: target && target.metric !== "roas" ? target.value : null,
-        totalBudget: c.total_budget === null ? null : Number(c.total_budget) * rate, startsOn: c.starts_on && c.starts_on > launchDay ? c.starts_on : launchDay, endsOn: c.ends_on ?? addDays(today, 30), landingUrl: c.landing_url,
+        totalBudget: c.total_budget === null ? null : Number(c.total_budget) * rate, startsOn: c.starts_on && c.starts_on > launchDay ? c.starts_on : launchDay, endsOn: c.ends_on ?? addDays(today, 30), countFrom: countFrom({ launched_at: c.launched_at, advanced: c.advanced }, rate), landingUrl: c.landing_url,
       },
       platforms: platformInputs, groups: groupInfo.filter((g) => active.has(g.id)), ads: adInputs, slices, problems,
       normal: { conversionRate: await usualRate(onPlatform, c.goal as Goal, industry, country, platformInputs.map((p) => p.totals.link_clicks ?? 0)) },
-      links: { campaign: routes.campaignResults(c.id), connections: routes.connections, market: routes.market },
+      links: { campaign: routes.campaignResults(c.id), budget: `${routes.campaignResults(c.id)}&edit=budget`, connections: routes.connections, market: routes.market, copy: `${routes.plan(c.id)}?copy=goal` },
     },
   };
 
   async function rejections(): Promise<Problem[]> {
-    const refused = adEntities.filter((e) => e.plain_status === "rejected");
+    const refused = adEntities.filter((e) => e.plain_status === "rejected" && isOn(e.platform));
     if (refused.length === 0) return [];
     // The publish screen may already have replaced it
     const runs = must(await db.from("publish_runs").select("rejection").eq("campaign_id", campaignId).not("rejection", "is", null));
@@ -124,14 +133,16 @@ export async function campaignInput(workspaceId: string, campaignId: string): Pr
     });
   }
   function connectionProblems(): Problem[] {
-    return connections.filter((x) => onPlatform.includes(x.platform)).flatMap((x): Problem[] => {
+    return connections.filter((x) => onPlatform.includes(x.platform) && isOn(x.platform)).flatMap((x): Problem[] => {
       if (x.status === "expired" || x.status === "error" || x.status === "disconnected") return [{ kind: "connection_lost", platform: x.platform }];
-      return x.row.connection_expires_at ? [{ kind: "connection_expiring", platform: x.platform, expiresAt: x.row.connection_expires_at }] : [];
+      // A sign-in runs out on the real date, also where results follow a simulated clock
+      const ends = x.row.connection_expires_at ? now.getTime() + Date.parse(x.row.connection_expires_at) - Date.now() : null;
+      return ends === null ? [] : [{ kind: "connection_expiring", platform: x.platform, expiresAt: new Date(ends).toISOString() }];
     });
   }
   async function silences(): Promise<Problem[]> {
     if (c!.goal === "awareness" || c!.goal === "traffic") return [];
-    const quiet = await pixelSilence({ workspaceId, source, platforms: onPlatform, now });
+    const quiet = await pixelSilence({ workspaceId, source, platforms: onPlatform.filter(isOn), now });
     return quiet.map((q) => ({ kind: "pixel_silent" as const, platform: q.platform, silentHours: q.hours }));
   }
 }

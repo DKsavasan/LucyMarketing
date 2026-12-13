@@ -54,6 +54,9 @@ describe.skipIf(!hasLocalDb)("the same jobs as Inngest runs them", () => {
   let me: Person;
   let brandId: string;
   beforeAll(async () => {
+    // The scan asks for the market by event. Sent for real, the app running on this machine would map the same brand at the same time
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL, init?: RequestInit) => (/:\d+\/e\//.test(input instanceof Request ? input.url : String(input)) ? Promise.resolve(Response.json({ ids: ["kept-here"], status: 200 })) : real(input, init)));
     me = await makePerson("brand-jobs");
     brandId = must(await admin.from("brands").insert({ workspace_id: me.workspaceId, url: "https://kestrel-bottles.com" }).select("id").single()).id;
   });

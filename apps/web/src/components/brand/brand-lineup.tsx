@@ -24,7 +24,7 @@ export function BrandLineup({ view, height = 300, scanning = false, captions = t
   return (
     <Lineup
       height={height} minHeight={84} gap={12} label={`${view.name} in five ad shapes`}
-      frames={frames.map((f, i) => ({ ...f, id: `${i}-${empty(f) ? "empty" : "found"}`, ...(empty(f) && scanning ? { element: <Waiting /> } : {}), caption: captions ? <span className={empty(f) ? "text-ink-3" : "text-ink"}>{f.caption}</span> : undefined }))}
+      frames={frames.map((f, i) => ({ ...f, id: `${i}-${empty(f) ? "empty" : "found"}`, ...(empty(f) ? { element: scanning ? <Waiting /> : <NotFound what={String(f.caption).toLowerCase()} /> } : {}), caption: captions ? <span className={empty(f) ? "text-ink-3" : "text-ink"}>{f.caption}</span> : undefined }))}
     />
   );
 }
@@ -32,6 +32,8 @@ export function BrandLineup({ view, height = 300, scanning = false, captions = t
 const weight = (kind: string) => ({ rating: 5, guarantee: 4, number: 3, award: 3, press: 2, review: 1 })[kind] ?? 0;
 const Box = ({ back, children }: { back: string; children: ReactNode }) => <span className="absolute inset-0 block [container-type:size]" style={{ background: back, color: textOn(back) }}>{children}</span>;
 const Waiting = () => <span className="absolute inset-0 animate-breathe bg-[color-mix(in_oklab,var(--accent-soft)_60%,var(--ground))] shadow-[inset_0_0_0_1.5px_var(--accent-line)] motion-reduce:animate-none" />;
+
+const NotFound = ({ what }: { what: string }) => <span className="absolute inset-0 flex items-end bg-[color-mix(in_oklab,var(--accent-soft)_45%,var(--ground))] p-[6%] text-ink-2 [container-type:size] shadow-[inset_0_0_0_1.5px_var(--accent-line)]"><span className="text-[clamp(10px,15cqw,13px)] leading-[1.2]">No {what} yet</span></span>;
 
 function LogoFace({ view, main }: { view: BrandView; main: string | null }) {
   const { logo, card } = view;

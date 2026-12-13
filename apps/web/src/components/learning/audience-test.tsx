@@ -1,10 +1,10 @@
 "use client";
 import type { Platform } from "@marketone/core";
-import { percent, SplitBars } from "@marketone/ui";
+import { DemoBadge, percent, SplitBars } from "@marketone/ui";
 import type { LearningScreen } from "@/server/learning/loaders.ts";
 
 /** How often the test audience was right, drawn against a coin flip. */
-export function AudienceTest({ panel }: { panel: LearningScreen["panel"] }) {
+export function AudienceTest({ panel, simulated }: { panel: LearningScreen["panel"]; /** The results it is measured against come from sample ad accounts. */ simulated: boolean }) {
   if (panel.rate === null) {
     return (
       <section aria-labelledby="panel">
@@ -19,7 +19,7 @@ export function AudienceTest({ panel }: { panel: LearningScreen["panel"] }) {
       <h2 id="panel" className="type-heading">{panel.verdict.replace(/^It /, "The test audience ")}</h2>
       <div className="mt-6 grid gap-x-16 gap-y-8 lg:grid-cols-2">
         <div>
-          <p className="flex items-baseline gap-3"><span className="type-figure text-4xl">{percent(panel.rate)}</span><span className="text-ink-2">of the time it preferred the ad that then did better for real</span></p>
+          <p className="flex items-baseline gap-3"><span className="type-figure text-4xl">{percent(panel.rate)}</span><span className="text-ink-2">of the time the test audience preferred the ad that then did better{simulated ? <> in the simulated results <DemoBadge className="ml-1 align-middle" /></> : " for real"}</span></p>
           <Scale rate={panel.rate} />
           <p className="type-note mt-4 max-w-reading text-ink-2">{panel.matches} of {panel.comparisons} comparisons. The better its record, the more its choice counts in your next campaign.</p>
         </div>

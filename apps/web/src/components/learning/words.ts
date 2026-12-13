@@ -15,13 +15,19 @@ export function againstAverage(index: number): string {
   return index > 1 ? (index >= 2 ? `${(Math.round(index * 10) / 10).toLocaleString("en-US")} times the average` : `${gap}% better than average`) : `${gap}% below average`;
 }
 
-/** The claim on its own when the counts behind it follow in the same sentence. They are shown with the proof instead. */
+/** The same for one ad next to the ads it is compared with, such as "without it". `index` is 1 for the usual ad there. */
+export function againstOthers(index: number, others: string): string {
+  const gap = Math.round(Math.abs(index - 1) * 100);
+  if (gap < 3) return `Level with the usual ad ${others}`;
+  return index >= 2 ? `${(Math.round(index * 10) / 10).toLocaleString("en-US")} times as good as the usual ad ${others}` : `${gap}% ${index > 1 ? "better" : "worse"} than the usual ad ${others}`;
+}
+
+/** The claim on its own when the counts behind it follow. They are shown with the proof instead. Older lessons name the average in the same sentence. */
 export function claim(text: string): string {
-  const cut = /^(.{20,}?),? and \d+ of \d+ .*beat .*average\.?$/i.exec(text.trim());
+  const cut = /^(.{20,}?)(?:,? and \d+ of \d+ .*beat .*average|\. (?:Both|All \d+|\d+ of \d+) did (?:better|worse) than the usual ad .*)\.?$/i.exec(text.trim());
   return cut ? `${cut[1]}.` : text;
 }
 /** Every plan keeps testing something new, so that part is said once and not after each lesson. */
 export const instruction = (text: string): string => text.replace(/,? and keep testing something new next to them\.?$/i, ".");
 
-export const shortDay = (iso: string): string => new Date(iso.length === 10 ? `${iso}T00:00:00Z` : iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 export const list = (words: string[]): string => (words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`);

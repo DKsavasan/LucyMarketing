@@ -358,6 +358,9 @@
   /* A solid shape in the brand's colour. The edge only shows on brands too pale to hold their own, such as yellow. */
   .brand-fill { background: var(--mark); box-shadow: inset 0 0 0 1px var(--accent-ink); }
 
+  /* A message must not cover the words or the button of a bar at the bottom of the page. Beats the offsets the toast library sets on the element. */
+  :root:has([data-action-bar]) [data-sonner-toaster] { --offset-bottom: 116px !important; --mobile-offset-bottom: 204px !important; }
+
   .lineup-frame {
     width: calc(var(--H) * var(--w));
     height: calc(var(--H) * var(--t));

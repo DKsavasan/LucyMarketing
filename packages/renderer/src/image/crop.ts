@@ -28,6 +28,8 @@ export interface CropWishes {
   focus?: { x: number; y: number };
   /** Parts of the finished frame, 0..1, that text or panels will cover. The subject is kept out of them. */
   covered?: Box[];
+  /** Parts the app draws its own things over. Less bad than type, so they only tip the balance. */
+  dimmed?: Box[];
   /** Allow the frame to run past a side of the picture that is one even tone, which is then continued. */
   extend?: boolean;
 }
@@ -66,7 +68,10 @@ export function cropWindow(picture: { width: number; height: number }, aspect: n
   const baseWidth = wide ? ph * aspect : pw;
   const baseHeight = wide ? ph : pw / aspect;
   const anchor = wishes.focus ?? attention.center;
-  const aim = openCentre(covered);
+  const dimmed = wishes.dimmed ?? [];
+  const aim = openCentre([...covered, ...dimmed]);
+  // A product on a plain ground can be shown smaller with nothing lost, so that beats cutting a piece off it
+  const past = calm.top && calm.bottom && calm.left && calm.right ? { outside: 0.06, smaller: 0.04 } : { outside: 0.3, smaller: 0.12 };
   let best = { box: { x: (pw - baseWidth) / 2, y: (ph - baseHeight) / 2, width: baseWidth, height: baseHeight }, score: -Infinity };
 
   const range = (size: number, frame: number, before: boolean, after: boolean): number[] => {
@@ -85,13 +90,14 @@ export function cropWindow(picture: { width: number; height: number }, aspect: n
       for (const y of range(ph, height, calm.top, calm.bottom)) {
         const frame: Box = { x: x / pw, y: y / ph, width: width / pw, height: height / ph };
         const seen = attention.share(frame);
-        const hidden = covered.reduce((sum, c) => sum + attention.share({ x: frame.x + c.x * frame.width, y: frame.y + c.y * frame.height, width: c.width * frame.width, height: c.height * frame.height }), 0);
+        const under = (boxes: Box[]) => boxes.reduce((sum, c) => sum + attention.share({ x: frame.x + c.x * frame.width, y: frame.y + c.y * frame.height, width: c.width * frame.width, height: c.height * frame.height }), 0);
+        const hidden = under(covered) + under(dimmed) * 0.5;
         const inside = (Math.max(0, Math.min(pw, x + width) - Math.max(0, x)) * Math.max(0, Math.min(ph, y + height) - Math.max(0, y))) / (width * height);
         const localX = (anchor.x - frame.x) / frame.width;
         const localY = (anchor.y - frame.y) / frame.height;
         const off = Math.max(0, Math.abs(localX - 0.5) - 0.42, Math.abs(localY - 0.5) - 0.42);
         const centring = Math.hypot(localX - aim.x, localY - aim.y);
-        const score = (wishes.focus ? -centring * 3 : seen - hidden * 1.1 - centring * 0.28) - off * 4 - (1 - inside) * 0.3 - (zoom - 1) * 0.12;
+        const score = (wishes.focus ? -centring * 3 : seen - hidden * 1.1 - centring * 0.28) - off * 4 - (1 - inside) * past.outside - (zoom - 1) * past.smaller;
         if (score > best.score) best = { box: { x, y, width, height }, score };
       }
     }

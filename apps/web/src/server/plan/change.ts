@@ -2,6 +2,8 @@ import { AdFormat, AudienceTargeting, BuyerBrief, CampaignPlan, Goal, Platform }
 import { z } from "zod";
 import { computePlan, toDraft } from "./compute.ts";
 import { isDate } from "./dates.ts";
+import { afterEdit, noteAgain } from "./last-time.ts";
+import { platformsNamed } from "./sentence.ts";
 import type { PlanDraft, PlanInputs, PlanState } from "./types.ts";
 
 const day = (what: string) => z.string().refine(isDate, `Pick a real ${what}.`);
@@ -50,7 +52,11 @@ function rebalance<K extends string>(moved: Partial<Record<K, number>>, current:
   return Object.fromEntries([...entries(moved), ...still, ...open.map(([id, v]) => [id, (room * v) / total(open)] as [K, number])]) as Partial<Record<K, number>>;
 }
 
-export function applyChange(draft: PlanDraft, c: PlanChange): PlanDraft {
+/** The planner's reason for where the ads run stops being true once the person picks the platforms. */
+const NAMES = Platform.options.map((platform) => ({ platform, name: platform[0]!.toUpperCase() + platform.slice(1) }));
+const aboutPlatforms = (n: PlanDraft["notes"][number]): boolean => n.code === "assumption" && (/\bplatforms?\b/i.test(n.message) || platformsNamed(n.message, NAMES).length > 0);
+
+export function applyChange(draft: PlanDraft, c: PlanChange, inputs: PlanInputs): PlanDraft {
   const chosen = { ...draft.chosen };
   if (c.targetCost !== undefined) chosen.targetCost = c.targetCost;
   if (c.adsPerGroup !== undefined) chosen.adsPerGroup = c.adsPerGroup;
@@ -79,12 +85,14 @@ export function applyChange(draft: PlanDraft, c: PlanChange): PlanDraft {
   });
   if (groups.length && groups.every((g) => g.isTest)) groups[0] = { ...groups[0]!, isTest: false };
 
-  const touchedMoneyOrDates = c.totalBudget !== undefined || c.startsOn !== undefined || c.endsOn !== undefined;
-  return {
+  const touchedMoneyOrDates = c.totalBudget !== undefined || c.startsOn !== undefined || c.endsOn !== undefined, ownChoice = !!c.platforms || !!c.platformShares || newGoal;
+  const next: PlanDraft = {
     ...draft, name: c.name ?? draft.name, goal: c.goal ?? draft.goal, promoted: c.promoted ?? draft.promoted, landingUrl: c.landingUrl === undefined ? draft.landingUrl : c.landingUrl,
     totalBudget: c.totalBudget ?? draft.totalBudget, startsOn: c.startsOn ?? draft.startsOn, endsOn: c.endsOn ?? draft.endsOn, platforms, groups, chosen,
-    notes: draft.notes.filter((n) => !(touchedMoneyOrDates && (n.code === "suggested_budget" || n.code === "dates_changed"))),
+    learned: ownChoice ? afterEdit(draft.learned, "choice") : touchedMoneyOrDates ? afterEdit(draft.learned, "amount") : draft.learned,
+    notes: draft.notes.filter((n) => !(c.totalBudget !== undefined && n.code === "other_currency") && !(touchedMoneyOrDates && (n.code === "suggested_budget" || n.code === "dates_changed")) && !(c.platforms && aboutPlatforms(n)) && !(ownChoice && n.code === "too_early")),
   };
+  return touchedMoneyOrDates ? noteAgain(next, inputs) : next;
 }
 
 /**
@@ -92,5 +100,5 @@ export function applyChange(draft: PlanDraft, c: PlanChange): PlanDraft {
  * Always preview from the saved state, not from an earlier preview, so dragging back and forth ends where it started.
  */
 export function previewPlan(state: PlanState, change: PlanChange, inputs: PlanInputs): PlanState {
-  return computePlan(applyChange(toDraft(state), change), inputs);
+  return computePlan(applyChange(toDraft(state), change, inputs), inputs);
 }

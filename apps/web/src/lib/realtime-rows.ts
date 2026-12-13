@@ -28,3 +28,13 @@ export function sortRows<R extends object>(rows: R[], order?: RowOrder<R>): R[] 
     return (x < y ? -1 : 1) * sign;
   });
 }
+
+/**
+ * Rows the server just rendered, with the lines that arrived here while that page was on its way. Only for tables that are written once and
+ * never changed, where a line this page already has cannot have gone away.
+ */
+export function keepNewer<R extends object>(current: R[], rendered: R[], keyOf: (row: R) => string): R[] {
+  const known = new Set(rendered.map(keyOf)), newest = Math.max(0, ...rendered.map((r) => Number(keyOf(r))));
+  const missed = current.filter((r) => !known.has(keyOf(r)) && Number(keyOf(r)) > newest);
+  return missed.length ? [...rendered, ...missed] : rendered;
+}

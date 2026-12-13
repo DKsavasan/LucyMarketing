@@ -12,6 +12,7 @@ import { mapMarket } from "@/server/brand/market.ts";
 import { admin, hasLocalDb, makePerson, type Person } from "../support/db.ts";
 import { removeAll } from "./cleanup.ts";
 
+vi.stubEnv("INTEGRATION_DOUBLES", "1");
 const sent: { name: string; data: Record<string, unknown> }[] = [];
 let me: Person, role: Role = "owner";
 
@@ -102,7 +103,8 @@ describe.skipIf(!hasLocalDb)("what the brand, onboarding and connection screens 
     expect(state.questions!.has.suggested).toEqual({ app: false, shop: true, booking: false });
     const ranges = state.questions!.monthlyBudget.options;
     expect(ranges).toHaveLength(5);
-    expect(ranges.every((r) => /^Enough/.test(r.buys) && r.currency === "GBP")).toBe(true);
+    expect(ranges.every((r) => /Enough/.test(r.buys) && r.currency === "GBP")).toBe(true);
+    expect(ranges.map((r) => r.label)).toEqual(["Less than £5 a day", "£5 to £10 a day", "£10 to £20 a day", "£20 to £50 a day", "More than £50 a day"]);
     expect(ranges.map((r) => r.platforms.length)).toEqual([...ranges.map((r) => r.platforms.length)].sort((x, y) => x - y));
     expect(await refused(act.saveAnswers({ specialCategories: ["made_up"] }))).toMatch(/list/);
     await done(act.saveAnswers({ win: "leads" }));
@@ -112,6 +114,28 @@ describe.skipIf(!hasLocalDb)("what the brand, onboarding and connection screens 
     expect(state.done.questions).toBe(true);
     expect((await loadBuyers()).view!.personas[0]!.targeting).toMatchObject({ countries: ["GB"], cities: ["Brighton"] });
     expect((await brandContext(me.workspaceId, (await b()).brandId)).text).toContain("Brighton");
+  });
+
+  it("moves the buyer groups, the answer and waiting plans along when Where you sell changes", async () => {
+    const { workspaceId, brandId } = await b();
+    const campaign = must(await admin.from("campaigns").insert({ workspace_id: workspaceId, brand_id: brandId, name: "Bottles", goal: "sales", status: "review", currency: "GBP", total_budget: 350 }).select("id").single());
+    const blank = { countries: [], cities: [], ageMin: 18, ageMax: 65, genders: ["all"], languages: [], interests: [], keywords: [], communities: [], broad: true };
+    must(await admin.from("audience_groups").insert({ workspace_id: workspaceId, campaign_id: campaign.id, name: "Everyone", description: "", brief: {}, targeting: blank, panel_key: "p", position: 0, budget_share: 1 }).select("id"));
+    const own = must(await admin.from("personas").insert({ workspace_id: workspaceId, brand_id: brandId, name: "Gift buyers", description: "", source: "user", brief: {}, targeting: { ...blank, countries: ["FR"] } }).select("id").single());
+    const places = async () => must(await admin.from("personas").select("source, targeting").eq("brand_id", brandId).eq("active", true)).map((p) => `${p.source} ${(p.targeting as { countries: string[]; cities: string[] }).countries.join()} ${(p.targeting as { cities: string[] }).cities.join()}`.trim());
+
+    await done(act.editBrandField({ field: "card.countries", value: ["GB", "IE"] }));
+    expect([...new Set(await places())].sort()).toEqual(["ai GB,IE Brighton", "user FR"]);
+    await done(act.editBrandField({ field: "card.countries", value: ["CA"] }));
+    // Brighton is not in Canada
+    expect([...new Set(await places())].sort()).toEqual(["ai CA", "user FR"]);
+    expect((await loadOnboarding()).questions!.locations.answer).toEqual({ countries: ["CA"], cities: [] });
+    // The campaign had no country until the first change. What it got then stays
+    expect(must(await admin.from("audience_groups").select("targeting").eq("campaign_id", campaign.id).single()).targeting).toMatchObject({ countries: ["GB", "IE"] });
+    await done(act.resetBrandField({ field: "card.countries" }));
+    expect([...new Set(await places())].sort()).toEqual(["ai US", "user FR"]);
+    must(await admin.from("campaigns").delete().eq("id", campaign.id).select("id"));
+    must(await admin.from("personas").delete().eq("id", own.id).select("id"));
   });
 
   it("adds and removes competitors, openings and buyer groups", async () => {
@@ -142,7 +166,8 @@ describe.skipIf(!hasLocalDb)("what the brand, onboarding and connection screens 
     expect(await refused(link.connectDemo({ platform: "meta" }))).toMatch(/access/);
     role = "owner";
     const { connectionId } = await done(link.connectDemo({ platform: "meta" }));
-    expect(sent.at(-1)).toMatchObject({ name: "demo/history.requested" });
+    // Nobody gets made-up past campaigns without asking for them
+    expect(sent.filter((s) => s.name === "demo/history.requested")).toEqual([]);
     const screen = await loadConnections();
     const card = screen.cards.find((c) => c.platform === "meta")!;
     expect(card).toMatchObject({ state: "connected", mode: "demo", account: { id: connectionId }, issues: [] });

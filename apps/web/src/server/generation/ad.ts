@@ -6,10 +6,11 @@ import { assetPlan } from "./aspects.ts";
 import { embed } from "./concepts.ts";
 import type { GenContext, GenDeps } from "./context.ts";
 import { copyOf, writeCopy } from "./copy.ts";
-import { adAsText, checkAd, checkWords, pictures as readPictures, saveVerdict, scriptOf, type Check, type Grade } from "./critic.ts";
+import { adAsText, checkAd, checkWords, inventedFigures, pictures as readPictures, saveVerdict, scriptOf, type Check, type Grade, type Part } from "./critic.ts";
 import { writeScript } from "./film.ts";
 import { adConcept, callCtx, describeLook, findReferences, writeSpec } from "./look.ts";
 import * as m from "./material.ts";
+import { ADD_PHOTO } from "./photos.ts";
 import { drawDrafts, drawFinals, newest, ownPhotos, pictureSetup, mark, type PictureSetup } from "./pictures.ts";
 import { adText, asJson, recordLineage, toVector } from "./record.ts";
 import { composeImages } from "./render.ts";
@@ -34,7 +35,8 @@ async function look(l: Line): Promise<Looked> {
   const drafts = await drawDrafts(l, spec.value);
   if (!drafts.ok) return { ok: false, plain: drafts.plain };
   await l.go("draft:show", async (ctx) => { await showDraft(l, ctx); return null; });
-  return { ok: true, setup: spec.value, notice: drafts.notice };
+  const { unseen } = spec.value;
+  return { ok: true, setup: spec.value, notice: drafts.notice ?? (unseen ? `We have no photo of ${unseen}, so this picture leaves it out. ${ADD_PHOTO}` : null) };
 }
 async function showDraft(l: Line, ctx: GenContext): Promise<void> {
   const { ad, concept } = await adConcept(l.deps, l.adId);
@@ -46,7 +48,7 @@ async function showDraft(l: Line, ctx: GenContext): Promise<void> {
 }
 
 export type Opened = PictureSetup & { format: AdFormat };
-const noPictures: PictureSetup = { version: 1, masters: [], positions: 0, hasPhotos: false, ownOnly: false, retries: 0, waitSeconds: 0 };
+const noPictures: PictureSetup = { version: 1, masters: [], positions: 0, hasPhotos: false, unseen: null, ownOnly: false, retries: 0, waitSeconds: 0 };
 
 /** A whole ad, from its idea to a checked set of files. It succeeds or fails on its own. */
 export async function buildAd(deps: GenDeps, steps: Steps, job: AdJob): Promise<Built> {
@@ -78,23 +80,23 @@ export async function settleWords(l: Line, o: Opened, i: { /** The text is alrea
   const broken = written.find((w) => !w.ok);
   if (broken && !broken.ok) return { ok: false, plain: broken.plain };
   let used = 0;
+  // Once is enough here: the finished ad is read again by the better model, and what is still wrong is put right there
   for (; used < Math.min(1, o.retries); used++) {
     const seen = await l.go(`words:${used}:check`, async (ctx) => brief(l, await checkWords(l.deps, ctx, l.adId), used));
-    if (!seen.ok) return { ok: false, plain: seen.plain };
-    if (seen.value.grade === "pass") break;
+    if (!seen.ok || seen.value.grade === "pass") break;
     const redone = await redoWords(l, `words:${used}`, seen.value.redo.length ? seen.value.redo : ["words"], seen.value.note);
-    if (!redone.ok) return { ok: false, plain: redone.plain };
+    if (!redone.ok) break;
   }
   return { ok: true, retriesLeft: o.retries - used, used };
 }
 
-interface Brief { grade: Grade; redo: Check["redo"]; note: string }
+interface Brief { grade: Grade; redo: Part[]; hard: Part[]; note: string; untrue: string[]; unproven: string[] }
 async function brief(l: Line, c: Check, retries: number): Promise<Brief> {
   await usePrompts(l.deps, l.adId, [c.version]);
   await saveVerdict(l.deps, l.adId, c, retries);
-  return { grade: c.grade, redo: c.redo, note: c.note.slice(0, 4000) };
+  return { grade: c.grade, redo: c.redo, hard: c.hard, note: c.note.slice(0, 4000), untrue: c.untrue.slice(0, 10), unproven: c.unproven.slice(0, 5) };
 }
-async function redoWords(l: Line, id: string, redo: Check["redo"], note: string): Promise<Attempt<null>> {
+async function redoWords(l: Line, id: string, redo: Part[], note: string): Promise<Attempt<null>> {
   const jobs = [
     ...(redo.includes("words") ? [() => l.go(`${id}:copy`, async (ctx: GenContext) => { await usePrompts(l.deps, l.adId, await writeCopy(l.deps, ctx, l.adId, { note })); return null; })] : []),
     ...(redo.includes("script") ? [() => l.go(`${id}:script`, async (ctx: GenContext) => { await usePrompts(l.deps, l.adId, [await writeScript(l.deps, ctx, l.adId, { note })]); return null; })] : []),
@@ -103,9 +105,16 @@ async function redoWords(l: Line, id: string, redo: Check["redo"], note: string)
   return done.find((d) => !d.ok) ?? { ok: true, value: null };
 }
 
+/** What an ad that went through with a question mark tells the owner: the exact words to look at, or the part of the picture. */
+function lookAt(b: Brief): string | null {
+  if (b.unproven.length) return `Check ${b.unproven.map((x) => `"${x.replace(/[.\s]+$/, "")}"`).join(" and ")} before you approve this ad. Nothing we know about your brand says so.`;
+  return b.redo.includes("picture") ? "The picture may still have a small mistake in it. Look closely before you approve it, or try the picture again." : null;
+}
+
 /**
- * Draws the finished files and has them checked by someone who sees the picture. Only the part that fails is made again.
- * After the last try, a picture that still changes the product gives way to the brand's own photo.
+ * Draws the finished files and has them checked by someone who sees the picture. Only the part with a fault is made again: a hard fault as often as
+ * the settings allow, anything else once. What is left after that stops the ad only when the words are untrue. A picture that shows another product
+ * after one more try gives way to the brand's own photo, or to a plain ground when there is none: each try costs as much as the picture itself.
  */
 export async function finishAd(l: Line, o: Opened, i: { retriesLeft: number; used: number; approved: string[]; tag?: string; keepPicture?: boolean; /** The owner asked for this picture, so a failed one is taken back instead of replaced. */ owner?: boolean }): Promise<{ grade: Grade; plain: string | null; notice: string | null }> {
   const tag = i.tag ?? "";
@@ -116,55 +125,65 @@ export async function finishAd(l: Line, o: Opened, i: { retriesLeft: number; use
     if (first) await pictureProgress(l.deps, ctx, l.adId, ad.name);
     return null;
   });
-  let wordsLeft = i.retriesLeft, pictureLeft = i.keepPicture || !drawn ? 0 : o.retries, notice: string | null = null, last: Brief | null = null;
+  let wordsLeft = i.retriesLeft, pictureLeft = i.keepPicture || !drawn ? 0 : Math.min(o.retries, 1), notice: string | null = null, last: Brief | null = null;
+  let polishWords = i.used === 0, polishPicture = true;
   /** A version that was true but plain. If trying to make it stronger makes it untrue, this one comes back. */
-  let safe: WordsKept | null = null;
+  let safe: WordsKept | null = null, before: string[] = [];
   for (let n = 0; ; n++) {
     const files = await compose(`compose:${n}`, n === 0);
     if (!files.ok) return { grade: "fail", plain: files.plain, notice };
     const seen = await l.go(`${tag}check:${n}`, async (ctx) => brief(l, await checkAd(l.deps, ctx, l.adId, { approved: i.approved }), i.used + n));
-    if (!seen.ok) return { grade: "fail", plain: seen.plain, notice };
+    if (!seen.ok) {
+      // The checker is away. Prices and figures are compared without it, and the owner is asked to read the rest
+      const sums = await l.go(`${tag}check:${n}:figures`, (ctx) => inventedFigures(l.deps, ctx, l.adId, i.approved));
+      return sums.ok && !sums.value.length ? { grade: "weak", plain: null, notice: notice ?? "We could not check this ad just now. Read it closely before you approve it." } : { grade: "fail", plain: seen.plain, notice };
+    }
     last = seen.value;
     if (last.grade === "pass") break;
-    const wantsPicture = last.redo.includes("picture") && pictureLeft > 0, wantsWords = last.redo.some((r) => r !== "picture") && wordsLeft > 0;
-    if (!wantsPicture && !wantsWords) {
-      // The words are fine and only the picture is wrong: a real photo settles it
-      if (last.redo.includes("picture") && !last.redo.includes("words") && !last.redo.includes("script") && last.grade === "fail" && o.hasPhotos && !notice && !i.keepPicture && !i.owner) {
-        const cleared = await l.go(`${tag}own:clear`, async () => { const a = await newest(l.deps, l.adId, 0, null); if (a) await rejectAll(l.deps, l.adId); return null; });
-        const own = cleared.ok ? await ownPhotos(l, o, null, "changed") : null;
-        if (own?.ok) { notice = own.notice; pictureLeft = 0; continue; }
-      }
-      break;
-    }
-    const note = last.note, redo = last.redo;
+    const { hard, redo, note } = last, wrongWords = hard.some((r) => r !== "picture"), wrongPicture = hard.includes("picture");
+    const wantsPicture = redo.includes("picture") && pictureLeft > 0 && (wrongPicture || polishPicture);
+    // A claim that comes back word for word after a rewrite comes back again
+    const stuck = last.untrue.length > 0 && last.untrue.every((x) => before.includes(x));
+    const wantsWords = redo.some((r) => r !== "picture") && wordsLeft > 0 && (wrongWords || polishWords) && !stuck;
+    if (!wantsPicture && !wantsWords) break;
     if (last.grade === "weak" && wantsWords && !redo.includes("picture")) {
       const kept = await l.go(`${tag}keep:${n}`, async (): Promise<WordsKept> => must(await l.deps.db.from("ads").select("name, copy, video_script, critic, fact_ids").eq("id", l.adId).single()));
       if (kept.ok) safe = kept.value;
     }
     const tasks: (() => Promise<unknown>)[] = [];
-    if (wantsWords) { wordsLeft--; tasks.push(() => redoWords(l, `${tag}fix:${n}`, redo, note)); }
-    if (wantsPicture) { pictureLeft--; tasks.push(() => redoPicture(l, o, `${tag}fix:${n}`, n + 1, note)); }
+    if (wantsWords) { wordsLeft--; polishWords = false; before = last.untrue; tasks.push(() => redoWords(l, `${tag}fix:${n}`, redo, note)); }
+    if (wantsPicture) { pictureLeft--; polishPicture = false; tasks.push(() => drawFinals(l, o, { round: n + 1, note })); }
     await l.steps.parallel(tasks);
   }
-  if (last.grade === "fail" && safe && !last.redo.includes("picture")) {
+  let grade: Grade = last.grade;
+  const untrue = last.hard.some((r) => r !== "picture"), changed = last.hard.includes("picture") && !i.keepPicture;
+  if (!untrue && i.keepPicture && grade === "fail") grade = "weak";
+  if (untrue && safe) {
     const back = safe;
     const restored = await l.go(`${tag}restore`, async () => { ok(await l.deps.db.from("ads").update(back as never).eq("id", l.adId)); return null; });
-    if (restored.ok && (await compose("compose:restored", false)).ok) last = { ...last, grade: "weak" };
-  }
-  return { grade: last.grade, plain: plainOf(last), notice };
+    if (restored.ok && (await compose("compose:restored", false)).ok) grade = "weak";
+  } else if (!untrue && changed && !i.owner) {
+    const cleared = await l.go(`${tag}own:clear`, async () => { await rejectAll(l.deps, l.adId); return null; });
+    const own = cleared.ok ? await ownPhotos(l, o, null, "changed") : null;
+    if (!own?.ok || !(await compose("compose:own", false)).ok) return { grade: "fail", plain: "The picture did not show your product as it is, so we left this ad out.", notice };
+    // What stands there now cannot show the wrong product, and the words were fine, so nobody has to look again
+    const wordsFine = last.redo.every((r) => r === "picture");
+    await l.go(`${tag}own:pass`, async () => { await clearPicture(l.deps, l.adId, wordsFine); return null; });
+    grade = wordsFine ? "pass" : "weak";
+    notice = [own.notice, wordsFine ? null : lookAt({ ...last, redo: [] })].filter(Boolean).join(" ") || null;
+  } else if (grade === "weak") notice = lookAt(last);
+  return { grade, plain: grade === "fail" ? "It did not pass our own checks, so we left it out." : null, notice };
+}
+/** The verdict was about a picture that is no longer there. */
+async function clearPicture(deps: GenDeps, adId: string, wordsFine: boolean): Promise<void> {
+  const { critic } = must(await deps.db.from("ads").select("critic").eq("id", adId).single());
+  if (critic && typeof critic === "object" && !Array.isArray(critic)) ok(await deps.db.from("ads").update({ critic: asJson({ ...critic, pass: wordsFine, visual: null, ...(wordsFine ? { note: "" } : {}) }) }).eq("id", adId));
 }
 type WordsKept = Pick<Row<"ads">, "name" | "copy" | "video_script" | "critic" | "fact_ids">;
-const plainOf = (b: Brief): string | null => (b.grade === "pass" ? null : b.grade === "weak" ? "Our checker finds this one less specific than the others." : "It did not pass our own checks, so we left it out.");
 
 async function rejectAll(deps: GenDeps, adId: string): Promise<void> {
   const rows = ok(await deps.db.from("assets").select("id").eq("ad_id", adId).eq("kind", "raw_image").lt("position", 100)) ?? [];
   await mark(deps, rows.map((r) => r.id), { rejected: true });
-}
-
-/** A new plan and a new finished picture, with the checker's note. */
-export async function redoPicture(l: Line, o: PictureSetup, id: string, round: number, note: string, keepLayout = false): Promise<void> {
-  await l.go(`${id}:spec`, async (ctx) => { await usePrompts(l.deps, l.adId, [await writeSpec(l.deps, ctx, l.adId, { note, keepLayout })]); return null; });
-  await drawFinals(l, o, { round, note });
 }
 
 /** Labels for learning, a fingerprint for the sameness check, and the full recipe for the memory of this brand. */

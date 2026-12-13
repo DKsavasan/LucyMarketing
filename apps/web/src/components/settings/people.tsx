@@ -66,14 +66,14 @@ function Invite({ emailReady }: { emailReady: boolean }) {
     const to = email.trim(), r = await save(() => invitePerson({ email: to, role }), { quiet: true });
     if (!r.ok) { setError(r.message); return; }
     setEmail(""); setError(null);
-    if (r.data.link && !r.data.emailed) setLink({ email: to, url: r.data.link });
-    else toast.good(r.data.kind === "added" ? `${to} can open this workspace now` : `Invite sent to ${to}`, { id: "settings" });
+    if (r.data.emailed) toast.good(`Invite sent to ${to}`, { id: "settings" });
+    else setLink({ email: to, url: r.data.link });
   };
   const copy = async () => { if (!link) return; try { await navigator.clipboard.writeText(link.url); toast.good("Link copied", { id: "settings" }); } catch { toast.bad("The link could not be copied. Select it and copy it by hand.", { id: "settings" }); } };
   return (
     <>
       <form onSubmit={(e) => void submit(e)} className="mt-5 flex flex-wrap items-start gap-2">
-        <Field label="Email of the person to invite" hideLabel error={error ?? undefined} className="min-w-full flex-1 sm:min-w-52"><Input type="email" value={email} placeholder="name@company.com" autoComplete="off" onChange={(e) => { setEmail(e.target.value); setError(null); }} /></Field>
+        <Field label="Email of the person to invite" hideLabel error={error ?? undefined} className="min-w-full flex-1 sm:min-w-52"><Input type="email" value={email} placeholder="name@example.com" autoComplete="off" onChange={(e) => { setEmail(e.target.value); setError(null); }} /></Field>
         <Select aria-label="What they may do" className="flex-1 sm:w-32 sm:flex-none" value={role} onChange={setRole} options={ROLES.filter((r) => r.value !== "owner") as { value: "admin" | "editor" | "viewer"; label: string; description: string }[]} />
         <Button type="submit" loading={busy} loadingLabel="Inviting" disabled={!email.trim()}>Invite</Button>
       </form>

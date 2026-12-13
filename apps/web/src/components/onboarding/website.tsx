@@ -1,14 +1,25 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
-import { Button, cn, Lineup } from "@marketone/ui";
+import { useState, useTransition, type CSSProperties } from "react";
+import { Button, cn } from "@marketone/ui";
 import { PRODUCT_NAME } from "@/lib/product.ts";
 import { startScan } from "@/server/brand/actions.ts";
+import type { BrandView } from "@/server/brand/view.ts";
 import { Body } from "./foot.tsx";
 import { stepHref } from "./steps.ts";
+import { Told } from "./told.tsx";
 
-/** One field and nothing else to think about. */
-export function Website({ known }: { known: string }) {
+/** One field and nothing else to think about, or a few lines for someone who has no website. */
+export function Website({ brand, tell }: { brand: BrandView | null; tell?: boolean }) {
+  const told = brand?.described ? brand : null;
+  const [without, setWithout] = useState(tell || told !== null);
+  return without ? <Told known={told} onWebsite={() => setWithout(false)} /> : <Address known={told ? "" : (brand?.host ?? "")} onWithout={() => setWithout(true)} />;
+}
+
+/** The address is as large as the line allows. A long one gets smaller instead of running off the end. */
+const sizeOf = (text: string): CSSProperties => ({ "--fit": Math.min(1, 15 / Math.max(1, text.length)), fontSize: "max(22px, calc(clamp(38px, 8.1cqi, 108px) * var(--fit)))", fontStretch: "125%" } as CSSProperties);
+
+function Address({ known, onWithout }: { known: string; onWithout: () => void }) {
   const router = useRouter();
   const [url, setUrl] = useState(known);
   const [error, setError] = useState<string | null>(null);
@@ -26,20 +37,21 @@ export function Website({ known }: { known: string }) {
     move(() => router.push(stepHref("card")));
   };
   return (
-    <Body className="justify-between gap-12 pb-0 pt-[7vh] md:pt-[12vh]">
-      <form onSubmit={submit} noValidate className="w-full max-w-[860px]">
-        <h1 className="type-display max-w-[15ch]">What is your website?</h1>
-        <div className={cn("mt-8 flex items-center gap-2 rounded-panel bg-raised p-2 shadow-[inset_0_0_0_1.5px_var(--edge)] transition-shadow focus-within:shadow-[inset_0_0_0_2.5px_var(--accent-ink)] max-md:flex-col max-md:items-stretch md:mt-11", error && "shadow-[inset_0_0_0_2px_var(--bad)]")}>
+    <Body className="pb-10">
+      <form onSubmit={submit} noValidate className="pt-[clamp(36px,13dvh,132px)] [container-type:inline-size]">
+        <h1 className="type-verdict">Paste your website</h1>
+        <div className={cn("mt-[clamp(56px,15dvh,150px)] transition-colors md:flex md:items-end md:gap-8 md:border-b-2", error ? "border-bad" : "border-ink")}>
           <input
-            autoFocus type="url" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} aria-label="Your website address" aria-invalid={Boolean(error) || undefined} aria-describedby="website-note"
-            placeholder="yourbusiness.com" value={url} disabled={working} onChange={(e) => { setUrl(e.target.value); setError(null); }}
-            className="h-14 min-w-0 flex-1 bg-transparent px-3.5 text-xl max-md:flex-none md:text-2xl font-[560] tracking-[-0.015em] outline-none placeholder:font-[430] md:h-16"
+            autoFocus type="text" inputMode="url" autoComplete="url" autoCapitalize="none" spellCheck={false} aria-label="Your website address" aria-invalid={Boolean(error) || undefined} aria-describedby="website-note"
+            placeholder="yourshop.com" value={url} disabled={working} onChange={(e) => { setUrl(e.target.value.replace(/^https:\/\//i, "")); setError(null); }}
+            className={cn("h-[clamp(64px,10cqi,132px)] w-full min-w-0 flex-1 bg-transparent font-[660] leading-none tracking-[-0.045em] text-ink caret-accent-ink outline-none placeholder:text-ink/25 max-md:border-b-2", error ? "border-bad" : "border-ink")}
+            style={sizeOf(url || "yourshop.com")}
           />
-          <Button type="submit" variant="primary" size="lg" className="md:h-16 md:px-8" loading={working} loadingLabel="Opening your website">Read my website</Button>
+          <Button type="submit" variant="primary" size="lg" className="h-16 shrink-0 px-8 text-lg max-md:mt-5 max-md:w-full md:mb-4" loading={working} loadingLabel="Opening your website">Read my website</Button>
         </div>
-        <p id="website-note" role={error ? "alert" : undefined} className={cn("mt-3.5 max-w-[60ch]", error ? "text-bad-ink" : "text-ink-2")}>{error ?? `${PRODUCT_NAME} reads what anyone can see there and fills in your brand for you. A shop page or a booking page works too.`}</p>
+        <p id="website-note" role={error ? "alert" : undefined} className={cn("mt-5 max-w-[60ch] text-lg", error ? "text-bad-ink" : "text-ink-2")}>{error ?? `${PRODUCT_NAME} reads what anyone can see there and fills in your brand for you.`}</p>
+        <Button type="button" variant="quiet" size="lg" className="mt-9 max-md:w-full" disabled={working} onClick={onWithout}>I don't have a website</Button>
       </form>
-      <div aria-hidden className="-mr-5 md:-mr-12"><Lineup mode={working ? "loading" : "empty"} height={230} align="start" gap={14} /></div>
     </Body>
   );
 }

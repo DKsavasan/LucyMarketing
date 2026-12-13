@@ -2,6 +2,7 @@ import "server-only";
 import type { EventName } from "@marketone/core";
 import type { Json } from "@marketone/core/db";
 import { type EventInput, send } from "@/inngest/client.ts";
+import { readBody } from "./body.ts";
 import { serviceDb } from "./db.ts";
 import { reportError } from "./report.ts";
 
@@ -18,9 +19,8 @@ export interface WebhookOptions<N extends EventName> {
 
 /** Checks the signature on the raw body, keeps one row per delivery, and hands the rest to a background job. The sender tries again on any 5xx. */
 export async function handleWebhook<N extends EventName>(request: Request, o: WebhookOptions<N>): Promise<Response> {
-  if (Number(request.headers.get("content-length") ?? 0) > MAX_BYTES) return answer(413, { error: "Too large" });
-  const body = new Uint8Array(await request.arrayBuffer());
-  if (body.byteLength > MAX_BYTES) return answer(413, { error: "Too large" });
+  const body = await readBody(request, MAX_BYTES);
+  if (!body) return answer(413, { error: "Too large" });
 
   let trusted = false;
   try { trusted = await o.verify(request.headers, body); } catch (e) { reportError(e, `webhook ${o.provider} signature`); return answer(503, { error: "Could not check the signature" }); }

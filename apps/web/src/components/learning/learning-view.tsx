@@ -23,18 +23,21 @@ export function LearningView({ view, brandName }: { view: LearningScreen; brandN
     return (
       <div className="flex flex-col gap-16">
         <h1 className="sr-only">Learning</h1>
-        <EmptyState title={view.judgedAds ? `Nothing certain about ${brandName} yet` : `Lucy is ready to get to know ${brandName}`} action={<Button asChild variant="primary" size="lg"><Link href={view.judgedAds ? routes.results : routes.newCampaign}>{view.judgedAds ? "Open results" : "Plan your first campaign"}</Link></Button>}>
-          {view.judgedAds ? `${count(view.judgedAds, "ad")} ran long enough to judge, but no difference between them is big enough to trust. Lessons show up here when one is.` : "When your first ads have run for a few days, this page says what works for you, shows the ads that prove it, and what the next campaign will do differently."}
+        <EmptyState title={view.ranAds ? `Nothing certain about ${brandName} yet` : `Lucy is ready to get to know ${brandName}`} action={<Button asChild variant="primary" size="lg"><Link href={view.judgedAds ? routes.results : routes.newCampaign}>{view.judgedAds ? "Open results" : view.ranAds ? "Plan another campaign" : "Plan your first campaign"}</Link></Button>}>
+          {view.judgedAds ? `${count(view.judgedAds, "ad")} ran long enough to judge, but no difference between them is big enough to trust. Lessons show up here when one is.`
+            : view.ranAds ? `${count(view.ranAds, "ad")} ${view.ranAds === 1 ? "has" : "have"} run, but none spent enough to tell a good ad from a lucky one. Fewer ads at once, a longer run or an easier goal, such as visits, gets there sooner.`
+            : "When your first ads have run for a few days, this page says what works for you, shows the ads that prove it, and what the next campaign will do differently."}
         </EmptyState>
         <Untried groups={view.tried} toTest={toTest} />
         <Summaries digests={view.digests} canEdit={view.canEdit} weekly={view.weeklyDigest} hasAds={view.judgedAds > 0} />
       </div>
     );
   }
+  const examples = all.every((l) => l.campaign?.isExample);
   return (
     <div className="flex flex-col gap-16 md:gap-20">
       <div>
-        <PageHeader title={`What works for ${brandName}`} description={`Learned from ${count(view.judgedAds, "ad")} that ran long enough to judge. Switch off anything you disagree with.`} />
+        <PageHeader title={examples ? "What the example campaigns show" : `What works for ${brandName}`} description={examples ? `These lessons come from made-up campaigns, not from ads ${brandName} ran. Your own results come first as soon as you have some.` : `Learned from ${count(view.judgedAds, "ad")} that ran long enough to judge. Switch off anything you disagree with.`} />
         <div className="mt-10 grid gap-x-14 gap-y-12 xl:grid-cols-[minmax(0,1fr)_340px]">
           <div className="min-w-0">
             <LeadLesson {...props(lead)} />
@@ -46,7 +49,7 @@ export function LearningView({ view, brandName }: { view: LearningScreen; brandN
       </div>
       {view.planChanges[0] && <Changed change={view.planChanges[0]} />}
       <Untried groups={view.tried} toTest={toTest} />
-      <AudienceTest panel={view.panel} />
+      <AudienceTest panel={view.panel} simulated={view.source === "demo"} />
       <Summaries digests={view.digests} canEdit={view.canEdit} weekly={view.weeklyDigest} hasAds={view.judgedAds > 0} />
       {view.voice.length > 0 && (
         <section aria-labelledby="voice">

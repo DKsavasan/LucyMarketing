@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { cn } from "../lib/cn.ts";
-import { addDays, daysBetween, formatDay, formatRange, previousRange, RANGE_PRESETS, resolvePreset, type DateRange, type DateRangeValue, type RangePreset } from "../lib/dates.ts";
+import { addDays, daysBetween, previousRange, RANGE_PRESETS, resolvePreset, type DateRange, type DateRangeValue, type RangePreset } from "../lib/dates.ts";
+import { useDates } from "../lib/use-dates.tsx";
 import { CalendarBlankIcon, CaretDownIcon, CaretLeftIcon, CaretRightIcon, CheckIcon } from "../lib/icons.ts";
 import { Button, IconButton } from "./button.tsx";
 import { Switch } from "./choice.tsx";
@@ -23,10 +24,10 @@ export interface DateRangePickerProps {
 }
 
 export function DateRangePicker({ value, onChange, today, compare, onCompareChange, presets, min, size = "md", align = "start", className }: DateRangePickerProps) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), dates = useDates();
   const [custom, setCustom] = useState(value.preset === null);
   const list = RANGE_PRESETS.filter((p) => !presets || presets.includes(p.key));
-  const label = list.find((p) => p.key === value.preset)?.label ?? formatRange(value);
+  const label = list.find((p) => p.key === value.preset)?.label ?? dates.range(value);
   useEffect(() => {
     if (open) setCustom(value.preset === null);
   }, [open]);
@@ -41,7 +42,7 @@ export function DateRangePicker({ value, onChange, today, compare, onCompareChan
       trigger={
         <Button size={size} className={className} icon={<CalendarBlankIcon aria-hidden className="size-[18px] text-ink-2" />} iconAfter={<CaretDownIcon aria-hidden weight="bold" className="size-3.5 text-ink-3" />}>
           <span>{label}</span>
-          {compare && <span className="font-[430] text-ink-2 max-sm:hidden">vs {formatRange(previousRange(value))}</span>}
+          {compare && <span className="font-[430] text-ink-2 max-sm:hidden">vs {dates.range(previousRange(value))}</span>}
         </Button>
       }
     >
@@ -85,7 +86,7 @@ const shiftMonth = (first: string, by: number) => {
 };
 
 function Calendar({ value, today, min, onApply }: { value: DateRange; today: string; min?: string; onApply: (range: DateRange) => void }) {
-  const [month, setMonth] = useState(monthStart(value.to));
+  const dates = useDates(), [month, setMonth] = useState(monthStart(value.to));
   const [from, setFrom] = useState(value.from);
   const [to, setTo] = useState<string | null>(value.to);
   const [focus, setFocus] = useState(value.to);
@@ -123,7 +124,7 @@ function Calendar({ value, today, min, onApply }: { value: DateRange; today: str
     <div className="w-full border-line p-3 max-sm:border-t sm:w-[292px] sm:border-l">
       <div className="mb-2 flex items-center justify-between">
         <IconButton size="sm" label="Month before" disabled={min !== undefined && month <= min} onClick={() => setMonth(shiftMonth(month, -1))}><CaretLeftIcon weight="bold" className="size-4" /></IconButton>
-        <span aria-live="polite" className="font-[600]">{formatDay(month, { month: "long", year: "numeric" })}</span>
+        <span aria-live="polite" className="font-[600]">{dates.day(month, { month: "long", year: "numeric" })}</span>
         <IconButton size="sm" label="Month after" disabled={shiftMonth(month, 1) > today} onClick={() => setMonth(shiftMonth(month, 1))}><CaretRightIcon weight="bold" className="size-4" /></IconButton>
       </div>
       <div ref={grid} onKeyDown={move} className="grid grid-cols-7 gap-y-0.5">
@@ -139,7 +140,7 @@ function Calendar({ value, today, min, onApply }: { value: DateRange; today: str
               disabled={out(day)}
               tabIndex={day === tabStop ? 0 : -1}
               aria-pressed={edge || inside}
-              aria-label={formatDay(day, { weekday: "long", day: "numeric", month: "long" })}
+              aria-label={dates.day(day, { weekday: "long", day: "numeric", month: "long" })}
               onClick={() => { moved.current = false; setFocus(day); pick(day); }}
               style={i === 0 ? { gridColumnStart: offset + 1 } : undefined}
               className={cn("type-dense relative flex h-9 items-center justify-center text-[14px] disabled:text-ink-3 disabled:opacity-45", edge ? "rounded-chip bg-accent font-[640] text-on-accent" : inside ? "bg-accent-soft" : "rounded-chip enabled:hover:bg-sunken")}
@@ -151,7 +152,7 @@ function Calendar({ value, today, min, onApply }: { value: DateRange; today: str
         })}
       </div>
       <div className="mt-3 flex items-center justify-between gap-3">
-        <span className="type-note text-ink-2">{to ? formatRange({ from, to }) : "Now pick the last day"}</span>
+        <span className="type-note text-ink-2">{to ? dates.range({ from, to }) : "Now pick the last day"}</span>
         <Button size="sm" variant="primary" disabled={!to} onClick={() => to && onApply({ from, to })}>Show</Button>
       </div>
     </div>

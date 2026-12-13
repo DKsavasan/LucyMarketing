@@ -33,7 +33,7 @@ describe.skipIf(!hasLocalDb)("asking about the results", () => {
     const wanted = new Set([...JSON.stringify(prompt).matchAll(/\{\{\s*(\w+)\s*\}\}/g)].map((m) => m[1]!));
     expect(new Set(Object.keys(vars))).toEqual(wanted);
     expect(Object.values(vars).every((v) => v.length > 0)).toBe(true);
-    expect(vars.view).toContain("Spend £50, Leads 16");
+    expect(vars.view).toContain("Spend £50, Enquiries 16");
     expect(vars.history).toBe("Owner: Hello\nYou: Hi");
   });
 

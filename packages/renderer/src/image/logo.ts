@@ -48,6 +48,10 @@ function describe(data: Buffer, width: number, height: number): Mark | null {
     const corners = [0, width - 1, (height - 1) * width, n - 1].map(at);
     const [r, g, b] = corners[0] ?? [255, 255, 255, 255];
     const flat = corners.every((c) => Math.abs(c[0] - r) + Math.abs(c[1] - g) + Math.abs(c[2] - b) < 24);
+    // White or black around a mark is the paper it was saved on. Any other colour belongs to the logo, and cutting it away would leave half of it
+    const tone = (r + g + b) / 3;
+    const isPaper = Math.max(r, g, b) - Math.min(r, g, b) <= 16 && (tone >= 236 || tone <= 24);
+    if (flat && !isPaper) return finish(data, width, { x0: 0, y0: 0, x1: width, y1: height }, toHex({ r, g, b }));
     if (!flat) return finish(data, width, { x0: 0, y0: 0, x1: width, y1: height }, toHex({ r, g, b }));
     tile = removeBackground(data, n, { r, g, b }) ? null : toHex({ r, g, b });
   }

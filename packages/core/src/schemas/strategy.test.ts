@@ -37,7 +37,7 @@ function inspect(root: Node) {
 
 describe("schemas sent to the model", () => {
   it("cover every structured prompt", () => {
-    expect(promptSchemas.length).toBe(16);
+    expect(promptSchemas.length).toBe(17);
     for (const name of promptSchemas) expect(isSchema((strategy as Record<string, unknown>)[name]), name).toBe(true);
   });
   it.each(promptSchemas)("%s is accepted by structured outputs", (name) => {

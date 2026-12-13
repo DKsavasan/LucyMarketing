@@ -15,12 +15,14 @@ const STATUS: Record<CampaignStatus, string> = {
   draft: "Not started", planning: "Making the plan", plan_ready: "Plan ready", generating: "Making ads", review: "Ads to review", publishing: "Publishing", live: "Live", paused: "Paused", ended: "Ended", failed: "Needs a look",
 };
 /** The screen for where a campaign is. A failed one goes back to the last step that worked. */
-export function campaignPath(c: { id: string; status: string; launched: boolean; hasAds: boolean }): string {
+export function campaignPath(c: { id: string; status: string; launched: boolean; hasAds: boolean; /** It was sent, and no platform runs any of it. */ refused?: boolean }): string {
   switch (c.status as CampaignStatus) {
     case "generating": case "review": return routes.campaignAds(c.id);
     case "publishing": return routes.publish(c.id);
-    case "live": case "paused": case "ended": return routes.campaignResults(c.id);
-    case "failed": return c.launched ? routes.campaignResults(c.id) : c.hasAds ? routes.campaignAds(c.id) : routes.plan(c.id);
+    case "live": case "paused": return routes.campaignResults(c.id);
+    // One that was stopped before any ad ran has no results to look at
+    case "ended": return c.launched ? routes.campaignResults(c.id) : routes.publish(c.id);
+    case "failed": return c.refused ? routes.publish(c.id) : c.launched ? routes.campaignResults(c.id) : c.hasAds ? routes.campaignAds(c.id) : routes.plan(c.id);
     default: return routes.plan(c.id);
   }
 }
@@ -61,8 +63,8 @@ export async function listCampaigns(workspace: Pick<Row<"workspaces">, "id" | "t
     const results = byReach ? people : Number(m?.values.results ?? 0), cost = results > 0 ? (spend / results) * (byReach ? 1000 : 1) : null;
     const chosen = used.filter((u) => u.campaign_id === c.id), order = plan?.platforms.map((p) => p.platform as string) ?? [];
     return {
-      id: c.id, name: c.name, goal: { key, label: goal?.label ?? c.goal }, status: c.status as CampaignStatus, statusLabel: STATUS[c.status as CampaignStatus] ?? c.status, error: c.status === "failed" ? c.error : null,
-      href: campaignPath({ id: c.id, status: c.status, launched: c.launched_at !== null, hasAds: mine.length > 0 }), startsOn: c.starts_on, endsOn: c.ends_on, createdAt: c.created_at, updatedAt: c.updated_at,
+      id: c.id, name: c.name, goal: { key, label: goal?.label ?? c.goal }, status: c.status as CampaignStatus, statusLabel: c.status === "ended" && !c.launched_at ? "Stopped" : STATUS[c.status as CampaignStatus] ?? c.status, error: c.status === "failed" ? c.error : null,
+      href: campaignPath({ id: c.id, status: c.status, launched: c.launched_at !== null, hasAds: mine.length > 0, refused: chosen.some((u) => u.status === "failed") }), startsOn: c.starts_on, endsOn: c.ends_on, createdAt: c.created_at, updatedAt: c.updated_at,
       currency: c.currency, totalBudget: budget, spend, spent: budget ? spend / budget : null,
       platforms: platforms.filter((p) => chosen.some((u) => u.platform === p.key)).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key)).map((p) => ({ platform: p.key as Platform, name: p.name, color: p.color, status: chosen.find((u) => u.platform === p.key)?.status ?? "planned" })),
       result: spend > 0 ? { results, word: results === 1 ? goal?.result_singular ?? "result" : goal?.result_plural ?? "results", cost, costLabel: goal?.cost_label ?? "Cost per result", target, onTarget: cost !== null && target !== null ? cost <= target : null } : null,
@@ -91,5 +93,6 @@ async function thumbnails(db: Db, campaignIds: string[], ads: { id: string; camp
 
 export async function pathFor(campaign: Pick<Row<"campaigns">, "id" | "status" | "launched_at">, db: Db = serviceDb()): Promise<string> {
   const hasAds = campaign.status === "failed" && !campaign.launched_at ? (ok(await db.from("ads").select("id").eq("campaign_id", campaign.id).limit(1)) ?? []).length > 0 : false;
-  return campaignPath({ id: campaign.id, status: campaign.status, launched: campaign.launched_at !== null, hasAds });
+  const refused = campaign.status === "failed" ? (ok(await db.from("campaign_platforms").select("platform").eq("campaign_id", campaign.id).eq("status", "failed").limit(1)) ?? []).length > 0 : false;
+  return campaignPath({ id: campaign.id, status: campaign.status, launched: campaign.launched_at !== null, hasAds, refused });
 }

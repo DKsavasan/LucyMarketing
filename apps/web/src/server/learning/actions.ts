@@ -22,7 +22,7 @@ export const toggleLesson = action({ name: "lesson.toggled", input: z.object({ l
 
 /** Writes this week's summary now instead of waiting for the day it normally comes. */
 export const requestDigest = action({ name: "digest.requested", input: z.object({}), limit: { max: 4, seconds: 3600 } }, async (_, { workspace, brand, db }) => {
-  if (!brand) throw new UserError("Add your website first.");
+  if (!brand) throw new UserError("Set up your brand first.");
   if (!(await hasNews({ workspaceId: workspace.id, brandId: brand.id }))) throw new UserError("No ads ran in the last seven days, so there is nothing to sum up yet.");
   const { weekStart } = weekOf(await workspaceNow(workspace.id), workspace.timezone), before = must(await db.from("digests").select("id").eq("brand_id", brand.id).eq("week_start", weekStart));
   await send("digest/requested", { workspaceId: workspace.id, brandId: brand.id });

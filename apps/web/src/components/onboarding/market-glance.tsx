@@ -35,7 +35,7 @@ export function MarketGlance({ brandId, name, market, buyers }: { brandId: strin
             ) : (
               <>
                 <h1 className="type-display max-w-[18ch]">{working ? "Reading your market" : rivals.length ? `No clear opening for ${name} yet` : "Who do your buyers compare you with?"}</h1>
-                {working ? <div className="mt-6 max-w-[460px]"><ProgressLine value={shareDone(market.progress, "market")} label="Reading your market" note={nowDoing(market.progress)} /><Found lines={market.progress} working={false} className="mt-6" /></div> : <div className="mt-5"><p className="max-w-[58ch] text-lg text-ink-2">We searched and could not tell for certain. Name one company and we read their website, compare it with yours and look for what they leave out.</p><Button size="lg" className="mt-6" onClick={() => setAdding(true)}>Add a competitor</Button></div>}
+                {working ? <div className="mt-6 max-w-[460px]"><ProgressLine value={shareDone(market.progress, "market")} label="Reading your market" note={nowDoing(market.progress)} /><Found lines={market.progress} working={false} className="mt-6" /></div> : <div className="mt-5"><p className="max-w-[58ch] text-lg text-ink-2">We searched and could not tell for certain. Name one other person or business they might pick. We read their website and look for what they leave out.</p><Button size="lg" className="mt-6" onClick={() => setAdding(true)}>Add a competitor</Button></div>}
               </>
             )}
             {rivals.length > 0 && (

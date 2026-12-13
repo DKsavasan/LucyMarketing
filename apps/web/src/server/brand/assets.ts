@@ -4,6 +4,7 @@ import { must, ok, serviceDb } from "@/server/db.ts";
 import { putMedia } from "@/server/media.ts";
 import { cleanLogo, cleanPhoto, cleanScreenshot, downloadImage, largestImageUrl, looksSame, type CleanImage, type CleanLogo } from "./images.ts";
 import { correctionsOf } from "./corrections.ts";
+import { addressesOf } from "./product-shots.ts";
 import { asJson, patchBrand } from "./store.ts";
 
 export interface BrandRef { workspaceId: string; brandId: string }
@@ -13,7 +14,9 @@ const metaOf = (a: Pick<Asset, "meta">) => (a.meta && typeof a.meta === "object"
 
 async function save(b: BrandRef, image: CleanImage, folder: string, row: Omit<Insert<"brand_assets">, "workspace_id" | "brand_id" | "storage_path">): Promise<Asset> {
   const { path } = await putMedia({ ...b, folder, bytes: image.bytes, mime: image.mime, name: image.key });
-  const again = ok(await serviceDb().from("brand_assets").select("*").eq("brand_id", b.brandId).eq("storage_path", path).eq("kind", row.kind).limit(1).maybeSingle());
+  // The same photo can show two products, such as two colours with a page each. Each then has its own row
+  const saved = serviceDb().from("brand_assets").select("*").eq("brand_id", b.brandId).eq("storage_path", path).eq("kind", row.kind);
+  const again = ok(await (row.product_id ? saved.eq("product_id", row.product_id) : saved).limit(1).maybeSingle());
   if (again) return again;
   return must(await serviceDb().from("brand_assets").insert({ ...row, ...ids(b), storage_path: path, mime: image.mime, width: image.width, height: image.height, meta: asJson({ ...(row.meta as object | undefined), look: image.look }) }).select("*").single());
 }
@@ -58,29 +61,51 @@ export async function saveScreenshot(b: BrandRef, url: string): Promise<{ path: 
 
 export interface PhotoCandidate { url: string; productId: string | null; alt: string | null }
 
-/** Product photos first, then the rest. Broken, tiny and repeated pictures are left out, and the largest copy wins. */
+/** The largest copy of a picture that opens. */
+export async function openPhoto(url: string): Promise<CleanImage | null> {
+  for (const address of addressesOf(url)) {
+    const bytes = await downloadImage(address).catch(() => null);
+    // A copy that opened but is too small will not be larger under another address
+    if (bytes) return cleanPhoto(bytes).catch(() => null);
+  }
+  return null;
+}
+export const savePhoto = (b: BrandRef, image: CleanImage, c: PhotoCandidate): Promise<Asset> =>
+  save(b, image, "photos", { kind: c.productId ? "product_photo" : "photo", product_id: c.productId, source_url: c.url, description: c.alt?.trim().slice(0, 300) || null });
+
+/**
+ * Saves photos in the order they come in, two for every product before any gets more, then the ones that show no product in
+ * particular. Broken, tiny and repeated pictures are left out, and the largest copy wins. Two products may look alike, so only
+ * photos of the same product are compared.
+ */
 export async function savePhotos(b: BrandRef, candidates: PhotoCandidate[], o: { perProduct?: number; loose?: number; total?: number } = {}): Promise<{ saved: number }> {
   const { perProduct = 4, loose = 10, total = 48 } = o;
   const existing = ok(await serviceDb().from("brand_assets").select("*").eq("brand_id", b.brandId).in("kind", ["product_photo", "photo"])) ?? [];
-  const seen = new Set(existing.map((a) => a.source_url));
-  const count = new Map<string, number>();
+  const groupOf = (id: string | null) => id ?? "", seen = new Set(existing.map((a) => `${groupOf(a.product_id)} ${a.source_url}`)), count = new Map<string, number>();
   const picked: PhotoCandidate[] = [];
-  for (const a of existing) count.set(a.product_id ?? "", (count.get(a.product_id ?? "") ?? 0) + 1);
-  for (const c of candidates) {
-    const url = c.url.startsWith("data:") ? null : largestImageUrl(c.url);
-    const group = c.productId ?? "";
-    const limit = group ? perProduct : loose;
-    if (!url || seen.has(url) || /\.svg(\?|$)/i.test(url) || (count.get(group) ?? 0) >= limit || picked.length >= total) continue;
-    seen.add(url); count.set(group, (count.get(group) ?? 0) + 1);
-    picked.push({ ...c, url });
-  }
-  const looks = existing.map((a) => metaOf(a).look).filter((l): l is string => !!l);
-  const ready = (await inBatches(picked, 6, async (c) => {
-    const image = await downloadImage(c.url).then((x) => cleanPhoto(x)).catch(() => null);
-    return image ? { c, image } : null;
-  })).filter((r) => r !== null).sort((x, y) => y.image.width * y.image.height - x.image.width * x.image.height);
-  const keep = ready.filter(({ image }) => { if (looks.some((l) => looksSame(l, image.look))) return false; looks.push(image.look); return true; });
-  await inBatches(keep, 4, ({ c, image }) => save(b, image, "photos", { kind: c.productId ? "product_photo" : "photo", product_id: c.productId, source_url: c.url, description: c.alt?.trim().slice(0, 300) || null }));
+  for (const a of existing) count.set(groupOf(a.product_id), (count.get(groupOf(a.product_id)) ?? 0) + 1);
+  const usual = candidates.flatMap((c) => { const url = c.url.startsWith("data:") ? null : largestImageUrl(c.url); return url && !/\.svg(\?|$)/i.test(url) ? [{ ...c, url }] : []; });
+  const take = (list: PhotoCandidate[], each: number, most: number) => {
+    for (const c of list) {
+      const group = groupOf(c.productId), key = `${group} ${c.url}`;
+      if (picked.length >= most || seen.has(key) || (count.get(group) ?? 0) >= each) continue;
+      seen.add(key); count.set(group, (count.get(group) ?? 0) + 1); picked.push(c);
+    }
+  };
+  const ofProducts = usual.filter((c) => c.productId);
+  take(ofProducts, Math.min(2, perProduct), total);
+  take(ofProducts, perProduct, total);
+  take(usual.filter((c) => !c.productId), loose, total + loose);
+
+  const looks = existing.map((a) => ({ group: groupOf(a.product_id), look: metaOf(a).look })).filter((l): l is { group: string; look: string } => !!l.look);
+  const ready = (await inBatches(picked, 6, async (c) => { const image = await openPhoto(c.url); return image ? { c, image } : null; }))
+    .filter((r) => r !== null).sort((x, y) => Number(x.c.productId === null) - Number(y.c.productId === null) || y.image.width * y.image.height - x.image.width * x.image.height);
+  const keep = ready.filter(({ c, image }) => {
+    const group = groupOf(c.productId);
+    if (looks.some((l) => (group === "" || l.group === group) && looksSame(l.look, image.look))) return false;
+    looks.push({ group, look: image.look }); return true;
+  });
+  await inBatches(keep, 4, ({ c, image }) => savePhoto(b, image, c));
   return { saved: keep.length };
 }
 

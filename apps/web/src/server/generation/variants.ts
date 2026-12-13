@@ -5,7 +5,7 @@ import { routes } from "@/lib/routes.ts";
 import { notify } from "@/server/notify.ts";
 import { progress } from "@/server/progress.ts";
 import type { GenDeps } from "./context.ts";
-import { writeHooks } from "./copy.ts";
+import { copyOf, openingOf, writeHooks } from "./copy.ts";
 import { freshTake, recordEdits } from "./edit.ts";
 import { pictureSetup } from "./pictures.ts";
 import { line, usePrompts } from "./run.ts";
@@ -24,7 +24,7 @@ export async function makeVariants(deps: GenDeps, steps: Steps, job: VariantJob,
     const ids: string[] = [];
     for (let i = 0; i < job.count; i++) ids.push(await newVersion(deps, ad, { key: `${job.key}:${i}`, version: version + i + 1, why: `A new version of "${ad.name}".` }));
     await progress({ workspaceId: job.workspaceId, subject, step: "variants", label: `Making ${job.count} new ${job.count === 1 ? "version" : "versions"}`, detail: { key: job.key, adIds: ids } });
-    return { ids, version, name: ad.name, format: ad.format as AdFormat, before: beforeOf(ad), why: Array.isArray(ad.why) ? ad.why : [] };
+    return { ids, version, name: ad.name, format: ad.format as AdFormat, before: beforeOf(ad), opening: openingOf(copyOf(ad)), why: Array.isArray(ad.why) ? ad.why : [] };
   });
   if (!opened) return { adIds: [] };
   const first = line(deps, steps, { campaignId: job.campaignId, adId: job.adId });
@@ -38,7 +38,7 @@ export async function makeVariants(deps: GenDeps, steps: Steps, job: VariantJob,
     const out = setup.ok ? await freshTake(l, { format: opened.format, before: opened.before, version: opened.version + i + 1 }, setup.value, note, hook) : { changed: false, reply: setup.plain };
     await l.go("done", async (ctx) => {
       ok(await deps.db.from("ads").update(out.changed ? { status: "ready" } : { status: "failed", error: "This version did not pass our checks." }).eq("id", id));
-      if (out.changed && hook) await recordEdits(deps, ctx, id, { key: `${job.key}:${i}`, instruction: job.instruction, by: null, changes: [{ path: "overlay.headline", before: opened.name, after: hook.overlay || hook.hook }] });
+      if (out.changed && hook) await recordEdits(deps, ctx, id, { key: `${job.key}:${i}`, instruction: job.instruction, by: null, changes: [{ ...opened.opening, after: hook.overlay || hook.hook }] });
       return null;
     });
     if (out.changed && job.publishWhenReady) await l.go("publish", async () => { await publish(id); return null; });

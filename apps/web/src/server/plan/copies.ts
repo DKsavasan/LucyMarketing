@@ -18,7 +18,7 @@ async function copyPlan(i: { workspaceId: string; fromId: string; template: bool
   const db = serviceDb(), { campaign, saved } = await loadSaved(i.workspaceId, i.fromId);
   if (!saved) throw new UserError("This campaign has no plan to copy yet.");
   const [inputs, source] = await Promise.all([loadPlanInputs({ workspaceId: i.workspaceId, brandId: campaign.brand_id, currency: campaign.currency }), sourceFor(i.workspaceId)]);
-  const { planning: _planning, archivedAt: _archived, ...advanced } = asObject(campaign.advanced);
+  const { planning: _planning, archivedAt: _archived, budgetFrom: _budgetFrom, leftOut: _leftOut, ...advanced } = asObject(campaign.advanced);
   const name = i.name?.trim() || (i.template || campaign.is_template ? campaign.name : `${campaign.name} (copy)`).slice(0, 120);
   const copy = must(await db.from("campaigns").insert({
     workspace_id: i.workspaceId, brand_id: campaign.brand_id, name, goal: campaign.goal, status: "draft", is_template: i.template, request_text: campaign.request_text, currency: campaign.currency,
@@ -67,6 +67,10 @@ export async function removeOrArchive(i: { workspaceId: string; campaignId: stri
   const db = serviceDb(), campaign = await find(i);
   if (BUSY.includes(campaign.status as CampaignStatus)) throw new UserError(campaign.status === "publishing" ? "This campaign is being published. Wait until it is live, then end it." : "Your ads are being made. Wait until they are ready, then remove it.");
   if (!campaign.launched_at && !RUNNING.includes(campaign.status as CampaignStatus) && campaign.status !== "ended") {
+    // A launch no ad of which may run is still there on the platforms, and nobody could switch it off once it is gone from here
+    const { switchCampaign } = await import("@/server/publish/entities.ts");
+    const { failed } = campaign.status === "failed" ? await switchCampaign(i, true) : { failed: [] };
+    if (failed[0]) throw new UserError(`${failed[0].message} The campaign was not deleted.`);
     const gone = ok(await db.from("campaigns").delete().eq("id", campaign.id).eq("status", campaign.status).is("launched_at", null).select("id"));
     if (!gone?.length) throw new UserError("This campaign changed while you were removing it. Reload the page and try again.");
     return { removed: "deleted" };

@@ -8,6 +8,8 @@ import { admin, hasLocalDb, makePerson, removePeople, type Person } from "./supp
 const sent: { name: string; data: Record<string, unknown>; id?: string }[] = [];
 let sendFails = false;
 vi.mock("@/inngest/client.ts", () => ({ send: async (name: string, data: Record<string, unknown>, o?: { id?: string }) => { if (sendFails) throw new Error("queue down"); sent.push({ name, data, ...o }); } }));
+const site = vi.hoisted(() => ({ admins: [] as string[] }));
+vi.mock("@/env.ts", async (load) => { const real = await load<typeof import("@/env.ts")>(); return { ...real, serverEnv: () => ({ ...real.serverEnv(), ADMIN_EMAILS: site.admins }) }; });
 vi.mock("@/server/report.ts", () => ({ reportError: () => {} }));
 
 const SECRET = `test-${randomUUID()}`;
@@ -105,18 +107,39 @@ describe.skipIf(!hasLocalDb)("routes", () => {
     });
   });
 
-  it("keeps the fal proxy to signed-in uploads", async () => {
+  it("keeps the fal proxy to uploads by the people who run the site", async () => {
     const { POST } = await import("@/app/api/fal/proxy/route.ts");
     const call = async (target: string) => (await POST(new NextRequest("http://localhost/api/fal/proxy", { method: "POST", body: "{}", headers: { "x-fal-target-url": target, "content-type": "application/json" } }))).status;
     const http = vi.spyOn(globalThis, "fetch");
     expect(await call("https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3")).toBe(401);
     await browser.signIn(person);
+    expect(await call("https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3")).toBe(404);
+    expect(http.mock.calls.filter(([u]) => /fal/.test(String(u)))).toEqual([]);
+    site.admins = [person.email.toLowerCase()];
     for (const target of ["https://fal.run/fal-ai/some-model", "https://queue.fal.run/fal-ai/some-model", "https://evil.example/storage/upload/initiate?storage_type=fal-cdn-v3"]) {
       http.mockClear();
       expect(await call(target), target).toBeGreaterThanOrEqual(400);
       expect(http.mock.calls.filter(([u]) => /fal|evil/.test(String(u))), target).toEqual([]);
     }
     http.mockRestore();
+    site.admins = [];
+  });
+
+  it("stops reading a body that is too large, even when the sender does not say how large it is", async () => {
+    const endless = (max: number) => { let sentBytes = 0; const piece = new Uint8Array(1024 * 1024); return { sent: () => sentBytes, body: new ReadableStream<Uint8Array>({ pull(c) { if (sentBytes > max) { c.close(); return; } sentBytes += piece.byteLength; c.enqueue(piece); } }) }; };
+    const post = async (path: string, handle: (r: Request) => Promise<Response>, headers: Record<string, string>) => {
+      const source = endless(60 * 1024 * 1024);
+      const r = await handle(new Request(`http://localhost${path}`, { method: "POST", body: source.body, headers, duplex: "half" } as RequestInit));
+      return { status: r.status, mb: source.sent() / 1024 / 1024, text: await r.text() };
+    };
+    const hook = await post("/api/webhooks/firecrawl", (await import("@/app/api/webhooks/firecrawl/route.ts")).POST, {});
+    expect(hook.status).toBe(413);
+    expect(hook.mb).toBeLessThan(14);
+    await browser.signIn(person);
+    const picture = await post("/api/media", (await import("@/app/api/media/route.ts")).POST, { "content-type": "multipart/form-data; boundary=x" });
+    expect(picture.status).toBe(400);
+    expect(picture.text).toContain("larger than");
+    expect(picture.mb).toBeLessThan(20);
   });
 
   it("reports health without showing any value", async () => {

@@ -2,7 +2,7 @@ import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { NextConfig } from "next";
 
 const app = fileURLToPath(new URL("../", import.meta.url));
@@ -28,6 +28,18 @@ describe("next.config.ts", () => {
       expect(Object.keys(dependencies)).toContain(name);
       expect(() => require.resolve(name), name).not.toThrow();
     }
+  });
+
+  it("tells browsers to keep to https wherever the site runs on https, and forbids framing everywhere", async () => {
+    const sentFor = async (url: string) => {
+      vi.resetModules();
+      vi.stubEnv("NEXT_PUBLIC_APP_URL", url);
+      const { default: fresh } = (await import("../next.config.ts")) as { default: NextConfig };
+      vi.unstubAllEnvs();
+      return Object.fromEntries((await fresh.headers!())[0]!.headers.map((h) => [h.key, h.value]));
+    };
+    expect(await sentFor("https://app.example.com")).toMatchObject({ "Strict-Transport-Security": expect.stringContaining("max-age=63072000"), "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff" });
+    expect(await sentFor("http://localhost:3200")).not.toHaveProperty("Strict-Transport-Security");
   });
 
   it("carries the files the renderer reads while running", () => {

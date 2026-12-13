@@ -2,7 +2,9 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react/dist/ssr/ArrowsClockwise";
+import { PencilSimpleIcon } from "@phosphor-icons/react/dist/ssr/PencilSimple";
 import { Button, cn, Combobox, ProgressLine, retint, Segmented, Select, Switch } from "@marketone/ui";
+import { routes } from "@/lib/routes.ts";
 import { editBrandField, rescanBrand, setPersonConsent } from "@/server/brand/actions.ts";
 import type { BrandView } from "@/server/brand/view.ts";
 import { nowDoing, shareDone } from "./activity.tsx";
@@ -17,7 +19,7 @@ import { Photos } from "./photos.tsx";
 import { ProductList } from "./products.tsx";
 import { BUSINESS_MODELS, count, countryName, languageName, PRICE_TIERS, primaryOf, since } from "./words.ts";
 
-const PARTS = [{ id: "business", label: "The business" }, { id: "look", label: "Look" }, { id: "voice", label: "Voice" }, { id: "products", label: "Products and offers" }, { id: "facts", label: "Facts" }, { id: "people", label: "People" }, { id: "style", label: "How ads should feel" }, { id: "moodboard", label: "Mood board" }] as const;
+const PARTS = [{ id: "business", label: "What you do" }, { id: "look", label: "Look" }, { id: "voice", label: "Voice" }, { id: "products", label: "Products and offers" }, { id: "facts", label: "Facts" }, { id: "people", label: "People" }, { id: "style", label: "How ads should feel" }, { id: "moodboard", label: "Mood board" }] as const;
 type Place = { value: string; label: string };
 
 /** Everything ads are made from, on one long sheet. Any line can be changed where it stands. */
@@ -27,6 +29,7 @@ export function BrandPage({ view, canEdit, currency, industries, places, languag
   const main = primaryOf(view.card);
   const worn = useRef(main);
   useEffect(() => { if (main && main !== worn.current) { worn.current = main; retint(main); } }, [main]);
+  const router = useRouter();
   const { tell, busy } = useSave();
   const here = useSection();
   const people = view.card.people;
@@ -37,14 +40,14 @@ export function BrandPage({ view, canEdit, currency, industries, places, languag
       <header className="pt-8">
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-5">
           <div className="min-w-0 flex-1 basis-[420px]">
-            <h1 className="type-display"><Line className="[&>*]:pb-[0.14em]" field="card.name" value={view.name} label="Business name" required maxLength={120} /></h1>
+            <h1 className="type-display"><Line className="[&>*]:pb-[0.14em]" field="card.name" value={view.name} label="Your name" required maxLength={120} /></h1>
             <div className="mt-3 max-w-[48ch] text-xl leading-[1.35] font-[480]"><Line field="card.oneLiner" value={view.card.oneLiner} label="What you do, in one sentence" multiline required maxLength={400} /></div>
           </div>
           <div className="flex min-w-0 flex-col gap-2.5 md:items-end">
-            {scanning ? <div className="w-64"><ProgressLine value={shareDone(view.progress, "scan")} label={`Reading ${view.host}`} note={nowDoing(view.progress) ?? `Reading ${view.host}`} /></div> : (
+            {scanning ? <div className="w-64"><ProgressLine value={shareDone(view.progress, "scan")} label={view.described ? "Reading what you told us" : `Reading ${view.host}`} note={nowDoing(view.progress) ?? (view.described ? "Writing your brand card" : `Reading ${view.host}`)} /></div> : (
               <>
-                {canEdit && <Button icon={<ArrowsClockwiseIcon />} loading={busy} onClick={() => void tell(rescanBrand({}), "Reading your website again")}>Read my website again</Button>}
-                <p className="type-note text-ink-2" suppressHydrationWarning><a href={view.url ?? undefined} target="_blank" rel="noreferrer noopener" className="underline decoration-line-strong underline-offset-4 hover:text-ink">{view.host}</a>{view.lastReadAt ? `, read ${since(view.lastReadAt)}` : ""}. What you changed here stays.</p>
+                {canEdit && (view.described ? <Button icon={<PencilSimpleIcon />} onClick={() => router.push(`${routes.onboarding}?step=website`)}>Change what I told you</Button> : <Button icon={<ArrowsClockwiseIcon />} loading={busy} onClick={() => void tell(rescanBrand({}), "Reading your website again")}>Read my website again</Button>)}
+                <p className="type-note text-ink-2" suppressHydrationWarning><a href={view.url ?? undefined} target="_blank" rel="noreferrer noopener" className="underline decoration-line-strong underline-offset-4 hover:text-ink">{view.host}</a>{view.described ? " is where your ads send people." : `${view.lastReadAt ? `, read ${since(view.lastReadAt)}` : ""}.`} What you changed here stays.</p>
               </>
             )}
           </div>
@@ -97,7 +100,7 @@ function Business({ view, industries, places, languages }: { view: BrandView; in
   const who = useField("card.whoItsFor"), apart = useField("positioning.differentiators"), busy = useField("positioning.seasonality");
   const put = (field: Parameters<typeof editBrandField>[0]["field"], value: unknown) => void tell(editBrandField({ field, value }));
   return (
-    <Part id="business" title="The business">
+    <Part id="business" title="What you do">
       <Row label="What you sell" field="card.whatTheySell"><Line field="card.whatTheySell" value={card.whatTheySell} label="What you sell" multiline /></Row>
       <Row label="Who it is for" field="card.whoItsFor"><Words items={card.whoItsFor} onSave={who} label="Who it is for" add="Add a group" /></Row>
       <Row label="Your promise" field="positioning.promise"><div className="text-lg font-[560]"><Line field="positioning.promise" value={p?.promise ?? ""} label="Your promise" multiline /></div></Row>
@@ -152,7 +155,7 @@ function People({ people }: { people: BrandView["card"]["people"] }) {
   const { tell } = useSave();
   return (
     <ul>
-      {people.map((p) => (
+      {people.filter((p, i) => people.findIndex((q) => q.name === p.name) === i).map((p) => (
         <li key={p.name} className="flex flex-wrap items-center justify-between gap-x-8 gap-y-2 border-b border-line py-4">
           <div><p className="font-[580]">{p.name}</p><p className="type-note text-ink-2">{p.role}</p></div>
           <Switch side="end" disabled={!canEdit} checked={Boolean(p.consent)} onChange={(consent) => void tell(setPersonConsent({ name: p.name, consent }), consent ? `${p.name} can appear in ads` : `${p.name} will not appear in ads`)} label="Agreed to be in ads" />
@@ -162,18 +165,20 @@ function People({ people }: { people: BrandView["card"]["people"] }) {
   );
 }
 
-/** Which part of the sheet is on screen, for the list at the side. */
+/** Which part of the sheet is on screen, for the list at the side. The last part is short, so the end of the page counts as being there. */
 function useSection(): string {
   const [here, setHere] = useState<string>(PARTS[0].id);
   useEffect(() => {
-    const seen = new Map<string, boolean>();
-    const watch = new IntersectionObserver((entries) => {
-      for (const e of entries) seen.set(e.target.id, e.isIntersecting);
-      const first = PARTS.find((p) => seen.get(p.id));
-      if (first) setHere(first.id);
-    }, { rootMargin: "-15% 0px -60% 0px" });
-    for (const p of PARTS) { const el = document.getElementById(p.id); if (el) watch.observe(el); }
-    return () => watch.disconnect();
+    const look = () => {
+      const shown = PARTS.filter((p) => document.getElementById(p.id));
+      const atEnd = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 4;
+      const at = atEnd && window.scrollY > 0 ? shown.at(-1) : shown.findLast((p) => document.getElementById(p.id)!.getBoundingClientRect().top <= 96);
+      setHere((at ?? PARTS[0]).id);
+    };
+    look();
+    window.addEventListener("scroll", look, { passive: true });
+    window.addEventListener("resize", look);
+    return () => { window.removeEventListener("scroll", look); window.removeEventListener("resize", look); };
   }, []);
   return here;
 }

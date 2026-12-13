@@ -4,6 +4,7 @@ import { ok, type Db, type Row } from "@marketone/core/db";
 import { signedUrls } from "@/server/media.ts";
 import { metaOf } from "./asset-meta.ts";
 import { buttonLabel } from "./limits.ts";
+import { wantsPhoto } from "./photos.ts";
 
 export interface FileView { id: string; aspect: AspectRatio; url: string; width: number | null; height: number | null }
 export interface MediaView {
@@ -11,7 +12,7 @@ export interface MediaView {
   /** The picture, the first frame, or the film. */
   url: string; posterUrl: string | null; durationSeconds: number | null; frames: FileView[]; isDraft: boolean;
 }
-export interface AdNotice { code: "own_photo" | "still_instead" | "cap"; text: string; canRetry: boolean }
+export interface AdNotice { /** `needs_photo`: only a photo of the product settles it. */ code: "needs_photo" | "own_photo" | "still_instead" | "cap"; text: string; canRetry: boolean }
 export interface AdCard {
   id: string; name: string; version: number; basedOnAdId: string | null; campaignId: string; groupId: string; format: AdFormat;
   status: "generating" | "ready" | "approved" | "runner_up" | "declined" | "failed" | "archived";
@@ -20,7 +21,7 @@ export interface AdCard {
   headline: string; copy: AdCopy | null; frames: { headline: string; sub: string | null }[]; media: MediaView[]; platforms: Platform[];
   /** The button per platform in plain words. The copy itself holds the platform's own spelling. */
   buttons: Partial<Record<Platform, string>>;
-  why: string[]; explores: boolean; judge: { score: number; rank: number | null } | null; notice: AdNotice | null; error: string | null; locks: string[]; isLive: boolean; createdAt: string; updatedAt: string;
+  why: string[]; explores: boolean; judge: { score: number; rank: number | null } | null; /** The test audience saw this ad before it was changed, so it has no score of its own. */ changedSinceTest: boolean; notice: AdNotice | null; error: string | null; locks: string[]; isLive: boolean; createdAt: string; updatedAt: string;
 }
 export interface IdeaView { id: string; hook: string; offer: string; angle: string; framework: string; format: AdFormat; visualIdea: string; status: string; explores: boolean; score: number | null; reason: string | null }
 export interface StudyView { id: string; round: 1 | 2; status: string; progress: number; simulated: boolean; panel: { matched: number; quality: number } | null; confidence: number | null; caveats: string[]; warning: string | null }
@@ -50,7 +51,9 @@ function toCard(ad: Row<"ads">, assets: Row<"assets">[], urls: Record<string, st
     stage: status !== "generating" ? null : !copy ? "writing" : !media.length && ad.format !== "text" ? "picture" : media.some((m) => m.isDraft) ? "picture" : ad.format === "video" && !isFilm ? "video" : "testing",
     headline: copy?.overlay.headline ?? ad.name, copy, frames: framesOf(ad), media, platforms: copy ? (Object.keys(copy.platforms) as Platform[]) : [],
     buttons: Object.fromEntries(Object.entries(copy?.platforms ?? {}).map(([p, t]) => [p, buttonLabel(t?.button ?? "")])),
-    why: Array.isArray(ad.why) ? ad.why.filter((w): w is string => typeof w === "string") : [], explores: ad.explores, judge: ad.judge_score === null ? null : { score: Number(ad.judge_score), rank: ad.judge_rank },
+    changedSinceTest: ad.tested !== null,
+    // The reasons it was picked are about the ad people were shown
+    why: Array.isArray(ad.why) && ad.tested === null ? ad.why.filter((w): w is string => typeof w === "string") : [], explores: ad.explores, judge: ad.judge_score === null ? null : { score: Number(ad.judge_score), rank: ad.judge_rank },
     notice: noticeOf(ad, assets), error: status === "failed" ? ad.error : null, locks: ad.locks, isLive, createdAt: ad.created_at, updatedAt: ad.updated_at,
   };
 }
@@ -62,7 +65,8 @@ export const framesOf = (ad: Pick<Row<"ads">, "copy">): { headline: string; sub:
 function noticeOf(ad: Row<"ads">, assets: Row<"assets">[]): AdNotice | null {
   if (ad.status === "failed" || !ad.error) return null;
   const own = assets.some((a) => metaOf(a).stage === "own_photo" && a.status === "ready");
-  return { code: own ? "own_photo" : ad.format === "video" ? "still_instead" : "cap", text: ad.error, canRetry: true };
+  const film = assets.some((a) => a.kind === "video" && a.status === "ready");
+  return { code: wantsPhoto(ad.error) ? "needs_photo" : own ? "own_photo" : ad.format === "video" && !film ? "still_instead" : "cap", text: ad.error, canRetry: true };
 }
 
 function mediaOf(assets: Row<"assets">[], urls: Record<string, string>): MediaView[] {
@@ -104,9 +108,11 @@ const QUOTE_ORDER = ["stop", "intent", "trust", "barrier", "relevance", "offer",
 export function judgeRound(score: Row<"judge_scores">, study: Row<"brox_studies">): JudgeRound {
   const item = score.result as unknown as BroxItemResult, full = study.result as unknown as BroxStudy | null;
   const itemId = score.ad_id ?? score.concept_id;
-  const answers = (full?.twinAnswers ?? []).filter((a) => a.itemId === itemId && a.answer.trim().length > 15).sort((a, b) => QUOTE_ORDER.indexOf(a.question) - QUOTE_ORDER.indexOf(b.question));
+  const order = (question: string) => { const at = QUOTE_ORDER.indexOf(question); return at < 0 ? QUOTE_ORDER.length : at; };
+  const answers = (full?.twinAnswers ?? []).filter((a) => a.itemId === itemId && a.answer.trim().length > 15).sort((a, b) => order(a.question) - order(b.question));
   const quotes: JudgeRound["quotes"] = [];
-  for (const a of answers) if (quotes.length < 8 && !quotes.some((q) => q.twinRef === a.twinRef)) quotes.push({ twinRef: a.twinRef, question: a.question, score: a.score ?? null, answer: a.answer });
+  // One answer per person, and nothing that was already said in the same words
+  for (const a of answers) if (quotes.length < 8 && !quotes.some((q) => q.twinRef === a.twinRef || q.answer === a.answer)) quotes.push({ twinRef: a.twinRef, question: a.question, score: a.score ?? null, answer: a.answer });
   return {
     studyId: study.id, round: study.round as 1 | 2, simulated: study.adapter === "simulated", score: Number(score.score), rank: score.rank, of: full?.items.length ?? 0, confidence: score.confidence === null ? null : Number(score.confidence), panelSize: full?.panel.matched ?? 0,
     caveats: full?.confidence.caveats ?? [], questions: item.questions, understood: item.understoodCorrectly, reasons: item.topReasons, objections: item.objections, feelings: item.feelings, quotes,

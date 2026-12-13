@@ -11,20 +11,20 @@ export function DropOff({ funnel, results }: { funnel: Funnel; results: string }
   if (steps.length < 2 || !steps[0]!.count) return null;
   return (
     <Section id="drop-off" title="Where people drop off" note={weakest?.sentence ?? "Every step is as good as or better than usual."}>
-      <ol className="flex flex-col md:flex-row md:items-end">
+      <div className="@container"><ol className="flex flex-col @4xl:flex-row @4xl:items-end">
         {steps.map((s, i) => {
           const weak = weakest?.key === s.key;
           return (
             <Fragment key={s.key}>
               {i > 0 && <Gate rate={s.rate} usual={s.normalRate} weak={weak} verb={s.key === "results" ? `led to ${results}` : CARRIED[s.key]} />}
-              <li className="flex items-baseline justify-between gap-3 md:block md:shrink-0">
+              <li className="flex items-baseline justify-between gap-3 @4xl:block @4xl:shrink-0">
                 <span className="text-ink-2">{s.label}</span>
-                <span className="type-figure block text-2xl md:mt-2 md:text-3xl">{compact(s.count)}</span>
+                <span className="type-figure block text-2xl @4xl:mt-2 @4xl:text-3xl">{compact(s.count)}</span>
               </li>
             </Fragment>
           );
         })}
-      </ol>
+      </ol></div>
     </Section>
   );
 }
@@ -33,8 +33,8 @@ export function DropOff({ funnel, results }: { funnel: Funnel; results: string }
 function Gate({ rate, usual, weak, verb }: { rate: number | null; usual: number | null; weak: boolean; verb: string }) {
   const share = rate !== null && usual ? Math.min(1, Math.max(0.02, (rate / usual) * (2 / 3))) : null;
   return (
-    <li className="my-4 min-w-0 flex-1 border-l-2 border-line pl-4 md:my-0 md:border-l-0 md:px-7 md:pb-1 lg:px-9">
-      <p className={cn("type-dense mb-2 text-[14px] md:text-center", weak ? "text-ink" : "text-ink-2")}>
+    <li className="my-4 min-w-0 flex-1 border-l-2 border-line pl-4 @4xl:my-0 @4xl:border-l-0 @4xl:px-7 @4xl:pb-1 @5xl:px-9">
+      <p className={cn("type-dense mb-2 text-[14px] @4xl:text-center", weak ? "text-ink" : "text-ink-2")}>
         {rate === null ? "Not known" : <><b className={cn("font-[660]", weak ? "text-warn-ink" : "text-ink")}>{percent(rate)}</b> {verb}</>}
       </p>
       {share !== null && (

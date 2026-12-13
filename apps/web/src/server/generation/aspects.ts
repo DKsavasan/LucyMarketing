@@ -1,5 +1,7 @@
 import { ASPECT_PIXELS, AspectRatio, type AdFormat, type Platform } from "@marketone/core";
 import type { Row } from "@marketone/core/db";
+import type { SafeArea } from "@marketone/renderer";
+import { z } from "zod";
 import type { GenContext } from "./context.ts";
 
 const RATIO = Object.fromEntries(Object.entries(ASPECT_PIXELS).map(([k, v]) => [k, v.width / v.height])) as Record<AspectRatio, number>;
@@ -55,6 +57,31 @@ export function pickMasters(needed: AspectRatio[], minKept: number): AspectRatio
     for (const c of best.covers) open.delete(c);
   }
   return out;
+}
+
+const share = z.number().min(0).max(0.6);
+const Area = z.object({ top: share, bottom: share, left: share, right: share, buttons: z.object({ width: share, height: share }) });
+/** What the apps a vertical picture runs in draw over it. The strictest edge counts, because one file serves all of them. */
+export function safeAreaFor(ctx: Pick<GenContext, "platformRows">, platforms: Platform[]): SafeArea | null {
+  const areas = ctx.platformRows.filter((p) => platforms.some((x) => x === p.key)).flatMap((p) => { const a = Area.safeParse(p.safe_area); return a.success ? [a.data] : []; });
+  if (!areas.length) return null;
+  const most = (pick: (a: SafeArea) => number) => Math.max(...areas.map(pick));
+  return { top: most((a) => a.top), bottom: most((a) => a.bottom), left: most((a) => a.left), right: most((a) => a.right), buttons: { width: most((a) => a.buttons.width), height: most((a) => a.buttons.height) } };
+}
+
+/** The same, for whoever plans the photograph. */
+export function coveredText(ctx: Pick<GenContext, "platformRows">, needs: AssetPlan["images"]): string {
+  const area = safeAreaFor(ctx, needs.filter((n) => n.aspect === "9:16").flatMap((n) => n.platforms));
+  if (!area) return "";
+  const pct = (n: number) => `${Math.round(n * 100)}%`;
+  return `In the 9:16 picture the app lays its own bars, caption and buttons over the top ${pct(area.top)}, the bottom ${pct(area.bottom)}${area.buttons.height ? ` and the right ${pct(area.buttons.width)} of the lower half` : ""}. Our words go ${area.bottom > 0.28 ? "above" : "below"} the product, so the whole product sits in the middle of the frame, ${area.bottom > 0.28 ? "a little under its centre" : "a little over its centre"}, with only floor, wall or sky in the covered parts.`;
+}
+
+/** Where the captions of a film land, for whoever plans its shots. On a tall frame they sit just above what the app covers, which can be as high as the middle. */
+export function captionText(ctx: Pick<GenContext, "platformRows">, aspect: AspectRatio, needs: AssetPlan["videos"]): string {
+  const pct = (n: number) => `${Math.round(n * 100)}%`, area = safeAreaFor(ctx, needs.find((v) => v.aspect === aspect)?.platforms ?? []);
+  const low = aspect === "9:16" ? Math.min(0.735, 0.98 - (area?.bottom ?? 0.2)) : 0.88, high = low - 0.11;
+  return `Captions are laid over the band from ${pct(high)} to ${pct(low)} of the height, counted from the top. Faces, the product and whatever is being done with it sit above that band, between ${pct(aspect === "9:16" ? (area?.top ?? 0.15) : 0.08)} and ${pct(high)}. Below it there is only a plain surface.`;
 }
 
 export function nearestMaster(available: Row<"assets">[], aspect: AspectRatio): Row<"assets"> | null {

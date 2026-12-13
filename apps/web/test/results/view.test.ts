@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { must, ok } from "@marketone/core/db";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { parseResults } from "@/lib/results-params.ts";
@@ -47,6 +48,18 @@ describe.skipIf(!hasLocalDb)("what the results screen gets", () => {
     expect(await insights()).toHaveLength(rows.length);
   });
 
+  it("offers a suggestion that failed again only when the advice has become a different one", async () => {
+    const weak = (await insights()).find((r) => r.kind === "weak_ad" && r.status === "open")!, action = weak.suggested_actions[0]!;
+    const fail = async (payload: object) => ok(await admin.from("suggested_actions").update({ status: "failed", error: "That was refused.", payload: payload as never }).eq("id", action.id));
+    const now = async () => must(await admin.from("suggested_actions").select("status, error, payload, label").eq("id", action.id).single());
+    await fail(action.payload as object);
+    await refreshInsights({ workspaceId: c.workspaceId, campaignId: c.campaignId });
+    expect(await now()).toMatchObject({ status: "failed", error: "That was refused." });
+    await fail({ type: "pause_ad", adId: c.ads[0]!.id, platforms: null });
+    await refreshInsights({ workspaceId: c.workspaceId, campaignId: c.campaignId });
+    expect(await now()).toEqual({ status: "proposed", error: null, payload: action.payload, label: action.label });
+  });
+
   it("adds up to the same totals at every zoom", async () => {
     const all = await view("range=last_14"), one = await view("range=last_14&platform=meta"), campaign = await view(`range=last_14&campaign=${c.campaignId}`);
     expect(all.empty).toBeNull();
@@ -66,6 +79,7 @@ describe.skipIf(!hasLocalDb)("what the results screen gets", () => {
     expect(ad.totals.results).toBe(16 * 2 * 10);
     expect(ad.ad).toMatchObject({ judge: { score: 60 }, real: { rank: 1, of: 2 } });
     expect(ad.ad!.statuses.map((s) => s.platform)).toEqual(["meta", "tiktok"]);
+    expect(describeView(ad)).toContain("Rank in the simulated results 1 of 2");
   });
 
   it("never adds people reached across platforms, ads or days", async () => {
@@ -107,7 +121,8 @@ describe.skipIf(!hasLocalDb)("what the results screen gets", () => {
   it("draws today by the hour", async () => {
     const v = await view(`range=today&grain=hour&campaign=${c.campaignId}`);
     expect(v.trend.grain).toBe("hour");
-    expect(v.trend.points.filter((p) => Number(p.numbers.spend ?? 0) > 0).map((p) => p.hour)).toEqual([9, 10]);
+    // Hours that are still to come are not drawn, so this holds at any time of day
+    expect(v.trend.points.filter((p) => Number(p.numbers.spend ?? 0) > 0).map((p) => p.hour)).toEqual([9, 10].filter((h) => h <= new Date().getUTCHours()));
   });
 
   it("exports the same rows and total that are on screen, and describes only those numbers to the chat", async () => {
@@ -118,8 +133,55 @@ describe.skipIf(!hasLocalDb)("what the results screen gets", () => {
     expect(Number(rows.at(-1)![spend])).toBeCloseTo(Number(v.totals.spend));
     const text = describeView(v);
     expect(text).toContain("simulated");
-    expect(text).toContain("Spend £1,000, Leads 500, Cost per lead £2");
+    expect(text).toContain("Spend £1,000, Enquiries 500, Cost per enquiry £2");
     expect(text).not.toMatch(/undefined|NaN|null|\[object/);
+  });
+
+  it("ends the sentence the way the advice below it does", async () => {
+    const said = async () => (await view("range=last_14&goal=leads")).verdict;
+    ok(await admin.from("campaigns").update({ target_cost: 0.5 }).eq("id", c.campaignId));
+    try {
+      // Suggestions are open, so something can be done about it
+      expect(await said()).toMatchObject({ state: "off", sentence: expect.stringMatching(/over your £0\.50 target\. Needs a change\.$/) });
+      const open = must(await admin.from("insights").select("id").eq("workspace_id", c.workspaceId).eq("status", "open")).map((r) => r.id);
+      ok(await admin.from("insights").update({ status: "dismissed" }).in("id", open));
+      expect((await said()).sentence).toMatch(/target\. No change is safe to make yet\.$/);
+      ok(await admin.from("insights").update({ status: "open" }).in("id", open));
+      ok(await admin.from("campaigns").update({ status: "ended" }).eq("id", c.campaignId));
+      expect(await view("range=last_14&goal=leads")).toMatchObject({ ended: true, verdict: { sentence: expect.stringMatching(/The campaign has ended\.$/) } });
+    } finally { ok(await admin.from("campaigns").update({ status: "live", target_cost: 3 }).eq("id", c.campaignId)); }
+  });
+
+  it("leaves made-up examples out as soon as a campaign of their own is out, unless one is opened", async () => {
+    const own = await view("range=last_14"), shop = await makeCampaign({ label: "view-example", platforms: ["meta"], daysLive: 10, target: 3, goal: "sales" });
+    for (const kind of ["status", "daily"] as const) await pullMetrics({ workspaceId: shop.workspaceId, kind, since: addDays(today(), -9), until: today() });
+    const see = (search: string) => view(search, shop.person, shop.workspaceId);
+    ok(await admin.from("campaigns").update({ is_history: true, status: "ended" }).eq("id", shop.campaignId));
+    const before = await see("range=last_14");
+    expect(before).toMatchObject({ examples: true, ended: true, empty: null });
+    expect(before.totals.spend).toBeGreaterThan(0);
+    expect(describeView(before)).toContain("made-up examples");
+    expect([...exportRows(before)][0]).toContain("Made-up example");
+
+    // Their own campaign is for another goal and has no numbers yet
+    const mine = randomUUID(), { brandId } = shop;
+    ok(await admin.from("campaigns").insert({ id: mine, workspace_id: shop.workspaceId, brand_id: brandId, name: "Mine", goal: "leads", status: "live", currency: "GBP", total_budget: 100, target_cost: 5, starts_on: today(), ends_on: addDays(today(), 9), launched_at: new Date().toISOString() }));
+    // A connected account that only ever held examples has nothing to say about how fresh the numbers are
+    const meta = must(await admin.from("ad_connections").select("*").eq("workspace_id", shop.workspaceId).eq("platform", "meta").limit(1).single()), connection_id = randomUUID();
+    ok(await admin.from("ad_connections").insert({ ...meta, id: connection_id, platform: "reddit", external_account_id: `r-${connection_id}` }));
+    ok(await admin.from("campaign_platforms").insert({ campaign_id: mine, platform: "meta", workspace_id: shop.workspaceId, connection_id: meta.id, objective: "x", status: "live" }));
+    const after = await see("range=last_14"), asked = await see("range=last_14&goal=sales"), opened = await see(`range=last_14&campaign=${shop.campaignId}`);
+    for (const v of [after, asked]) {
+      expect(v).toMatchObject({ empty: "no_numbers", examples: false, goal: { key: "leads" } });
+      expect(v.totals.spend ?? 0).toBe(0);
+      expect(v.table.rows.map((r) => r.id)).not.toContain(shop.campaignId);
+      expect(v.freshness.map((f) => f.platform)).toEqual(["meta"]);
+    }
+    expect(after.filters.campaigns).toEqual(expect.arrayContaining([expect.objectContaining({ name: "Mine", isExample: false }), expect.objectContaining({ id: shop.campaignId, isExample: true })]));
+    expect(opened).toMatchObject({ examples: true, empty: null });
+    expect(opened.totals.spend).toBeCloseTo(before.totals.spend as number);
+    // A workspace without examples is untouched
+    expect((await view("range=last_14")).totals).toEqual(own.totals);
   });
 
   it("shows nothing of another workspace, even with its ids in the address", async () => {
@@ -157,7 +219,13 @@ describe.skipIf(!hasLocalDb)("what the results screen gets", () => {
     const payloads = open.map((r) => r.suggested_actions[0]!.payload as { type: string; from: { platform: string; groupId: string }; to: { platform: string }; amountPerDay: number });
     expect(new Set(payloads.map((p) => p.from.groupId)).size).toBe(2);
     for (const p of payloads) { expect(p).toMatchObject({ type: "move_budget", from: { platform: "meta" }, to: { platform: "tiktok" } }); expect(p.amountPerDay).toBeLessThanOrEqual(9.01); }
-    for (const r of open) expect(`${r.what} ${r.why}`).toMatch(/TikTok|Meta/);
+    for (const r of open) {
+      // An audience is named once, next to the numbers, and never on the button
+      const named = `${r.what} ${r.why} ${r.suggested_actions[0]!.label}`.match(/Audience \d/g) ?? [];
+      expect(named.length).toBe(new Set(named).size);
+      expect(r.what).not.toMatch(/Audience/);
+      expect(r.suggested_actions[0]!.label).toMatch(/^Move £\d+ a day (from Meta to TikTok|to the cheaper audience)$/);
+    }
     expect(await reviewBudgets({ workspaceId: c.workspaceId })).toMatchObject({ reviewed: 0 });
   });
 

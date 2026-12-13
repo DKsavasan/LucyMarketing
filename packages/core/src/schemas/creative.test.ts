@@ -47,7 +47,9 @@ describe("schemas", () => {
 describe("prompt files", () => {
   const dir = join(root, "supabase/prompts/creative");
   const files = readdirSync(dir).filter((f) => f.endsWith(".md"));
-  it("has one file per schema", () => expect(files.map((f) => f.replace(".md", "")).sort()).toEqual(Object.keys(CREATIVE_SCHEMAS).sort()));
+  // A prompt that answers in plain words says "schema: text" and has nothing to check its answer against
+  const answersInWords = (f: string) => /^schema: text$/m.test(readFileSync(join(dir, f), "utf8"));
+  it("has one file per schema", () => expect(files.filter((f) => !answersInWords(f)).map((f) => f.replace(".md", "")).sort()).toEqual(Object.keys(CREATIVE_SCHEMAS).sort()));
   it.each(files)("%s is well formed", (file) => {
     const text = readFileSync(join(dir, file), "utf8");
     const m = /^---\n([\s\S]*?)\n---\n# System\n([\s\S]+?)\n# Template\n([\s\S]+)$/.exec(text)!;
@@ -177,6 +179,16 @@ describe("edits", () => {
     expect(r).toMatchObject({ visualNote: null, preference: null, reply: "Done." });
     expect(copy.platforms.meta!.headline).toBe("Old");
   });
+  it("changes the words on a carousel's own cards, and only on cards it has", () => {
+    const cards = { ...copy, frames: [{ headline: "One", sub: null }, { headline: "Two", sub: "Second line" }] };
+    const r = adEditFromLlm({ changes: [{ path: "frames.0.headline", value: "First" }, { path: "frames.1.headline", value: "" }, { path: "frames.1.sub", value: "" }, { path: "frames.2.headline", value: "x" }, { path: "frames.0", value: "x" }, { path: "frames.length.headline", value: "x" }], visualNote: null, scriptNote: null, newClaims: [], preference: null, reply: "Done." }, { copy: cards, locks: [] });
+    expect(r.changed).toEqual([{ path: "frames.0.headline", before: "One", after: "First" }, { path: "frames.1.sub", before: "Second line", after: null }]);
+    expect(r.skipped.map((s) => s.path)).toEqual(["frames.2.headline", "frames.0", "frames.length.headline"]);
+    expect(r.copy.frames).toEqual([{ headline: "First", sub: null }, { headline: "Two", sub: null }]);
+    expect(cards.frames[0]!.headline).toBe("One");
+    expect(adEditFromLlm({ changes: [{ path: "frames.0.headline", value: "First" }], visualNote: null, scriptNote: null, newClaims: [], preference: null, reply: "" }, { copy: cards, locks: ["frames.0.headline"] }).changed).toEqual([]);
+    expect(adEditFromLlm({ changes: [{ path: "frames.0.headline", value: "First" }], visualNote: null, scriptNote: null, newClaims: [], preference: null, reply: "" }, { copy, locks: [] }).skipped).toEqual([{ path: "frames.0.headline", why: "unknown" }]);
+  });
   it("understands branch and wildcard locks", () => {
     expect(isLocked("platforms.meta.button", ["platforms.*.button"])).toBe(true);
     expect(isLocked("platforms.meta.body", ["platforms.*.button"])).toBe(false);
@@ -188,12 +200,12 @@ describe("edits", () => {
 describe("critic", () => {
   const good: CriticLlm = {
     seen: "A bike", visual: { problems: [{ what: "odd shadow", where: "left", severity: "minor" }], productIntact: true, brandColours: true, garbledText: false, believable: true },
-    details: ["10"], specificity: 12, swapTest: { pass: true, reason: "The 10 o'clock rule" }, cliches: [], claims: [{ claim: "Same day", supported: true, source: "F1" }, { claim: "Free check", supported: true, source: "brief" }], policyRisks: [{ platform: null, risk: "r", severity: "low" }], note: "",
+    specificity: 12, swapTest: { pass: true, reason: "The 10 o'clock rule" }, cliches: [], claims: [{ claim: "Same day", supported: true, source: "F1", kind: "product_detail" }, { claim: "Free check", supported: true, source: "brief", kind: "product_detail" }], policyRisks: [{ platform: null, risk: "r", severity: "low" }], note: "",
   };
   const check = (c: CriticLlm, banned: { match: string; scope: string }[] = []) => CriticVerdict.parse(criticFromLlm(c, { facts, banned, minSpecificity: 6 }));
   it("passes a good ad and clamps the score", () => expect(check(good)).toMatchObject({ pass: true, specificity: 10, claims: [{ factId: "11111111-1111-4111-8111-111111111111" }, { supported: true, factId: null }] }));
   it.each<[string, Partial<CriticLlm>]>([
-    ["a claim with a made-up source", { claims: [{ claim: "x", supported: true, source: "F9" }] }], ["a failed swap test", { swapTest: { pass: false, reason: "" } }], ["a low score", { specificity: 5 }], ["a cliche", { cliches: ["world class"] }],
+    ["a claim with a made-up source", { claims: [{ claim: "x", supported: true, source: "F9", kind: "product_detail" }] }], ["a failed swap test", { swapTest: { pass: false, reason: "" } }], ["a low score", { specificity: 5 }], ["a cliche", { cliches: ["world class"] }],
     ["a high policy risk", { policyRisks: [{ platform: "meta", risk: "x", severity: "high" }] }], ["a changed product", { visual: { ...good.visual!, productIntact: false } }], ["a picture nobody believes", { visual: { ...good.visual!, believable: false } }],
   ])("fails %s", (_name, change) => expect(check({ ...good, ...change }).pass).toBe(false));
   it("fails on the word filter's generic finds and leaves policy finds to the critic", () => {

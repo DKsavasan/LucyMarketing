@@ -9,6 +9,7 @@ export const EVENTS = {
   "brand/scan.requested": z.object({ ...ids, brandId: z.string().uuid(), url: z.string().url(), refresh: z.boolean().default(false) }),
   "brand/market.requested": z.object({ ...ids, brandId: z.string().uuid() }),
   "competitor/added": z.object({ ...ids, brandId: z.string().uuid(), competitorId: z.string().uuid() }),
+  "product/photos.requested": z.object({ ...ids, brandId: z.string().uuid(), productId: z.string().uuid(), campaignId: z.string().uuid().nullish() }),
   "campaign/plan.requested": z.object({ ...campaign }),
   "campaign/generate.requested": z.object({ ...campaign }),
   "ad/regenerate.requested": z.object({ ...campaign, adId: z.string().uuid(), instruction: z.string().nullish(), asNewVersion: z.boolean().default(false), hookOnly: z.boolean().default(false) }),

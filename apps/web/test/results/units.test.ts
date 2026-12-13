@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InsightDraft } from "@marketone/core";
+import { changesWords, placeWords } from "@/components/results/words.ts";
 import { parseResults, resultsHref } from "@/lib/results-params.ts";
 import { changeBudget } from "@/server/results/budget-math.ts";
 import { csvCell, csvName, csvStream } from "@/server/results/csv.ts";
@@ -79,6 +80,8 @@ describe("a broken pixel", () => {
     expect(silentHours([...good, hour(24, 20, 0)])).toBeNull();
     expect(silentHours([...good, ...Array.from({ length: 12 }, (_, n) => hour(24 + n, 0, 0))])).toBeNull();
     expect(silentHours(Array.from({ length: 24 }, (_, n) => hour(n, 20, 0)))).toBeNull();
+    // One sale after two clicks is luck, not a rate to measure the next days against
+    expect(silentHours([hour(0, 2, 1), ...Array.from({ length: 23 }, (_, n) => hour(n + 1, 2, 0))])).toBeNull();
   });
 });
 
@@ -99,6 +102,19 @@ describe("small helpers", () => {
     expect(narrowTargeting(t, { age: "65+" })).toMatchObject({ ageMin: 65, ageMax: 65 });
     expect(narrowTargeting(t, { gender: "unknown" })).toBeNull();
     expect(narrowTargeting(t, { placement: "feed" })).toBeNull();
+  });
+  it("does not count a change that was taken back", () => {
+    const list = (...statuses: ("applied" | "undone")[]) => statuses.map((status) => ({ status }));
+    expect(changesWords(list("applied"))).toBe("1 change made lately");
+    expect(changesWords(list("applied", "undone", "applied"))).toBe("2 changes made lately");
+    expect(changesWords(list("undone"))).toBe("1 change undone");
+  });
+  it("only calls buyers real when the results are", () => {
+    const say = (source: "demo" | "live", said: number | null, came: number | null, state: "good" | "early" = "good") => Object.values(placeWords({ judge: said === null ? null : { score: 4.1, rank: said }, real: { rank: came, of: 5, costPerResult: 27 } } as never, { source, verdict: { state } } as never)).join(" ");
+    const cases = [[2, 1], [1, 1], [1, null], [null, null], [1, 1, "early"]] as const;
+    for (const [said, came, state] of cases) { expect(say("demo", said, came, state)).not.toMatch(/real/i); expect(say("demo", said, came, state)).toMatch(/simulat/i); expect(say("live", said, came, state)).not.toMatch(/simulat/i); }
+    expect(say("demo", 2, 1)).toBe("The panel put it 2nd of 5. Simulated buyers put it 1st. Simulated buyers 5");
+    expect(say("live", 2, 1)).toBe("The panel put it 2nd of 5. Real buyers put it 1st. Real buyers 5");
   });
   it("never shows an attribution setting it cannot put into words", () => { expect(attributionText(null)).toBeNull(); });
 });

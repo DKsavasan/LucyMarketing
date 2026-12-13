@@ -5,11 +5,15 @@ import { send } from "@/inngest/client.ts";
 import type { WorkspaceAccess } from "@/server/contract.ts";
 import { UserError } from "@/server/errors.ts";
 import { integrationsFor } from "@/server/integrations.ts";
+import { notTwice } from "@/server/limits.ts";
+import { progress } from "@/server/progress.ts";
+import { mustBeOpenToday } from "@/server/spending.ts";
 import { assetPlan } from "./aspects.ts";
 
 import { forgetContext, loadContext, type GenContext, type GenDeps } from "./context.ts";
 import { copyOf, nameFor, type SavedCopy } from "./copy.ts";
-import { recordEdits, valueAt } from "./edit.ts";
+import { recordEdits } from "./edit.ts";
+import { valueAt } from "./value.ts";
 import { rejoinFilm } from "./film.ts";
 import { applyLimits, buttonsFor } from "./limits.ts";
 import { adConcept } from "./look.ts";
@@ -17,7 +21,11 @@ import { recordLineage, asJson } from "./record.ts";
 import { composeImages } from "./render.ts";
 import { adIdOf, createAds } from "./select.ts";
 import { budgetOf, capNotice } from "./spend.ts";
-import { familyVersion, isOnPlatform, newVersion } from "./versions.ts";
+import { isStalled } from "./stalled.ts";
+import { settleScore, shownNow } from "./tested.ts";
+import { batchKey } from "./batch.ts";
+import { wantsPhoto } from "./photos.ts";
+import { familyVersion, hasStandIn, isOnPlatform, newVersion } from "./versions.ts";
 
 export type Who = Pick<WorkspaceAccess, "workspace" | "user"> & { db: Db };
 
@@ -153,6 +161,7 @@ export async function editField(deps: GenDeps, who: Who, i: { adId: string; fiel
   }
   if (saved === before) return { adId: ad.id, value: saved, film: false };
 
+  const shown = await shownNow(deps.db, ad.id);
   // An ad that is running keeps running as it was; the change goes into a new version to approve
   if (await isOnPlatform(deps, ad.id)) {
     const id = await newVersion(deps, ad, { key: i.key, version: (await familyVersion(deps, ad)) + 1, why: `A new version of "${ad.name}" with your change.` });
@@ -163,6 +172,7 @@ export async function editField(deps: GenDeps, who: Who, i: { adId: string; fiel
   const drawn = root !== "platforms" || ad.id !== i.adId;
   if (drawn && ad.format !== "text" && ad.visual_spec) await composeImages(deps, ctx, ad.id, assetPlan(ctx, (await adConcept(deps, ad.id)).concept.format));
   await recordEdits(deps, ctx, ad.id, { key: i.key, instruction: null, by: who.user.id, changes: [{ path: i.field, before, after: saved }] });
+  if (ad.id === i.adId) await settleScore(deps.db, ad.id, shown);
   return { adId: ad.id, value: saved, film: ad.format === "video" && (root === "overlay" || ad.id !== i.adId) };
 }
 /** The slow part of a text change on a video: the end card and captions are joined to the same shots again. */
@@ -181,13 +191,14 @@ export async function setLocks(who: Who, i: { adId: string; locks: string[] }): 
 
 /** Stops before anything is started that the limits would end halfway. */
 async function roomToSpend(ctx: GenContext): Promise<void> {
+  await mustBeOpenToday();
   const b = await budgetOf(ctx);
   if (b.left <= 0.05) throw new UserError(capNotice(b.cap));
 }
 
 /** Hands an ad to the background job. Returns the key that its progress lines carry. */
-export async function askRedo(who: Pick<Who, "workspace">, ad: Row<"ads">, o: { instruction?: string | null; hookOnly?: boolean; asNewVersion?: boolean }): Promise<{ key: string }> {
-  const key = crypto.randomUUID();
+export async function askRedo(who: Pick<Who, "workspace">, ad: Row<"ads">, o: { instruction?: string | null; hookOnly?: boolean; asNewVersion?: boolean; /** Several ads asked for in one go. */ batch?: string }): Promise<{ key: string }> {
+  const key = o.batch ? batchKey(o.batch, ad.id) : crypto.randomUUID();
   await send("ad/regenerate.requested", { workspaceId: who.workspace.id, campaignId: ad.campaign_id, adId: ad.id, instruction: o.instruction ?? null, hookOnly: o.hookOnly ?? false, asNewVersion: o.asNewVersion ?? false }, { id: key });
   return { key };
 }
@@ -195,6 +206,7 @@ export async function requestRedo(deps: GenDeps, who: Who, i: { adId: string; in
   const ad = await adIn(who, i.adId);
   notBusy(ad);
   await roomToSpend(await loadContext(deps, ad.campaign_id));
+  await notTwice(`redo:${ad.id}`, [i.instruction ?? null, i.hookOnly ?? false, i.asNewVersion ?? false]);
   if (!ad.copy) ok(await who.db.from("ads").update({ status: "generating", error: null }).eq("id", ad.id));
   return { ...(await askRedo(who, ad, i)), newVersion: i.asNewVersion === true || (await isOnPlatform(deps, ad.id)) };
 }
@@ -203,6 +215,7 @@ export async function requestVariants(deps: GenDeps, who: Who, i: { adId: string
   const ad = await adIn(who, i.adId);
   notBusy(ad); hasText(ad);
   await roomToSpend(await loadContext(deps, ad.campaign_id));
+  await notTwice(`variants:${ad.id}`, [i.count, i.instruction]);
   const key = crypto.randomUUID();
   await send("ad/variants.requested", { workspaceId: who.workspace.id, campaignId: ad.campaign_id, adId: ad.id, count: i.count, instruction: i.instruction }, { id: key });
   return { key };
@@ -211,19 +224,32 @@ export async function requestVariants(deps: GenDeps, who: Who, i: { adId: string
 /** Tries again for every ad that was finished with the brand's own photo, a first draft or a still picture. */
 export async function retryImages(deps: GenDeps, who: Who, campaignId: string): Promise<{ ads: number }> {
   const campaign = await campaignIn(who, campaignId);
-  await roomToSpend(await loadContext(deps, campaign.id));
+  forgetContext(campaign.id);
+  const ctx = await loadContext(deps, campaign.id);
+  await roomToSpend(ctx);
   const ads = ok(await who.db.from("ads").select("*").eq("campaign_id", campaign.id).in("status", ["ready", "approved", "runner_up"]).not("error", "is", null)) ?? [];
   const open: Row<"ads">[] = [];
-  for (const ad of ads) if (!(await isOnPlatform(deps, ad.id))) open.push(ad);
-  if (!open.length) throw new UserError("Every ad already has its own pictures.");
-  await Promise.all(open.map((ad) => askRedo(who, ad, {})));
+  for (const ad of ads) {
+    const waiting = await hasStandIn(deps, ctx, ad);
+    // Any other note is about the words or a detail to look at, and those stay as they are
+    if ((waiting.pictures || waiting.film) && !(await isOnPlatform(deps, ad.id))) open.push(ad);
+  }
+  if (!open.length) throw new UserError(ads.some((a) => wantsPhoto(a.error)) ? "Add a photo first, then try the pictures again." : "Every ad already has its own pictures.");
+  await notTwice(`pictures:${campaign.id}`);
+  const batch = crypto.randomUUID();
+  await Promise.all(open.map(async (ad) => {
+    const { key } = await askRedo(who, ad, { batch });
+    await progress({ workspaceId: who.workspace.id, subject: { type: "ad", id: ad.id }, step: "edit", label: "Trying the pictures again", detail: { key } });
+  }));
   return { ads: open.length };
 }
 
 /** Picks up a campaign where some or all ads are missing. Ads that are finished stay as they are. */
 export async function makeMissing(deps: GenDeps, who: Who, campaignId: string): Promise<null> {
   const campaign = await campaignIn(who, campaignId);
-  if (!["review", "failed"].includes(campaign.status) || !campaign.plan) throw new UserError(campaign.status === "generating" ? "Your ads are already being made." : "Ads for this campaign cannot be made right now.");
+  // A campaign that says it is being made while nothing happens any more can be started again as well; the new job takes the old one's place
+  const stuck = campaign.status === "generating" && (await isStalled(deps.db, campaign, who.workspace));
+  if (!(stuck || ["review", "failed"].includes(campaign.status)) || !campaign.plan) throw new UserError(campaign.status === "generating" ? "Your ads are already being made." : "Ads for this campaign cannot be made right now.");
   forgetContext(campaign.id);
   await roomToSpend(await loadContext(deps, campaign.id));
   const saved = must(await who.db.from("campaigns").update({ status: "generating", error: null }).eq("id", campaign.id).select("updated_at").single());

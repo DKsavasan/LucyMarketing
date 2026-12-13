@@ -2,6 +2,7 @@ import "server-only";
 import { conceptSheet, copyFromLlm, CopyLlm, hooksFromLlm, HookRewriteLlm, isLocked, pickShortened, ShortenLlm, type AdCopy, type Platform, type VisualSpec } from "@marketone/core";
 import { must, ok, type Row } from "@marketone/core/db";
 import { groupOf, type GenContext, type GenDeps } from "./context.ts";
+import { cleanCopy, withoutLabels } from "./labels.ts";
 import { applyLimits, cutToFit, type TooLong } from "./limits.ts";
 import { adConcept, callCtx, describeLook, pictureCount, testOf, type PromptUse } from "./look.ts";
 import * as m from "./material.ts";
@@ -29,25 +30,27 @@ export async function writeCopy(deps: GenDeps, ctx: GenContext, adId: string, o:
       mustMention: ctx.brand.settings.mustMention.join("; ") || "None.", testWords: m.testText(await testOf(deps, conceptId)), previous: o.note && ad.copy ? JSON.stringify(ad.copy) : "None.", note: o.note ?? "None.",
     },
   });
-  const result = copyFromLlm(r.object, { platforms, facts: shared.facts, brandName: ctx.brand.card.name, displayUrl: displayUrl(ctx) });
+  const raw = copyFromLlm(r.object, { platforms, facts: shared.facts, brandName: ctx.brand.card.name, displayUrl: displayUrl(ctx) });
+  const { frames: cards = [], ...words } = cleanCopy({ ...raw.copy, frames: raw.frames }), result = { ...raw, copy: words as AdCopy, frames: cards };
   const first = Object.values(result.copy.platforms)[0];
   // A platform the model left out borrows the closest text, which the limits below then fit
   for (const p of result.missing) result.copy.platforms[p] = first ? { ...first } : { headline: concept.hook, body: concept.offer, button: concept.button, brandName: ctx.brand.card.name, displayUrl: displayUrl(ctx) };
   if (!result.copy.overlay.headline) result.copy.overlay.headline = concept.hook;
-  const fitted = await fitCopy(deps, ctx, adId, keepLocked(result.copy, ad.copy ? copyOf(ad) : null, ad.locks));
-  const saved: SavedCopy = { ...fitted.copy, ...(ad.format === "carousel" ? { frames: result.frames } : {}) };
+  const next = keepLocked({ ...result.copy, ...(ad.format === "carousel" ? { frames: result.frames } : {}) }, ad.copy ? copyOf(ad) : null, ad.locks);
+  const fitted = await fitCopy(deps, ctx, adId, next), saved = withFrames(fitted.copy, next);
   ok(await deps.db.from("ads").update({ copy: asJson(saved), name: nameFor(saved.overlay.headline), fact_ids: [...new Set([...concept.factIds, ...result.factIds])] }).eq("id", adId));
   return [r.promptVersion, ...(fitted.version ? [fitted.version] : [])];
 }
 
 /** Whatever the owner locked keeps its exact words through every rewrite. */
-export function keepLocked(next: AdCopy, before: AdCopy | null, locks: readonly string[]): AdCopy {
+export function keepLocked(next: SavedCopy, before: SavedCopy | null, locks: readonly string[]): SavedCopy {
   if (!before || !locks.length) return next;
   const out = structuredClone(next);
   const hold = (path: string, to: object | undefined, from: object | undefined) => {
     if (to && from) for (const key of Object.keys({ ...from, ...to })) if (isLocked(`${path}.${key}`, locks)) (to as Record<string, unknown>)[key] = (from as Record<string, unknown>)[key] ?? null;
   };
   hold("overlay", out.overlay, before.overlay);
+  out.frames?.forEach((frame, i) => hold(`frames.${i}`, frame, before.frames?.[i]));
   for (const p of Object.keys(out.platforms) as Platform[]) hold(`platforms.${p}`, out.platforms[p], before.platforms[p]);
   return out;
 }
@@ -75,7 +78,7 @@ export async function writeHooks(deps: GenDeps, ctx: GenContext, adId: string, o
   const { ad, groupId, concept } = await adConcept(deps, adId);
   const group = groupOf(ctx, groupId);
   const shared = m.shared(ctx);
-  const used = (ok(await deps.db.from("ads").select("copy").eq("group_id", groupId).not("copy", "is", null).limit(30)) ?? []).map((x) => copyOf(x).overlay.headline);
+  const used = (ok(await deps.db.from("ads").select("copy").eq("group_id", groupId).not("copy", "is", null).limit(30)) ?? []).map((x) => openingOf(copyOf(x)).before);
   const r = await deps.ai.llm.object({
     task: "copy", promptKey: "hook_rewrite", schema: HookRewriteLlm, schemaName: "HookRewriteLlm", cacheable: shared.cacheable, ctx: callCtx(ctx, adId),
     vars: {
@@ -83,17 +86,21 @@ export async function writeHooks(deps: GenDeps, ctx: GenContext, adId: string, o
       audience: m.audienceText(group), phrases: m.phrasesFor(ctx, group).text, platforms: m.platformText(ctx, concept.format), banned: m.bannedText(ctx),
     },
   });
-  const hooks = hooksFromLlm(r.object, shared.facts).slice(0, o.count);
+  const hooks = hooksFromLlm(r.object, shared.facts).slice(0, o.count).map((h) => ({ ...h, hook: withoutLabels(h.hook), overlay: withoutLabels(h.overlay) }));
   if (!hooks.length) throw new Error("No new opening came back");
   return { hooks, version: r.promptVersion };
 }
 
-/** Puts a new opening on the picture and at the top of each platform's text. Locked fields keep their words. */
-export async function useHook(deps: GenDeps, ctx: GenContext, adId: string, hook: NewHook, locked: (path: string) => boolean): Promise<{ before: string; after: string }> {
+/** The first words people see on the picture. A carousel opens on its first card; its overlay is the offer on the last one. */
+export const openingOf = (copy: SavedCopy): { path: string; before: string } => (copy.frames?.[0] ? { path: "frames.0.headline", before: copy.frames[0].headline } : { path: "overlay.headline", before: copy.overlay.headline });
+
+/** Puts a new opening on the picture and at the top of each platform's text. Locked fields keep their words. Returns null when the opening on the picture stayed. */
+export async function useHook(deps: GenDeps, ctx: GenContext, adId: string, hook: NewHook, locked: (path: string) => boolean): Promise<{ path: string; before: string; after: string } | null> {
   const ad = must(await deps.db.from("ads").select("*").eq("id", adId).single());
   const copy = copyOf(ad);
   const next = structuredClone(copy);
-  if (!locked("overlay.headline")) next.overlay.headline = hook.overlay || hook.hook;
+  const { path, before } = openingOf(copy), after = hook.overlay || hook.hook, changes = !locked(path) && before !== after;
+  if (changes) (next.frames?.[0] ?? next.overlay).headline = after;
   for (const p of Object.keys(next.platforms) as Platform[]) {
     const t = next.platforms[p];
     if (!t) continue;
@@ -102,8 +109,8 @@ export async function useHook(deps: GenDeps, ctx: GenContext, adId: string, hook
     else if (!locked(`platforms.${p}.body`)) t.body = replaceOpening(t.body, hook.hook);
   }
   const fitted = await fitCopy(deps, ctx, adId, next);
-  ok(await deps.db.from("ads").update({ copy: asJson(withFrames(fitted.copy, copy)), fact_ids: [...new Set([...ad.fact_ids, ...hook.factIds])], name: nameFor(fitted.copy.overlay.headline) }).eq("id", adId));
-  return { before: copy.overlay.headline, after: fitted.copy.overlay.headline };
+  ok(await deps.db.from("ads").update({ copy: asJson(withFrames(fitted.copy, next)), fact_ids: [...new Set([...ad.fact_ids, ...hook.factIds])], ...(changes ? { name: nameFor(after) } : {}) }).eq("id", adId));
+  return changes ? { path, before, after } : null;
 }
 const opensWithTitle = (ctx: GenContext, p: Platform) => { const style = ctx.platformRows.find((r) => r.key === p)?.feed_style; return style === "thread" || style === "story"; };
 export function replaceOpening(body: string, hook: string): string {

@@ -3,7 +3,7 @@ import { PLATFORM_NAMES, PlatformMark, type LineupFrame } from "@marketone/ui";
 import type { AspectRatio, Platform } from "@marketone/core";
 import { BikeScene, BrunchScene, ClimbScene, PotteryScene, type SceneProps } from "./scenes.tsx";
 
-/** Invented businesses. Each shows one sentence and the five ads it becomes, with words written the way each platform talks. */
+/** Invented people who work for themselves. Each shows one sentence and the five ads it becomes, with words written the way each platform talks. */
 export interface Example {
   key: string; business: string; kind: string; handle: string; color: string; idea: string;
   type: CSSProperties; Scene: (p: SceneProps) => ReactNode; views: Record<Platform, string>;
@@ -12,32 +12,32 @@ export interface Example {
 
 export const EXAMPLES: Example[] = [
   {
-    key: "brunch", business: "Morrow", kind: "a café in Brighton", handle: "morrowcafe", color: "#E0492A", idea: "Fill our Saturday brunch tables", Scene: BrunchScene,
-    type: { fontWeight: 800, fontStretch: "125%", letterSpacing: "-0.045em", lineHeight: 0.92 },
-    views: { tiktok: "250 130 610 1080", meta: "190 210 860 688", reddit: "300 330 560 330", x: "40 180 1140 640", snapchat: "640 60 560 1000" },
-    tiktok: ["you, at 11am,", "without a booking"], meta: { headline: "Saturday is for eggs.", button: "Book a table", ink: "#fff8ee", size: "13.4cqw", at: "top", panel: "#E0492A" },
-    reddit: "We keep ten tables free for walk-ins every Saturday. Here is when to come.", x: "Brunch from 9. Come hungry.", snapchat: { line: "brunch for two?", button: "Grab a table" },
-  },
-  {
-    key: "pottery", business: "Kiln Street", kind: "a pottery studio", handle: "kilnstreet", color: "#2549B4", idea: "Sell out our Thursday pottery class", Scene: PotteryScene,
+    key: "pottery", business: "Kiln Street", kind: "a potter who teaches on Thursdays", handle: "kilnstreet", color: "#2549B4", idea: "Fill my Thursday pottery class", Scene: PotteryScene,
     type: { fontFamily: 'Georgia, "Iowan Old Style", "Times New Roman", serif', fontWeight: 400, letterSpacing: "-0.025em", lineHeight: 1 },
     views: { tiktok: "230 20 520 930", meta: "180 200 900 720", reddit: "560 520 620 366", x: "20 270 1180 664", snapchat: "640 180 420 760" },
     tiktok: ["my first vase", "vs my teacher's vase"], meta: { headline: "Make your own mug.", button: "Reserve a wheel", ink: "#f3ecdf", size: "15cqw", at: "top", panel: "#2549B4" },
-    reddit: "Never touched clay? Half of our Thursday class hadn't either. Ask us anything.", x: "Two hours. One wheel. Your bowl.", snapchat: { line: "date night, with clay", button: "See Thursdays" },
+    reddit: "Never touched clay? Half of my Thursday class hadn't either. Ask me anything.", x: "Two hours. One wheel. Your bowl.", snapchat: { line: "date night, with clay", button: "See Thursdays" },
   },
   {
-    key: "climb", business: "Boulder Hall", kind: "a climbing gym", handle: "boulderhall", color: "#5733CF", idea: "Get students climbing on weeknights", Scene: ClimbScene,
+    key: "brunch", business: "Jo's Mornings", kind: "a recipe creator", handle: "josmornings", color: "#E0492A", idea: "Sell my breakfast recipe book", Scene: BrunchScene,
+    type: { fontWeight: 800, fontStretch: "125%", letterSpacing: "-0.045em", lineHeight: 0.92 },
+    views: { tiktok: "250 130 610 1080", meta: "190 210 860 688", reddit: "300 330 560 330", x: "40 180 1140 640", snapchat: "640 60 560 1000" },
+    tiktok: ["ten minutes,", "one pan, done"], meta: { headline: "Breakfast, sorted.", button: "Get the book", ink: "#fff8ee", size: "13.4cqw", at: "top", panel: "#E0492A" },
+    reddit: "I cooked eggs forty ways so you don't have to. Here are the six worth it.", x: "Thirty breakfasts. Ten minutes each.", snapchat: { line: "cereal again?", button: "See the book" },
+  },
+  {
+    key: "climb", business: "Climb with Ash", kind: "a climbing coach", handle: "climbwithash", color: "#5733CF", idea: "Get beginners into my climbing group", Scene: ClimbScene,
     type: { fontWeight: 900, fontStretch: "62%", letterSpacing: "-0.02em", lineHeight: 0.86 },
     views: { tiktok: "230 70 630 1120", meta: "220 60 850 1062", reddit: "330 180 640 378", x: "30 180 1140 641", snapchat: "300 120 580 1030" },
-    tiktok: ["day 1: fell 14 times", "day 9: sent it"], tiktokAt: "59cqh", meta: { headline: "Fall off something tonight.", button: "Get a student pass", ink: "#ffffff", size: "20cqw", at: "bottom" },
-    reddit: "No partner, no ropes, shoes included. What beginners get wrong in week one.", x: "Student nights, Mon to Thu.", snapchat: { line: "library shut? we're not", button: "Student nights" },
+    tiktok: ["day 1: fell 14 times", "day 9: sent it"], tiktokAt: "59cqh", meta: { headline: "Fall off something tonight.", button: "Join a session", ink: "#ffffff", size: "20cqw", at: "bottom" },
+    reddit: "No partner, no ropes, shoes included. What beginners get wrong in week one.", x: "Beginners, Mon to Thu evenings.", snapchat: { line: "your first wall?", button: "Pick an evening" },
   },
   {
-    key: "bike", business: "Truewheel", kind: "a bike workshop", handle: "truewheel", color: "#0E8A66", idea: "Book spring bike services early", Scene: BikeScene,
+    key: "bike", business: "Truewheel", kind: "someone who fixes bikes at home", handle: "truewheel", color: "#0E8A66", idea: "Get bookings for my bike repairs", Scene: BikeScene,
     type: { fontWeight: 720, fontStretch: "100%", letterSpacing: "-0.05em", lineHeight: 0.93 },
     views: { tiktok: "280 80 600 1066", meta: "120 110 840 1050", reddit: "330 380 640 378", x: "100 230 1080 608", snapchat: "480 60 620 1100" },
     tiktok: ["that clicking noise?", "it's this"], meta: { headline: "Ready before the first warm day.", button: "Book a service", ink: "#ffffff", size: "13.4cqw", at: "bottom" },
-    reddit: "What we check in a spring service, and the two things you can do yourself.", x: "In by ten, riding home by five.", snapchat: { line: "your bike misses you", button: "Pick a day" },
+    reddit: "What I check in a spring service, and the two things you can do yourself.", x: "In by ten, riding home by five.", snapchat: { line: "your bike misses you", button: "Pick a day" },
   },
 ];
 

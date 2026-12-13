@@ -3,10 +3,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CaretDownIcon } from "@phosphor-icons/react/dist/ssr/CaretDown";
-import { Button, cn, money, toast } from "@marketone/ui";
+import { Button, cn, DayRange, money, toast } from "@marketone/ui";
 import { requestDigest } from "@/server/learning/actions.ts";
 import type { DigestCard } from "@/server/learning/loaders.ts";
-import { shortDay } from "./words.ts";
 
 const stamp = (list: DigestCard[]) => JSON.stringify(list.map((d) => [d.id, d.verdict, d.period.until]));
 
@@ -45,7 +44,7 @@ function Week({ digest: d, open: first }: { digest: DigestCard; open: boolean })
     <div className="border-t border-line">
       <h3>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-center gap-4 py-4 text-left">
-          <span className="type-note w-28 shrink-0 text-ink-2 max-sm:w-20">{shortDay(d.period.since)} to {shortDay(d.period.until)}</span>
+          <span className="type-note w-28 shrink-0 text-ink-2 max-sm:w-20"><DayRange from={d.period.since} to={d.period.until} /></span>
           <span className={cn("min-w-0 flex-1 font-[600]", !open && "truncate")}>{d.subject}</span>
           <CaretDownIcon aria-hidden className={cn("shrink-0 text-ink-2 transition-transform duration-220", open && "rotate-180")} />
         </button>

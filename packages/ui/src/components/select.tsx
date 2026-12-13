@@ -50,7 +50,7 @@ export function Select<V extends string = string>({ options, value, onChange, pl
   const { required: _required, ...field } = useFieldProps({ id });
   const current = options.find((o) => o.value === value);
   return (
-    <S.Root value={value ?? ""} onValueChange={(v) => onChange(v as V)} disabled={disabled} name={name}>
+    <S.Root value={current?.value ?? ""} onValueChange={(v) => onChange(v as V)} disabled={disabled} name={name}>
       <S.Trigger
         {...field}
         aria-label={ariaLabel}

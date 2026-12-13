@@ -38,7 +38,7 @@ export function Photos({ view, limit = 10 }: { view: BrandView; limit?: number }
         {canEdit && <li><button type="button" disabled={busy > 0} onClick={() => file.current?.click()} className={cn("flex h-[104px] w-24 flex-col items-center justify-center gap-1.5 rounded-media text-ink-2 shadow-[inset_0_0_0_1.5px_var(--line-strong)] hover:text-ink hover:shadow-[inset_0_0_0_1.5px_var(--edge)] md:h-[124px]", busy > 0 && "animate-breathe")}><PlusIcon className="size-5" /><span className="type-label text-center">{busy ? `Adding ${busy}` : "Add photos"}</span></button></li>}
         {!canEdit && shown.length === 0 && <li className="text-ink-3">No photos yet</li>}
       </ul>
-      {view.photos.length === 0 && canEdit && <p className="mt-2.5 text-ink-2">We found no photos on your website we could use. Ads look most like you with your own.</p>}
+      {view.photos.length === 0 && canEdit && <p className="mt-2.5 text-ink-2">{view.described ? "No photos yet." : "We found no photos on your website we could use."} Ads look most like you with your own.</p>}
       {view.photos.length > limit && <Button size="sm" variant="ghost" className="-ml-1 mt-1.5" onClick={() => setAll(!all)}>{all ? "Show fewer" : `Show all ${view.photos.length}`}</Button>}
       <input ref={file} type="file" multiple hidden accept="image/png,image/jpeg,image/webp" onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void add(f); }} />
       {open && <PhotoDialog photo={open} view={view} onClose={() => setOpen(null)} />}

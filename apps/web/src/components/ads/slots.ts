@@ -16,12 +16,12 @@ export function slotsOf(group: GalleryGroup, audience: Audience): Slot[] {
     return { id, words: ad.headline, format: ad.format, ad, reaction: reactions[idea ?? ""] ?? reactions[ad.id] ?? null, dropped: ad.status === "failed" };
   });
   const picked = isPicked(group);
-  const ideas = group.ideas.filter((i) => i.status !== "rejected").map((i): Slot => ({ id: i.id, words: i.hook, format: i.format, ad: null, reaction: reactions[i.id] ?? null, dropped: picked }));
+  const ideas = group.ideas.filter((i) => i.status !== "rejected").map((i): Slot => ({ id: i.id, words: i.hook, format: i.format, ad: null, reaction: reactions[i.id] ?? null, dropped: picked && i.status !== "selected" }));
   return [...made, ...ideas].sort((a, b) => (order[a.id] ?? 999) - (order[b.id] ?? 999));
 }
 
-/** Once ideas are kept back, the choice of what to make has been taken. */
-export const isPicked = (group: GalleryGroup): boolean => group.ideas.some((i) => i.status === "runner_up" || i.status === "selected");
+/** The choice of what to make has been taken once no idea is waiting for it. One picture may be started before that. */
+export const isPicked = (group: GalleryGroup): boolean => group.ideas.some((i) => i.status === "runner_up" || i.status === "selected") || (group.inProgress.length > 1 && !group.ideas.some((i) => i.status === "candidate"));
 const isDrawn = (ad: AdCard): boolean => ad.format === "text" ? ad.copy !== null : ad.media.length > 0 && !ad.media.every((m) => m.isDraft);
 
 export function phaseOf(group: GalleryGroup): Phase {

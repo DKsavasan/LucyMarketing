@@ -94,6 +94,14 @@ export const OfferExtract = z.object({
 });
 export type OfferExtract = z.infer<typeof OfferExtract>;
 
+export const ProductPhotoCheck = z.object({
+  pictures: z.array(z.object({
+    number: z.number().describe("The number of the picture, counted from 1 in the order given"),
+    verdict: z.enum(["pass", "other_product", "no_product", "graphic"]).describe("pass: a photo that shows this product, in any colour, from any side, worn or in use. other_product: the main thing in it is something else. no_product: only people, a place or food made with it. graphic: a size chart, comparison, badge, logo or a picture made mostly of writing"),
+  })).describe("One entry for every picture"),
+});
+export type ProductPhotoCheck = z.infer<typeof ProductPhotoCheck>;
+
 export const FactsExtract = z.object({
   facts: z.array(z.object({
     sourceUrl: text("The page this came from, copied exactly"),

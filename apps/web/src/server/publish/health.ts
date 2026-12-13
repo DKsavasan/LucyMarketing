@@ -9,22 +9,24 @@ import { notify } from "@/server/notify.ts";
 import { cached } from "@/server/reference.ts";
 import { reportError } from "@/server/report.ts";
 import { pixelSilence } from "@/server/results/silence.ts";
-import { settlePlatform, syncPlatform } from "./follow.ts";
+import { settleCampaign, settlePlatform, syncPlatform } from "./follow.ts";
 import { platformRows } from "./launch.ts";
 import { prepareOffers } from "./rejection.ts";
 import { platformWord } from "./words.ts";
 
 const asObject = (v: unknown): Record<string, Json> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, Json>) : {});
 
+/** A platform can still change its mind about the ads of a campaign that failed. */
+const WATCHED = ["publishing", "live", "failed"];
 /** Workspaces with something on a platform that can still change. */
 export async function watchedWorkspaces(): Promise<string[]> {
-  const rows = must(await serviceDb().from("campaign_platforms").select("workspace_id, campaigns!inner (is_history)").in("status", ["in_review", "live"]).eq("campaigns.is_history", false));
+  const rows = must(await serviceDb().from("campaign_platforms").select("workspace_id, campaigns!inner (status, is_history)").in("status", ["in_review", "live", "failed"]).in("campaigns.status", WATCHED).eq("campaigns.is_history", false));
   return [...new Set(rows.map((r) => r.workspace_id))];
 }
 
 /** Where every live object of a workspace stands, campaign by campaign. One platform not answering never stops the rest. */
 export async function syncWorkspace(workspaceId: string): Promise<{ checked: number; changed: number }> {
-  const rows = must(await serviceDb().from("campaign_platforms").select("campaign_id, platform, campaigns!inner (status, is_history)").eq("workspace_id", workspaceId).in("status", ["in_review", "live", "failed"]).in("campaigns.status", ["publishing", "live"]).eq("campaigns.is_history", false));
+  const rows = must(await serviceDb().from("campaign_platforms").select("campaign_id, platform, campaigns!inner (status, is_history)").eq("workspace_id", workspaceId).in("status", ["in_review", "live", "failed"]).in("campaigns.status", WATCHED).eq("campaigns.is_history", false));
   let changed = 0;
   for (const platform of new Set(rows.map((r) => r.platform as Platform))) {
     for (const { campaign_id } of rows.filter((r) => r.platform === platform)) {
@@ -35,6 +37,7 @@ export async function syncWorkspace(workspaceId: string): Promise<{ checked: num
       } catch (e) { reportError(e, `status sync ${platform}`, { campaignId: campaign_id }); }
     }
   }
+  for (const id of new Set(rows.map((r) => r.campaign_id))) await settleCampaign(workspaceId, id).catch((e: unknown) => reportError(e, "status sync campaign", { campaignId: id }));
   return { checked: rows.length, changed };
 }
 

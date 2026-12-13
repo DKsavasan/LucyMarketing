@@ -8,6 +8,7 @@ import { reviewBudgets } from "@/server/results/budget.ts";
 import { refreshInsights } from "@/server/results/insights.ts";
 import { afterPull, finaliseDays, planPull, pullMetrics, runPull, type PullKind } from "@/server/results/pull.ts";
 import { closeEndedCampaigns } from "@/server/results/status.ts";
+import { isLive, LIVE_REASON } from "./guard.ts";
 import { scoreOutcomes } from "./learning.ts";
 import { demoSettings } from "./settings.ts";
 import { demoDb, demoRpc, type ClockRun } from "./tables.ts";
@@ -25,8 +26,12 @@ const dayOf = (run: ClockRun): number => Math.min(run.days, Math.ceil(run.tick /
 export const clockNote = (workspaceId: string, label: string, status: "running" | "done" | "failed" | "info" = "running", detail: { day?: number; days?: number } = {}) =>
   progress({ workspaceId, subject: { type: "demo", id: workspaceId }, step: "clock", label, status, detail });
 
-/** Claims the clock for one run. Null when another run is playing. */
+/** A real account can be connected while days are waiting to play. Its campaigns live in real time. */
+const onlySamples = async (workspaceId: string): Promise<boolean> => !(await isLive(must(await serviceDb().from("workspaces").select("*").eq("id", workspaceId).single())));
+
+/** Claims the clock for one run. Null when another run is playing, or when the workspace has a real ad account. */
 export async function startClock(i: { workspaceId: string; runId: string; days: number; realSeconds: number; campaignId: string | null }): Promise<ClockRun | null> {
+  if (!(await onlySamples(i.workspaceId))) { await clockNote(i.workspaceId, LIVE_REASON, "failed", { days: i.days }); return null; }
   await demoSettings(i.workspaceId);
   return demoRpc(serviceDb(), "demo_clock_start", { p_workspace: i.workspaceId, p_run: i.runId, p_days: i.days, p_seconds: i.realSeconds, p_ticks: ticksFor(i.days), p_campaign: i.campaignId });
 }
@@ -34,10 +39,10 @@ export async function startClock(i: { workspaceId: string; runId: string; days: 
 export const stopClock = (workspaceId: string, status: "paused" | "done" | "failed", runId: string | null = null) => demoRpc(serviceDb(), "demo_clock_stop", { p_workspace: workspaceId, p_status: status, p_run: runId });
 
 /** Campaigns whose numbers can still move: running ones, and finished ones until the last late sale is in. */
-async function movingCampaigns(workspaceId: string, campaignId: string | null, now: Date): Promise<string[]> {
+export async function movingCampaigns(workspaceId: string, campaignId: string | null, now: Date): Promise<{ id: string; status: string }[]> {
   let q = serviceDb().from("campaigns").select("id, status, ended_at").eq("workspace_id", workspaceId).eq("is_history", false).not("launched_at", "is", null).in("status", ["live", "paused", "publishing", "ended"]).order("launched_at").limit(20);
   if (campaignId) q = q.eq("id", campaignId);
-  return must(await q).filter((c) => c.status !== "ended" || (c.ended_at !== null && now.getTime() - Date.parse(c.ended_at) < (LATE_DAYS + 1) * DAY)).map((c) => c.id);
+  return must(await q).filter((c) => c.status !== "ended" || (c.ended_at !== null && now.getTime() - Date.parse(c.ended_at) < (LATE_DAYS + 1) * DAY));
 }
 
 async function pull(workspaceId: string, campaignIds: string[], kinds: PullKind[], since: string, until: string): Promise<void> {
@@ -57,12 +62,13 @@ export interface Tick { now: string; day: number; nextInMs: number; last: boolea
  */
 export async function playTick(i: { workspaceId: string; runId: string; tick: number }): Promise<Tick | null> {
   const { workspaceId } = i;
+  if (!(await onlySamples(workspaceId))) { await stopClock(workspaceId, "failed", i.runId); await clockNote(workspaceId, LIVE_REASON, "failed"); return null; }
   const run = await demoRpc(serviceDb(), "demo_clock_tick", { p_workspace: workspaceId, p_run: i.runId, p_tick: i.tick });
   if (!run) return null;
   const now = new Date(run.now), day = dayOf(run), newDay = i.tick % TICKS_A_DAY === 0;
   await clockNote(workspaceId, `Day ${day} of ${run.days}`, "running", { day, days: run.days });
 
-  const campaignIds = await movingCampaigns(workspaceId, run.campaignId, now);
+  const campaignIds = (await movingCampaigns(workspaceId, run.campaignId, now)).map((c) => c.id);
   if (campaignIds.length) {
     const { timezone } = must(await serviceDb().from("workspaces").select("timezone").eq("id", workspaceId).single());
     const today = dateInZone(now, timezone);
@@ -93,7 +99,7 @@ async function after(workspaceId: string, jobs: (() => Promise<unknown>)[]): Pro
 export async function finishClock(workspaceId: string, campaignId: string | null): Promise<number> {
   const now = new Date(must(await serviceDb().rpc("demo_now", { p_workspace: workspaceId }))), until = now.toISOString().slice(0, 10);
   const campaigns = await movingCampaigns(workspaceId, campaignId, now);
-  for (const id of campaigns) {
+  for (const { id } of campaigns) {
     await Promise.all((["breakdown", "hourly"] as const).map((kind) => pullMetrics({ workspaceId, campaignId: id, kind, since: addDays(until, kind === "hourly" ? -2 : -7), until })));
     await pullMetrics({ workspaceId, campaignId: id, kind: "daily", since: addDays(until, -LATE_DAYS), until });
   }

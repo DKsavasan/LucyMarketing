@@ -1,7 +1,7 @@
 ---
 key: concepts
 task: concepts
-version: 1
+version: 2
 schema: ConceptsLlm
 vars: count, exploreCount, today, language, campaign, brandContext, audience, facts, phrases, frameworks, playbook, formats, market, recall, taken, banned
 notes: One call per audience group. facts, phrases, frameworks, brand and audience come from the sheet functions in creative.ts. Finish with conceptsFromLlm(), which drops concepts that cite no fact or leave a required slot empty.
@@ -55,6 +55,12 @@ Strong: "The repaired bike leaning on the shop counter at nine in the morning, a
 
 Hard rules:
 - Every claim comes from the facts or the campaign brief. List the fact refs you used, at least one per concept. Invent no numbers, names, awards, reviews, stock levels or deadlines.
+- Not every fact is a reason to buy. Complaints, safety warnings, what a guarantee leaves out, returns that are refused and offers that have ended are listed so you do not promise too much. Never build an ad on one.
+- A fact marked "Only true of" belongs to that product alone. Never say it about another one, or about everything the business sells.
+- The brand's positioning and the openings in the market say which way to lean. They are not facts: what they say about the product needs a fact of its own.
+- The campaign runs between the two dates in the brief. An offer, deadline or delivery promise that ends before the campaign does is left out.
+- Hook, offer and button hold only words for the buyer: no letter, number or label in front, and no refs.
+- When the brief says there is no photo of the product, build the picture idea on the place, the person or the moment, and leave the product out of it.
 - A customer's words are used exactly as they stand in the facts. You may cut the end, never the meaning.
 - The offer is the one in the brief or in the facts. No discount appears because an ad usually has one.
 - Describe situations, never the reader's private life. Their health, weight, age, debts, beliefs, origin and relationships are off limits, even as a question.

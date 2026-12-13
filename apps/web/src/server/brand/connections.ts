@@ -95,7 +95,7 @@ export function healthOf(row: Row<"ad_connections">, rules: RuleRow[], goal: str
     const field = r.field.replace("connection.", "") as ConnectionField;
     return fine ? [] : [{ key: r.ruleKey, severity: r.severity, message: r.message, question: r.question, fix: r.fix === "reconnect" ? "reconnect" : (FIELDS[field]?.fix ?? "other") }];
   });
-  if (row.pixel_id && (row.pixel_status === "silent" || row.pixel_status === "missing")) issues.push({ key: "pixel_silent", severity: "warn", message: "The pixel is linked but has not reported any visits yet. Check that it is on your website.", question: null, fix: "pixel" });
+  if (row.pixel_id && (row.pixel_status === "silent" || row.pixel_status === "missing")) issues.push({ key: "pixel_silent", severity: "warn", message: "The pixel is linked but has not reported any visits yet. Check that it is on the page people go to.", question: null, fix: "pixel" });
   return [...new Map(issues.map((i) => [i.key, i])).values()].sort((a, b) => Number(a.severity === "warn") - Number(b.severity === "warn"));
 }
 

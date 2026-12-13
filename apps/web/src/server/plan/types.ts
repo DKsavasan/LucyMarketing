@@ -22,7 +22,7 @@ export interface PlatformInputs {
   connection: { id: string; status: string; accountName: string; pixelId: string | null; pixelStatus: string | null } | null;
   /** A minimum exists but there is no exchange rate to check it with. */
   minimumUnchecked: boolean;
-  /** How this brand's own ads do here against its average. 1 is average; null without enough results. */
+  /** How this brand's own ads do here against its average, over all goals. 1 is average; null when there is nothing to compare. */
   historyIndex: number | null;
 }
 /** Cost of one result; of reaching 1,000 people when the goal is judged that way. */
@@ -37,9 +37,15 @@ export interface PlanInputs {
   platforms: PlatformInputs[];
   costs: Partial<Record<Goal, Partial<Record<Platform, CostRange>>>>;
   history: Partial<Record<Goal, Partial<Record<Platform, { spend: number; results: number }>>>>;
+  /** Whose campaigns `history` holds. Examples only count until the brand has run something itself. Null or missing when nothing ever ran. */
+  historyFrom?: "own" | "examples" | null;
+  /** Platforms that did run, but whose lesson somebody switched off. `history` leaves them out. */
+  setAside?: Platform[];
   /** Results an audience needs in a week before a platform has learned who to show ads to. From insight_rules. */
   learningResultsPerWeek: number;
   hasApp: boolean;
+  /** What one of each product sells for, by product id. Only products with a known price. */
+  prices?: Record<string, number>;
   monthlyBudget: { min: number; max: number | null } | null;
   specialCategories: SpecialCategory[];
 }

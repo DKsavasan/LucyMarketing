@@ -9,8 +9,10 @@ import { connectionsFor, connectorFor } from "@/server/connectors.ts";
 import { must, ok, serviceDb } from "@/server/db.ts";
 import { UserError } from "@/server/errors.ts";
 import { genDeps, loadContext } from "@/server/generation/context.ts";
+import { withFrames, type SavedCopy } from "@/server/generation/copy.ts";
 import { stableId } from "@/server/generation/ids.ts";
 import { recordLineage } from "@/server/generation/record.ts";
+import { familyVersion } from "@/server/generation/versions.ts";
 import { integrationsFor } from "@/server/integrations.ts";
 import { notify } from "@/server/notify.ts";
 import { progress } from "@/server/progress.ts";
@@ -18,6 +20,7 @@ import { reportError } from "@/server/report.ts";
 import { platformRows } from "./launch.ts";
 import type { RunRef } from "./ledger.ts";
 import type { Offer, Rejection } from "./types.ts";
+import { platformWord } from "./words.ts";
 
 type RunRow = Row<"publish_runs">;
 type SetRejection = (name: "publish_set_rejection", args: { p_run: string; p_ad: string; p_platform: string; p_value: Json; p_expect: string | null }) => PromiseLike<{ data: boolean; error: { message: string } | null }>;
@@ -33,6 +36,7 @@ export const runWith = async (campaignId: string, adId: string): Promise<RunRow 
   ok(await serviceDb().from("publish_runs").select("*").eq("campaign_id", campaignId).contains("ad_ids", [adId]).not("status", "in", "(preflight,needs_answer)").order("started_at", { ascending: false }).limit(1).maybeSingle());
 
 const WRITING = "We are rewriting the text so it meets the rule.";
+const rowOf = async (platform: Platform) => (await platformRows()).find((p) => p.key === platform);
 const nameOf = async (platform: Platform) => (await platformRows()).find((p) => p.key === platform)?.name ?? platform;
 
 /** Saves why a platform turned an ad down and what can be done about it. The second best ad is offered first, because it is ready to run. */
@@ -53,23 +57,35 @@ export async function noteRejection(i: { workspaceId: string; campaignId: string
 /** The best ad that was kept in reserve for this audience, has words for this platform and has not been used there. */
 async function runnerUp(ad: Row<"ads">, platform: Platform): Promise<Row<"ads"> | null> {
   const db = serviceDb();
-  const [spares, used, setting] = await Promise.all([
+  const [spares, files, used, setting] = await Promise.all([
     db.from("ads").select("*").eq("campaign_id", ad.campaign_id).eq("group_id", ad.group_id).eq("status", "runner_up").order("judge_score", { ascending: false, nullsFirst: false }).order("id").then(must),
+    db.from("assets").select("ad_id").eq("campaign_id", ad.campaign_id).eq("status", "ready").not("storage_path", "is", null).not("ad_id", "is", null).then(must),
     db.from("platform_entities").select("ad_id").eq("campaign_id", ad.campaign_id).eq("platform", platform).eq("level", "ad").then(must),
     db.from("campaign_platforms").select("formats").eq("campaign_id", ad.campaign_id).eq("platform", platform).maybeSingle().then(ok),
   ]);
-  const taken = new Set(used.map((u) => u.ad_id)), formats = setting?.formats ?? [];
-  const fits = spares.filter((s) => !taken.has(s.id) && AdCopy.safeParse(s.copy).data?.platforms[platform] && (!formats.length || formats.includes(s.format)));
+  const taken = new Set(used.map((u) => u.ad_id)), finished = new Set(files.map((f) => f.ad_id)), formats = setting?.formats ?? [];
+  const fits = spares.filter((s) => !taken.has(s.id) && (s.format === "text" || finished.has(s.id)) && AdCopy.safeParse(s.copy).data?.platforms[platform] && (!formats.length || formats.includes(s.format)));
   return fits.find((s) => s.format === ad.format) ?? fits[0] ?? null;
+}
+
+/** Rejections that another job read from the platform first. Without a note here nobody could do anything about them. */
+async function noteMissed(workspaceId: string, campaignId: string, platform: Platform): Promise<void> {
+  const db = serviceDb();
+  const refused = must(await db.from("platform_entities").select("ad_id, review_reason, platform_status").eq("workspace_id", workspaceId).eq("campaign_id", campaignId).eq("platform", platform).eq("level", "ad").eq("plain_status", "rejected").not("ad_id", "is", null));
+  if (!refused.length) return;
+  const known = new Set(must(await db.from("publish_runs").select("rejection").eq("campaign_id", campaignId).not("rejection", "is", null)).flatMap(rejectionsOf).filter((r) => r.platform === platform).map((r) => r.adId));
+  const words = (await rowOf(platform))?.statuses;
+  for (const e of refused) if (!known.has(e.ad_id!)) await noteRejection({ workspaceId, campaignId, platform, adId: e.ad_id!, reason: e.review_reason, word: platformWord(e.platform_status, "rejected", words) ?? "" });
 }
 
 /** Writes a corrected text for rejections that have no runner-up. The picture stays, only this platform's words change. */
 export async function prepareOffers(workspaceId: string, campaignId: string, platform: Platform): Promise<number> {
+  await noteMissed(workspaceId, campaignId, platform);
   const runs = must(await serviceDb().from("publish_runs").select("*").eq("workspace_id", workspaceId).eq("campaign_id", campaignId).not("rejection", "is", null));
   const open = runs.flatMap((run) => rejectionsOf(run).filter((r) => r.platform === platform && r.status === "open" && r.offer.kind === "none" && r.offer.text === WRITING).map((r) => ({ run, r })));
   await Promise.all(open.map(async ({ run, r }) => {
     const offer = await rewrite(run, r).catch((e: unknown) => { reportError(e, "publish rewrite"); return null; });
-    await setRejection(run.id, r.adId, platform, { offer: offer ?? { kind: "none", replacementAdId: null, replacementName: null, text: "Change the ad yourself, or leave it off this platform.", before: null, after: null } }, "open");
+    await setRejection(run.id, r.adId, platform, { offer: offer ?? { kind: "none", replacementAdId: null, replacementName: null, text: "Change the ad and send the new version.", before: null, after: null } }, "open");
   }));
   return open.length;
 }
@@ -93,29 +109,39 @@ async function rewrite(run: RunRow, r: Rejection): Promise<Offer | null> {
   const changed = edit.changed[0];
   if (!changed) return null;
   const id = stableId("rejection-fix", run.id, platform, ad.id), adName = `${ad.name}, reworded`;
-  const { id: _, created_at: _c, updated_at: _u, embedding: _e, judge_score: _s, judge_rank: _r, approved_at: _a, approved_by: _b, ...same } = ad;
-  ok(await db.from("ads").upsert({ ...same, id, name: adName, based_on_ad_id: ad.id, version: ad.version + 1, status: "runner_up", copy: edit.copy as unknown as Json }, { onConflict: "id" }));
+  const { id: _, created_at: _c, updated_at: _u, embedding: _e, judge_score: _s, judge_rank: _r, tested: _t, approved_at: _a, approved_by: _b, ...same } = ad;
+  // It only joins the spare ads once its files are there, so half a copy is never offered
+  ok(await db.from("ads").upsert({ ...same, id, name: adName, based_on_ad_id: ad.based_on_ad_id ?? ad.id, version: (await familyVersion({ db }, ad)) + 1, status: "archived", copy: withFrames(edit.copy, ad.copy as unknown as SavedCopy) as unknown as Json }, { onConflict: "id" }));
   const assets = must(await db.from("assets").select("*").eq("ad_id", ad.id).eq("status", "ready").not("storage_path", "is", null));
-  if (assets.length) ok(await db.from("assets").upsert(assets.map(({ created_at: _ac, cache_key: _k, ...a }) => ({ ...a, id: stableId(id, a.id), ad_id: id, cost_usd: 0, source_asset_ids: [a.id] })), { onConflict: "id" }));
+  // The request that made a file belongs to the first copy of it
+  if (assets.length) ok(await db.from("assets").upsert(assets.map(({ created_at: _ac, ...a }) => ({ ...a, id: stableId(id, a.id), ad_id: id, request_id: null, cache_key: null, cost_usd: 0, source_asset_ids: [a.id], params: a.params ?? {} })), { onConflict: "id" }));
+  ok(await db.from("ads").update({ status: "runner_up" }).eq("id", id));
   // Learning can do without this; the offer cannot wait for it
   await (async () => { const deps = await genDeps(run.workspace_id); await recordLineage(deps, await loadContext(deps, run.campaign_id), id); })().catch((e: unknown) => reportError(e, "publish lineage"));
   return { kind: "fixed_text", replacementAdId: id, replacementName: adName, text: edit.reply || `Use this wording on ${name} instead?`, before: changed.before, after: changed.after };
 }
 
+/** Said about a campaign none of whose ads may run. */
+export const allDown = (names: string[]): string => `${new Intl.ListFormat("en", { type: "conjunction" }).format(names)} turned down every ad. Nothing is spending.`;
+
 /** The person took the offer. Starts the swap once, however often it is pressed. */
 export async function requestFix(i: { workspaceId: string; campaignId: string; runId: string; platform: Platform; adId: string }): Promise<void> {
   const db = serviceDb();
-  const run = ok(await db.from("publish_runs").select("*").eq("id", i.runId).eq("workspace_id", i.workspaceId).eq("campaign_id", i.campaignId).maybeSingle());
+  const given = ok(await db.from("publish_runs").select("*").eq("id", i.runId).eq("workspace_id", i.workspaceId).eq("campaign_id", i.campaignId).maybeSingle());
+  // An ad added later has a run of its own, so the newest run is not always the one this rejection is kept on
+  const run = given && !rejectionOn(given, i.adId, i.platform) ? await runWith(i.campaignId, i.adId) : given;
   const r = run ? rejectionOn(run, i.adId, i.platform) : null;
   if (!run || !r) throw new UserError("That rejection could not be found. Refresh the page.");
   if (r.status !== "open") return;
   const replacementAdId = r.offer.replacementAdId;
-  if (!replacementAdId) throw new UserError("There is nothing to swap in yet. Change the ad yourself, or leave it off this platform.");
-  if (!(await setRejection(run.id, i.adId, i.platform, { status: "replacing", replacedBy: replacementAdId, error: null }, "open"))) return;
+  if (!replacementAdId) throw new UserError("There is nothing to swap in yet. Change this ad to send it again, or leave it out.");
+  if (!(await setRejection(run.id, i.adId, i.platform, { status: "replacing", replacedBy: replacementAdId, error: null, since: new Date().toISOString() }, "open"))) return;
+  const woken = must(await db.from("campaigns").update({ status: "publishing", error: null }).eq("id", i.campaignId).eq("workspace_id", i.workspaceId).eq("status", "failed").select("id")).length > 0;
   try { await send("publish/fix.accepted", { workspaceId: i.workspaceId, campaignId: i.campaignId, runId: run.id, platform: i.platform, rejectedAdId: i.adId, replacementAdId }); }
   catch (e) {
     reportError(e, "publish fix");
     await setRejection(run.id, i.adId, i.platform, { status: "open", replacedBy: null }, "replacing");
+    if (woken) ok(await db.from("campaigns").update({ status: "failed", error: allDown([await nameOf(i.platform)]) }).eq("id", i.campaignId).eq("status", "publishing"));
     throw new UserError("The swap could not be started. Try again in a moment.");
   }
 }
@@ -157,6 +183,26 @@ export async function finishFix(ref: RunRef, i: { platform: Platform; rejectedAd
   await setRejection(ref.runId, i.rejectedAdId, i.platform, { status: "replaced", replacedBy: i.replacementAdId, error: null });
   await progress({ workspaceId: ref.workspaceId, subject: { type: "campaign", id: ref.campaignId }, step: `publish.${i.platform}.rejected`, label: `"${title(i.replacementAdId)}" took the place of "${title(i.rejectedAdId)}" on ${name}`, status: "done", detail: { platform: i.platform, adId: i.replacementAdId } });
   await audit({ workspaceId: ref.workspaceId, action: "publish.ad_swapped", targetType: "ad", targetId: i.rejectedAdId, detail: { platform: i.platform, replacementAdId: i.replacementAdId, runId: ref.runId } });
+}
+
+/** The person changed a rejected ad and sends the new version: it stands in for every rejected version of the same ad on those platforms. */
+export async function replaceRejected(campaignId: string, ad: Pick<Row<"ads">, "id" | "based_on_ad_id">, platforms: Platform[]): Promise<void> {
+  if (!ad.based_on_ad_id) return;
+  const db = serviceDb();
+  const [runs, family] = await Promise.all([
+    db.from("publish_runs").select("*").eq("campaign_id", campaignId).not("rejection", "is", null).then(must),
+    db.from("ads").select("id").eq("campaign_id", campaignId).or(`id.eq.${ad.based_on_ad_id},based_on_ad_id.eq.${ad.based_on_ad_id}`).then(must),
+  ]);
+  const same = new Set(family.map((f) => f.id));
+  for (const run of runs) for (const r of rejectionsOf(run)) if (r.status === "open" && r.adId !== ad.id && same.has(r.adId) && platforms.includes(r.platform)) await setRejection(run.id, r.adId, r.platform, { status: "replacing", replacedBy: ad.id, error: null, since: new Date().toISOString() }, "open");
+}
+
+/** The new version is on the platform, or, with an error, could not be put there, and then the rejected one waits for an answer again. */
+export async function settleReplaced(campaignId: string, adIds: string[], platform: Platform, error: string | null = null): Promise<void> {
+  const runs = must(await serviceDb().from("publish_runs").select("*").eq("campaign_id", campaignId).not("rejection", "is", null));
+  for (const run of runs) for (const r of rejectionsOf(run)) {
+    if (r.platform === platform && r.status === "replacing" && r.replacedBy && adIds.includes(r.replacedBy)) await setRejection(run.id, r.adId, platform, error ? { status: "open", replacedBy: null, error } : { status: "replaced", error: null }, "replacing");
+  }
 }
 
 /** Puts the offer back, with what went wrong. */

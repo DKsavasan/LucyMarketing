@@ -99,6 +99,8 @@ export function roundAmount(amount: number, currency: string): number {
 export interface BudgetArm extends Arm {
   dailyBudget: number; /** Platform minimum for this budget, in the same currency. */ minDailyBudget: number;
   /** False for anything in review, paused or rejected: it keeps its budget and receives none. */ live?: boolean;
+  /** The people behind this budget, when the campaign has more than one audience. Left out, `name` says all there is to say. */ audience?: string | null;
+  /** The platform, when the campaign runs on more than one. */ place?: string | null;
 }
 export interface MoveOptions extends SampleOptions {
   currency: string; locale?: string; words: { singular: string; plural: string };
@@ -118,7 +120,29 @@ export interface BudgetMove {
   extraResultsPerDay: number;
   /** What the moved money is wasting where it is now, over the horizon. */
   moneyAtStake: number;
-  label: string; reason: string; action: Extract<ActionPayload, { type: "move_budget" }>;
+  /** What to call each side: only what sets the two apart, because what they share is said once in `reason`. */ names: { from: string; to: string };
+  what: string; label: string; reason: string; action: Extract<ActionPayload, { type: "move_budget" }>;
+}
+
+const paid = (a: Arm): number | null => (positive(a.results) ? positive(a.spend) / a.results : null);
+/** Two budgets in as few words as it takes: what they share, an audience or a platform, is said once. */
+interface Sides { to: string; from: string; names: BudgetMove["names"]; /** Opens the sentence with the numbers. */ lead: string; /** Results come "on" a platform and "from" people. */ by: "on" | "from"; surer: string; what: string; label: string }
+function sidesOf(to: BudgetArm, from: BudgetArm, things: string, amount: string): Sides {
+  const a = to.audience, b = from.audience;
+  if (!a || !b || to.groupId === from.groupId) {
+    const [x, y] = a && b ? [to.place ?? to.name, from.place ?? from.name] : [to.name, from.name], less = `${x} brings ${things} for less than ${y}.`;
+    return { to: x, from: y, names: { to: x, from: y }, lead: a && b ? `For "${a}", ` : "", by: "on", surer: x, what: a && b ? `For one audience, ${less}` : less, label: `Move ${amount} a day from ${y} to ${x}` };
+  }
+  const people = { by: "from" as const, surer: "the first one", label: `Move ${amount} a day to the cheaper audience` };
+  if (to.platform !== from.platform) return { ...people, to: `"${a}" on ${to.place}`, from: `"${b}" on ${from.place}`, names: { to: to.name, from: from.name }, lead: "", what: `One audience on ${to.place} brings ${things} for less than another on ${from.place}.` };
+  return { ...people, to: `"${a}"`, from: `"${b}"`, names: { to: a, from: b }, lead: to.place ? `On ${to.place}, ` : "", what: `One audience brings ${things} for less than another${to.place ? ` on ${to.place}` : ""}.` };
+}
+/** Says what was really paid, the same numbers the results show. The estimate decides the move and is only named when the count alone does not show why. */
+function costWords(s: Sides, to: Arm, from: Arm, costTo: number, costFrom: number, words: MoveOptions["words"], money: (v: number) => string): string {
+  const x = paid(to), y = paid(from);
+  if (x !== null && y !== null && x < y) return `${s.lead}${s.to} gets ${words.plural} for ${money(x)} each and ${s.from} for ${money(y)}.`;
+  if (x !== null && y === null) return `${s.lead}${s.to} gets ${words.plural} for ${money(x)} each. ${s.from} spent ${money(from.spend)} without one.`;
+  return `${s.lead}${s.lead ? "we" : "We"} expect ${words.plural} for about ${money(costTo)} each ${s.by} ${s.to} and ${money(costFrom)} ${s.by} ${s.from}, going by what is usual there and what came in so far.`;
 }
 
 /**
@@ -158,11 +182,11 @@ export function suggestMoves(arms: readonly BudgetArm[], o: MoveOptions): Budget
       moved.set(from.platform, (moved.get(from.platform) ?? 0) + amount);
       if (!samePlatform) moved.set(to.platform, (moved.get(to.platform) ?? 0) + amount);
       gave.add(from.id); got.add(to.id);
+      const s = sidesOf(to, from, o.words.plural, money(amount));
       moves.push({
         from: from.id, to: to.id, amountPerDay: amount, confidence, costFrom: b.cost, costTo: a.cost,
         extraResultsPerDay: amount * (1 / a.cost - 1 / b.cost), moneyAtStake: Math.round(amount * (1 - a.cost / b.cost) * (o.horizonDays ?? 7) * 100) / 100,
-        label: `Move ${money(amount)} a day from ${from.name} to ${to.name}`,
-        reason: `${to.name} gets ${o.words.plural} for about ${money(a.cost)} each and ${from.name} for about ${money(b.cost)}. The chance that ${to.name} is really cheaper is ${formatPercent(Math.min(0.99, confidence), { digits: 0 })}.`,
+        names: s.names, what: s.what, label: s.label, reason: `${costWords(s, to, from, a.cost, b.cost, o.words, money)} The chance that ${s.surer} is really cheaper is ${formatPercent(Math.min(0.99, confidence), { digits: 0 })}.`,
         action: { type: "move_budget", from: { platform: from.platform, groupId: from.groupId ?? null }, to: { platform: to.platform, groupId: to.groupId ?? null }, amountPerDay: amount },
       });
       break;

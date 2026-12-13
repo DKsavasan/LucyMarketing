@@ -2,7 +2,7 @@ import type { BrandColor, BrandFont } from "@marketone/core";
 import type { ScrapedPage } from "@marketone/integrations";
 
 /** What the page's own code says about the brand, ready before any model has read a word. */
-export interface FirstLook { name: string | null; colors: BrandColor[]; fonts: BrandFont[]; logoUrls: string[]; tone: string | null }
+export interface FirstLook { name: string | null; colors: BrandColor[]; fonts: BrandFont[]; logoUrls: string[]; tone: string | null; /** Anything the model should know about where this came from. */ note?: string }
 
 type Loose = { [k: string]: unknown };
 const obj = (v: unknown): Loose => (v && typeof v === "object" && !Array.isArray(v) ? (v as Loose) : {});

@@ -28,7 +28,7 @@ export function AdRow({ ad, note, reaction, action }: { ad: AdCard; note: ReactN
 
 /** Picks what takes the place of one ad: a finished runner-up straight away, or an idea that still has to be made. */
 export function SwapDialog({ ad, group, reactions, busy, onSwap, onClose }: { ad: AdCard | null; group: GalleryGroup | null; reactions: Record<string, Reaction>; busy: string | null; onSwap: (w: SwapWith) => void; onClose: () => void }) {
-  const ideas = (group?.ideas ?? []).filter((i) => i.status !== "rejected").sort((a, b) => (b.score ?? 0) - (a.score ?? 0)).slice(0, 4);
+  const ideas = (group?.ideas ?? []).filter((i) => i.status !== "rejected").sort((a, b) => (reactions[b.id]?.score ?? 0) - (reactions[a.id]?.score ?? 0)).slice(0, 4);
   return (
     <Dialog open={ad !== null} onOpenChange={(open) => { if (!open) onClose(); }} title="Swap this ad" description={ad ? `Pick what runs instead of “${ad.headline}”. It stays here as a runner-up.` : undefined}>
       {group && group.runnerUps.length > 0 && (
@@ -49,7 +49,7 @@ export function SwapDialog({ ad, group, reactions, busy, onSwap, onClose }: { ad
                 <div className="min-w-0 flex-1">
                   <p className="font-[580]">{i.hook}</p>
                   <p className="type-note mt-0.5 line-clamp-2 text-ink-2">{FORMAT_WORDS[i.format]}. {i.offer}</p>
-                  {i.score !== null && <p className="type-note mt-0.5 tabular text-ink-2">{i.score.toFixed(1)} of 5 with the audience</p>}
+                  {reactions[i.id] && <p className="type-note mt-0.5 tabular text-ink-2">{reactions[i.id]!.score.toFixed(1)} of 5 with the audience</p>}
                 </div>
                 <Button size="sm" loading={busy === i.id} disabled={busy !== null} onClick={() => onSwap({ conceptId: i.id })}>Make this</Button>
               </li>

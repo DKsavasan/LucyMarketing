@@ -1,12 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import countryToCurrency from "country-to-currency";
+import { useState } from "react";
 import type { CampaignPlan } from "@marketone/core";
 import { Button, Combobox, Field, Input, RangeSlider, Segmented, Sheet, Switch, Textarea, toast, TwinQuote } from "@marketone/ui";
 import { addGroup, removeGroup } from "@/server/plan/actions.ts";
+import { useCountries } from "./country-picker.tsx";
 import type { PlanEditor } from "./use-plan.ts";
-import { countryName, whoLine } from "./words.ts";
+import { whoLine } from "./words.ts";
 
 type Group = CampaignPlan["groups"][number];
 type Gender = "all" | "female" | "male";
@@ -19,7 +19,7 @@ export function PersonSheet({ editor, group, id, removable, onClose }: { editor:
   const { campaignId, commit, run } = editor;
   const [g, setG] = useState(group), [pains, setPains] = useState(group.brief.pains.join("\n")), [error, setError] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const t = g.targeting, target = (change: Partial<Group["targeting"]>) => setG({ ...g, targeting: { ...t, ...change } }), brief = (change: Partial<Group["brief"]>) => setG({ ...g, brief: { ...g.brief, ...change } });
-  const countries = useMemo(() => Object.keys(countryToCurrency).map((code) => ({ value: code, label: countryName(code) })).sort((a, b) => a.label.localeCompare(b.label)), []);
+  const countries = useCountries();
   const gender: Gender = t.genders.length === 1 && t.genders[0] !== "all" ? t.genders[0]! : "all";
 
   const save = async () => {

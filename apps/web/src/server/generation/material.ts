@@ -4,11 +4,19 @@ import {
 import type { Row } from "@marketone/core/db";
 import { platformsFor } from "./aspects.ts";
 import type { GenContext, Group } from "./context.ts";
+import { namesAnAd, shortName } from "./labels.ts";
 import { buttonsFor } from "./limits.ts";
 
 /** The written material each prompt gets. Built in one place so every step argues from the same facts, in the same order. */
 const MAX_FACTS = 70, MAX_PHRASES = 30;
 const KIND_ORDER = ["offer", "price", "guarantee", "review", "rating", "number", "delivery", "returns", "spec", "benefit", "ingredient", "press", "award", "customer", "other"];
+
+/**
+ * What may be said when one product is advertised: facts about it and about the business. What is true of another product would be a false
+ * claim here. An offer can cover several products, so it keeps them all.
+ */
+export const factsAbout = <F extends { product_id: string | null }>(facts: F[], product: { id: string; kind: string } | null): F[] =>
+  product && product.kind !== "offer" ? facts.filter((f) => f.product_id === null || f.product_id === product.id) : facts;
 
 /** Facts about the promoted product come first, then the kinds an ad can stand on. The order never depends on time, so prompts stay cacheable. */
 export function chosenFacts(ctx: Pick<GenContext, "brand" | "product">): Row<"facts">[] {
@@ -18,7 +26,9 @@ export function chosenFacts(ctx: Pick<GenContext, "brand" | "product">): Row<"fa
 const kindRank = (k: string) => { const i = KIND_ORDER.indexOf(k); return i < 0 ? KIND_ORDER.length : i; };
 /** A young facts bank is topped up with the products themselves: what is for sale and at what price is a fact too. */
 export function factsFor(ctx: Pick<GenContext, "brand" | "product">): RefSheet {
-  const facts = chosenFacts(ctx).map((f) => ({ ...f, rating: f.rating === null ? null : Number(f.rating) }));
+  // Each fact about one of several products says which, so it is never told of another
+  const about = (f: Row<"facts">) => { const name = f.product_id && f.product_id !== ctx.product?.id ? ctx.brand.products.find((p) => p.id === f.product_id)?.name : null; return name && !f.text.toLowerCase().includes(name.toLowerCase()) ? ` Only true of: ${name}.` : ""; };
+  const facts = chosenFacts(ctx).map((f) => ({ ...f, text: `${f.text}${about(f)}`, rating: f.rating === null ? null : Number(f.rating) }));
   const products = facts.length >= 6 ? [] : [...ctx.brand.products].sort((a, b) => Number(b.id === ctx.product?.id) - Number(a.id === ctx.product?.id)).slice(0, 8)
     .map((p) => ({ id: p.id, kind: p.kind, text: [`${p.name}${p.price_text ? `, ${p.price_text}` : ""}.`, p.description?.slice(0, 300) ?? ""].filter(Boolean).join(" ") }));
   return factSheet([...facts, ...products]);
@@ -59,7 +69,7 @@ export function campaignText(ctx: GenContext): string {
   const { plan, campaign, goal, product } = ctx;
   return [
     campaign.request_text ? `What the owner asked for: "${campaign.request_text}"` : "", `Goal: ${goal.label}. The next step we want is to ${goal.action_verb}.`,
-    `Promoting: ${plan.promoted.title}${plan.promoted.detail ? `. ${plan.promoted.detail}` : ""}`, product ? `Product: ${product.name}${product.description ? `. ${product.description.slice(0, 400)}` : ""}${product.price_text ? `. Price: ${product.price_text}` : ""}` : "",
+    `Promoting: ${plan.promoted.title}${plan.promoted.detail ? `. ${plan.promoted.detail}` : ""}`, product ? `Product: ${product.name}${shortName(product.name) !== product.name ? ` (in an ad, call it "${shortName(product.name)}")` : ""}${product.description ? `. ${product.description.slice(0, 400)}` : ""}${product.price_text ? `. Price: ${product.price_text}` : ""}` : "",
     `Runs from ${plan.startsOn} to ${plan.endsOn}.`, plan.landingUrl ? `People land on ${plan.landingUrl}` : "",
   ].filter(Boolean).join("\n");
 }
@@ -123,12 +133,12 @@ export function designText(ctx: GenContext): string {
   const d = DesignProfile.safeParse(ctx.brand.brand.design_profile).data;
   return d ? `${d.summary}\nStyles: ${list(d.styles)}. Moods: ${list(d.moods)}. Typography: ${list(d.typography)}. Photography: ${d.photography}` : `Colours: ${ctx.brand.card.colors.map((c) => `${c.hex} (${c.role})`).join(", ") || "unknown"}. Fonts: ${ctx.brand.card.fonts.map((f) => f.family).join(", ") || "unknown"}.`;
 }
-export const photoText = (photos: readonly Row<"brand_assets">[]): string => photos.map((p, i) => `Image ${i + 1}: ${p.description ?? p.kind.replace(/_/g, " ")}`).join("\n") || "None. Do not invent how the product looks.";
+export const photoText = (photos: readonly Row<"brand_assets">[]): string => photos.map((p, i) => `Image ${i + 1}: ${p.description ?? p.kind.replace(/_/g, " ")}`).join("\n") || "None. The picture must not show the product, not even from far away or in part, nor a box or label that stands for it, because any guess would be wrong. Show the place, the person or the moment it is for.";
 export const peopleText = (ctx: GenContext): string => (ctx.brand.settings.realPeople ? "allowed" : "not allowed, not even hands");
 
 /** Restricted kinds of business have rules of their own, which the checker has to know. */
 export function specialRules(ctx: GenContext): string {
-  const strict = ctx.brand.settings.claimStrictness === "strict" ? "The owner asked for strict claims: anything that stretches a fact counts as unsupported." : "";
+  const strict = ctx.brand.settings.claimStrictness === "strict" ? "The owner asked for strict claims: a detail of the product that stretches a fact counts as unsupported. Ordinary wording and opinions do not." : "";
   const must = ctx.brand.settings.mustMention.length ? `Every ad must mention: ${ctx.brand.settings.mustMention.join("; ")}. Say so in the note when it is missing.` : "";
   return [...ctx.special.map((s) => `${s.label}: ${s.description}`), strict, must].filter(Boolean).join("\n") || "None.";
 }
@@ -136,7 +146,7 @@ export function specialRules(ctx: GenContext): string {
 /** What the audience test said about one idea, in the words the next writer can use. */
 export function testText(result: BroxItemResult | null): string {
   if (!result) return "Not tested yet.";
-  const part = (label: string, items: string[]) => (items.length ? `${label}: ${items.map((t) => `"${t}"`).join("; ")}` : "");
+  const part = (label: string, all: string[]) => { const items = all.filter((t) => !namesAnAd(t)); return items.length ? `${label}: ${items.map((t) => `"${t}"`).join("; ")}` : ""; };
   return [part("What made them stop", result.topReasons), part("What held them back", result.objections), part("Their own words", result.phrases)].filter(Boolean).join("\n") || "Nothing useful was said.";
 }
 

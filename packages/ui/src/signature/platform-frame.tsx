@@ -98,7 +98,8 @@ function Media({ media, children, aspect, overlay, rounded, full }: Pick<Ad, "me
       ) : (
         <div className="absolute inset-0 bg-accent-soft" />
       )}
-      {overlay && <div className="absolute inset-0">{overlay}</div>}
+      {/* It only points something out, so the arrows and play buttons under it still take the press */}
+      {overlay && <div className="pointer-events-none absolute inset-0">{overlay}</div>}
     </div>
   );
 }

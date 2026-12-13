@@ -1,9 +1,10 @@
 import type { InngestFunction } from "inngest";
 import { routes } from "@/lib/routes.ts";
+import { plansWithout } from "@/server/demo/after-examples.ts";
 import { clockNote, finishClock, playTick, startClock, stopClock, ticksFor } from "@/server/demo/clock.ts";
-import { finishHistory, historyNote, pullHistory, pullHistoryDetails, readyForHistory, writeHistory } from "@/server/demo/history.ts";
+import { finishHistory, historyNote, historyWanted, pullHistory, pullHistoryDetails, readyForHistory, writeHistory } from "@/server/demo/history.ts";
 import { pictureHistory, rememberHistory, unpictured } from "@/server/demo/history-pictures.ts";
-import { askForHistory, clearFiles, clearMemory } from "@/server/demo/reset.ts";
+import { askForHistory, clearFiles, refreshMemory } from "@/server/demo/reset.ts";
 import { inngest, on } from "../client.ts";
 import { jobDefaults, onFailed } from "../defaults.ts";
 
@@ -18,7 +19,7 @@ const LATER = ["1m", "3m", "6m", "15m"] as const;
 const history = inngest.createFunction(
   {
     id: "demo-history", name: "Add past campaigns", triggers: [on("demo/history.requested")], ...jobDefaults({ perWorkspace: 8, retries: 2 }), singleton: { key: "event.data.workspaceId", mode: "cancel" },
-    onFailure: onFailed("demo/history.requested", { step: "history", title: "Past campaigns could not be added", subject: (d) => ({ type: "demo", id: d.workspaceId }), href: () => routes.demo }),
+    onFailure: onFailed("demo/history.requested", { step: "history", title: "Past campaigns could not be added", subject: (d) => ({ type: "demo", id: d.workspaceId }), href: () => routes.results }),
   },
   async ({ event, step }) => {
     const { workspaceId, brandId } = event.data;
@@ -34,7 +35,8 @@ const history = inngest.createFunction(
       await step.sleep(`wait-${n}`, "8s");
     }
     const add = async (round: string) => {
-      const work = await step.run(`write-${round}`, () => writeHistory({ workspaceId, brandId }));
+      // Somebody may have removed the examples while this was waiting
+      const work = await step.run(`write-${round}`, async () => ((await historyWanted(workspaceId)) ? writeHistory({ workspaceId, brandId }) : null));
       if (!work) return 0;
       await step.run(`note-${round}`, () => historyNote(workspaceId, "running", "Adding past campaigns to your sample account"));
       const pulls = work.campaigns.map((c) => ({ workspaceId, campaignId: c.id, since: c.since, until: c.until }));
@@ -56,7 +58,7 @@ const history = inngest.createFunction(
 const clock = inngest.createFunction(
   {
     id: "demo-clock", name: "Play simulated days", triggers: [on("demo/clock.started")], ...jobDefaults({ perWorkspace: 2, retries: 3 }),
-    onFailure: onFailed("demo/clock.started", { step: "clock", title: "The demo clock stopped", subject: (d) => ({ type: "demo", id: d.workspaceId }), href: () => routes.demo, mark: async (d) => void (await stopClock(d.workspaceId, "failed")) }),
+    onFailure: onFailed("demo/clock.started", { step: "clock", title: "The demo clock stopped", subject: (d) => ({ type: "demo", id: d.workspaceId }), href: () => routes.results, mark: async (d) => void (await stopClock(d.workspaceId, "failed")) }),
   },
   async ({ event, step, runId }) => {
     const { workspaceId, days, realSeconds } = event.data, campaignId = event.data.campaignId ?? null;
@@ -76,17 +78,18 @@ const clock = inngest.createFunction(
   },
 );
 
-/** The rows are gone already. This clears what they left behind in memory and storage, then brings an established account's past back. */
+/** After a reset, and after the examples were removed. The rows are gone already. This clears what they left behind in memory and storage, then brings the past back if somebody had asked for one. */
 const reset = inngest.createFunction(
   {
     id: "demo-reset", name: "Finish a demo reset", triggers: [on("demo/reset.requested")], ...jobDefaults({ perWorkspace: 2, retries: 3 }),
-    onFailure: onFailed("demo/reset.requested", { step: "reset", title: "The reset did not finish", subject: (d) => ({ type: "demo", id: d.workspaceId }), href: () => routes.demo }),
+    onFailure: onFailed("demo/reset.requested", { step: "reset", title: "Some files of removed ads could not be cleared", subject: (d) => ({ type: "demo", id: d.workspaceId }), href: () => routes.campaigns }),
   },
   async ({ event, step, runId }) => {
     const { workspaceId } = event.data;
     // Anything on its way to the memory when the rows went arrives first, so it is cleared as well
     await step.sleep("settle", "3s");
-    const settled = await Promise.allSettled([step.run("memory", () => clearMemory(workspaceId)), step.run("files", () => clearFiles(workspaceId))]);
+    await step.run("plans", () => plansWithout(workspaceId, []));
+    const settled = await Promise.allSettled([step.run("memory", () => refreshMemory(workspaceId)), step.run("files", () => clearFiles(workspaceId))]);
     await step.run("history", () => askForHistory(workspaceId, runId));
     for (const s of settled) if (s.status === "rejected") throw s.reason;
     return { files: settled[1].status === "fulfilled" ? settled[1].value : 0 };

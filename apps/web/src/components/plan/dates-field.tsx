@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { CaretLeftIcon } from "@phosphor-icons/react/dist/ssr/CaretLeft";
 import { CaretRightIcon } from "@phosphor-icons/react/dist/ssr/CaretRight";
-import { addDays, Button, cn, daysBetween, formatDay, formatRange, IconButton, Popover } from "@marketone/ui";
+import { addDays, Button, cn, daysBetween, IconButton, Popover, useDates } from "@marketone/ui";
 import { Blank } from "./blank.tsx";
 import type { Saved } from "./use-plan.ts";
 import { plural } from "./words.ts";
@@ -13,9 +13,9 @@ const shiftMonth = (first: string, by: number) => { const [y, m] = first.split("
 
 /** When it runs. Only days from today on can be picked; a campaign that already started keeps its first day. */
 export function DatesField({ from, to, today, onSave }: { from: string; to: string; today: string; onSave: (from: string, to: string) => Promise<Saved> }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), dates = useDates();
   return (
-    <Popover open={open} onOpenChange={setOpen} aria-label="Dates" className="w-[312px] p-0" trigger={<Blank label="dates">{formatRange({ from, to })}</Blank>}>
+    <Popover open={open} onOpenChange={setOpen} aria-label="Dates" className="w-[312px] p-0" trigger={<Blank label="dates">{dates.range({ from, to })}</Blank>}>
       {open && <Calendar from={from} to={to} today={today} onSave={async (a, b) => { const r = await onSave(a, b); if (r.ok) setOpen(false); return r; }} />}
     </Popover>
   );
@@ -45,7 +45,7 @@ function Calendar({ from: firstFrom, to: firstTo, today, onSave }: { from: strin
     if (monthStart(next) !== month) setMonth(monthStart(next));
   };
   const save = async () => { if (!to) return; setBusy(true); const r = await onSave(from, to); setBusy(false); if (!r.ok) setError(r.message); };
-  const stop = days.includes(focus) ? focus : days.find((d) => d >= today);
+  const dates = useDates(), stop = days.includes(focus) ? focus : days.find((d) => d >= today);
 
   return (
     <div className="type-body tracking-normal">
@@ -57,7 +57,7 @@ function Calendar({ from: firstFrom, to: firstTo, today, onSave }: { from: strin
       <div className="px-3 pb-3">
         <div className="mb-1 flex items-center justify-between">
           <IconButton size="sm" label="Month before" disabled={month <= monthStart(today)} onClick={() => setMonth(shiftMonth(month, -1))}><CaretLeftIcon weight="bold" className="size-4" /></IconButton>
-          <span aria-live="polite" className="font-[600]">{formatDay(month, { month: "long", year: "numeric" })}</span>
+          <span aria-live="polite" className="font-[600]">{dates.day(month, { month: "long", year: "numeric" })}</span>
           <IconButton size="sm" label="Month after" onClick={() => setMonth(shiftMonth(month, 1))}><CaretRightIcon weight="bold" className="size-4" /></IconButton>
         </div>
         <div ref={grid} onKeyDown={move} className="grid min-h-[254px] grid-cols-7 content-start gap-y-0.5">
@@ -67,7 +67,7 @@ function Calendar({ from: firstFrom, to: firstTo, today, onSave }: { from: strin
             return (
               <button
                 key={day} type="button" data-day={day} disabled={day < today} tabIndex={day === stop ? 0 : -1} aria-pressed={edge || inside}
-                aria-label={formatDay(day, { weekday: "long", day: "numeric", month: "long" })} style={i === 0 ? { gridColumnStart: offset + 1 } : undefined}
+                aria-label={dates.day(day, { weekday: "long", day: "numeric", month: "long" })} style={i === 0 ? { gridColumnStart: offset + 1 } : undefined}
                 onClick={() => { moved.current = false; setFocus(day); pick(day); }}
                 className={cn("type-dense relative flex h-9 items-center justify-center text-[14px] disabled:text-ink-3 disabled:opacity-45", edge ? "rounded-chip bg-accent font-[640] text-on-accent" : inside ? "bg-accent-soft" : "rounded-chip enabled:hover:bg-sunken")}
               >
@@ -78,7 +78,7 @@ function Calendar({ from: firstFrom, to: firstTo, today, onSave }: { from: strin
           })}
         </div>
         <div className="mt-3 flex items-center justify-between gap-3">
-          <span className={cn("type-note min-w-0", error ? "text-bad-ink" : "text-ink-2")} role={error ? "alert" : undefined}>{error ?? (to ? `${formatRange({ from, to })}, ${plural(length, "day")}` : "Now pick the last day")}</span>
+          <span className={cn("type-note min-w-0", error ? "text-bad-ink" : "text-ink-2")} role={error ? "alert" : undefined}>{error ?? (to ? `${dates.range({ from, to })}, ${plural(length, "day")}` : "Now pick the last day")}</span>
           <Button size="sm" variant="primary" disabled={!to} loading={busy} onClick={() => void save()}>Use these</Button>
         </div>
       </div>

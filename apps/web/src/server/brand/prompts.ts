@@ -1,7 +1,7 @@
 import "server-only";
 import type { z } from "zod";
 import {
-  BrandCardDraft, BuyerVoice, CompetitorCardDraft, CompetitorChange, CompetitorFind, DesignProfileDraft, FactsExtract, MarketMap, OfferExtract, PageSort, PersonaSet, PositioningDraft, type ModelTask,
+  BrandCardDraft, BuyerVoice, CompetitorCardDraft, CompetitorChange, CompetitorFind, DesignProfileDraft, FactsExtract, MarketMap, OfferExtract, PageSort, PersonaSet, PositioningDraft, ProductPhotoCheck, type ModelTask,
 } from "@marketone/core";
 import type { ImageInput } from "@marketone/integrations";
 import { integrationsFor } from "@/server/integrations.ts";
@@ -30,6 +30,8 @@ export const ask = {
     object(w, "brand_card", "BrandCardDraft", BrandCardDraft, { siteUrl: i.siteUrl, siteData: orNone(i.siteData), industries: i.industries, pages: i.pages }, { images: i.images }),
   offers: (w: Who, i: { siteUrl: string; productData: string; pages: string }) =>
     object(w, "offer_extract", "OfferExtract", OfferExtract, { siteUrl: i.siteUrl, productData: orNone(i.productData), pages: i.pages }),
+  productPhotos: (w: Who, i: { product: string; images: ImageInput[] }) =>
+    object(w, "critic_fast", "ProductPhotoCheck", ProductPhotoCheck, { product: i.product, count: String(i.images.length) }, { promptKey: "product_photos", images: i.images }),
   facts: (w: Who, i: { brandName: string; products: string[]; pages: string }) =>
     object(w, "facts_extract", "FactsExtract", FactsExtract, { brandName: i.brandName, products: orNone(lines(i.products)), pages: i.pages }),
   positioning: (w: Who, i: { brandContext: string; answers: string; pages: string }) =>

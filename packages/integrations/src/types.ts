@@ -62,7 +62,7 @@ export interface FalClient {
   verifyWebhook(headers: Headers, rawBody: Uint8Array): Promise<boolean>;
 }
 
-export interface ScrapedPage { url: string; title: string | null; description: string | null; markdown: string; screenshotUrl: string | null; images: string[]; links: string[]; branding: unknown | null; products: unknown[]; json: unknown | null; language: string | null; statusCode: number | null }
+export interface ScrapedPage { url: string; title: string | null; description: string | null; markdown: string; screenshotUrl: string | null; images: string[]; links: string[]; branding: unknown | null; products: unknown[]; json: unknown | null; language: string | null; statusCode: number | null; /** The picture the page gives to sites that link to it. Missing on pages read before this was kept. */ socialImage?: string | null }
 export interface SearchHit { url: string; title: string; snippet: string; markdown: string | null }
 export interface FirecrawlClient {
   map(i: { url: string; limit?: number; search?: string; ctx: CallContext }): Promise<{ url: string; title: string | null; description: string | null }[]>;

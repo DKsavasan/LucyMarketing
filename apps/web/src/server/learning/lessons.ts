@@ -8,7 +8,7 @@ import { writeWithMemory, type MemoryWrite, type RowWrite } from "@/server/outbo
 import { reportError } from "@/server/report.ts";
 import { asJson, asObject } from "@/server/results/util.ts";
 import { campaignEvidence, evidenceText, savedEvidence, type CampaignEvidence, type SavedEvidence } from "./evidence.ts";
-import { checkLesson, compare, honest, lessonsFromNumbers, plainLesson, tidy, wordingOf, type Comparison, type Draft } from "./lesson-check.ts";
+import { checkLesson, compare, holds, honest, lessonsFromNumbers, plainLesson, platformLessons, tidy, wordingOf, type Comparison, type Draft } from "./lesson-check.ts";
 import { frameworkNames } from "./recall.ts";
 import { learningRules } from "./rules.ts";
 import { learningDb, type LessonRow } from "./tables.ts";
@@ -48,7 +48,8 @@ export async function learnFrom(i: { workspaceId: string; campaignId: string; no
     if (found.some((f) => lessonId(i.campaignId, f.comparison.subject) === lessonId(i.campaignId, comparison.subject))) continue;
     found.push({ draft, comparison, confidence: checked.confidence, ...wordingOf(draft, comparison, asked!.material, names, evidence.platformNames.get(comparison.subject.platform ?? "")) });
   }
-  if (found.length === 0) for (const l of lessonsFromNumbers(evidence.rows, rules.lessons, names)) found.push({ draft: l.draft, comparison: l.checked.comparison, confidence: l.checked.confidence, text: l.draft.text, nextTime: l.draft.nextTime });
+  const alone = found.length === 0 ? lessonsFromNumbers(evidence.rows, rules.lessons, names) : [], where = found.some((f) => f.draft.platform && !f.draft.trait && !f.draft.audience) ? [] : platformLessons(evidence.rows, rules.lessons, names);
+  for (const l of [...where, ...alone]) found.push({ draft: l.draft, comparison: l.checked.comparison, confidence: l.checked.confidence, text: l.draft.text, nextTime: l.draft.nextTime });
   const kept = found.slice(0, rules.lessons.maxPerCampaign), at = new Date(), known = new Map(saved.map((l) => [l.id, l]));
 
   const rows = kept.map((k): LessonRow => {
@@ -79,12 +80,9 @@ type CheckRules = Awaited<ReturnType<typeof learningRules>>["lessons"];
 /** Only several ads that spent enough and clearly point the other way can undo an earlier lesson. */
 function contradicts(l: LessonRow, e: CampaignEvidence, rules: CheckRules): Comparison | null {
   const c = l.effect === null ? null : compare(e.rows, subjectOf(l));
-  return c && c.with.ads.length >= rules.clearAds && c.agree >= rules.agreeShare && Math.abs(c.effect) >= rules.margin && (c.effect > 0) !== (Number(l.effect) > 0) ? c : null;
+  return holds(c, -Number(l.effect), rules, rules.clearAds) ? c : null;
 }
-function stillHolds(l: LessonRow, e: CampaignEvidence, rules: CheckRules): boolean {
-  const c = compare(e.rows, subjectOf(l));
-  return !!c && c.with.ads.length >= rules.minAds && Math.abs(c.effect) >= rules.margin && c.agree >= rules.agreeShare && (c.effect > 0) === (Number(l.effect ?? 0) > 0);
-}
+const stillHolds = (l: LessonRow, e: CampaignEvidence, rules: CheckRules): boolean => holds(compare(e.rows, subjectOf(l)), Number(l.effect ?? 0), rules);
 const saidWith = (reason: string | undefined, material: string | undefined, c: Comparison): string => {
   const own = plainLesson(c, new Map()).text;
   return reason && material && honest(reason, material) ? tidy(reason) : `A later campaign showed the opposite: ${own.charAt(0).toLowerCase()}${own.slice(1)}`;
@@ -100,7 +98,8 @@ async function askAnalyst(i: { workspaceId: string; campaignId: string }, e: Cam
   try {
     const [brand, scores, { llm }] = await Promise.all([
       brandContext(i.workspaceId, facts.campaign.brandId),
-      db.from("judge_scores").select("ad_id, rank, result").eq("campaign_id", i.campaignId).eq("round", 2).not("ad_id", "is", null).order("rank").limit(40).then(must), integrationsFor(i.workspaceId),
+      // What people said about an ad that was changed afterwards is not about the ad that ran
+      db.from("judge_scores").select("ad_id, rank, result, ads!inner (tested)").eq("campaign_id", i.campaignId).eq("round", 2).is("ads.tested", null).order("rank").limit(40).then(must), integrationsFor(i.workspaceId),
     ]);
     const days = facts.days.map((d) => d.date).sort(), target = facts.target === null ? "no target cost was set" : `the target was ${facts.target.toFixed(2)} ${facts.currency} per result`;
     const campaign = `Name: ${facts.campaign.name}\nRequest: ${facts.campaign.request ?? "None."}\nGoal: ${facts.campaign.goal}; a result is a ${e.words.singular}; ${target}\nRan from ${days[0] ?? "unknown"} to ${days.at(-1) ?? "unknown"}`;

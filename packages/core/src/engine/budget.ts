@@ -1,5 +1,6 @@
 import type { CampaignPlan } from "../domain/campaign.ts";
 import type { AdFormat, Platform } from "../domain/platforms.ts";
+import { DRIFT, ENOUGH_RESULTS, ownCost } from "./evidence.ts";
 import { currencyDigits, formatMoney, formatNumber } from "./metrics.ts";
 import { daysInclusive } from "./time.ts";
 
@@ -10,6 +11,8 @@ export interface SplitPlatform {
   minPerGroup?: number | null;
   /** Least the whole campaign must spend a day on this platform, when it has such a rule. */
   minPerCampaign?: number | null;
+  /** Stays whenever the budget covers its minimum, even when others have to make room. */
+  keep?: boolean;
 }
 export interface SplitInput {
   total: number; currency: string;
@@ -139,7 +142,7 @@ export function splitBudget(input: SplitInput): BudgetSplit {
     if (needs(ps, gs) > total - (test?.amount ?? 0)) return;
     const cells = build(ps, gs, test, true);
     // How much of the money still goes where the plan wanted it, so a minimum that swallows the budget counts against a platform
-    const value = sum(cells.map((c) => Math.min(c.cents / total, plannedShare(c.group, c.p))));
+    const value = ps.filter((p) => p.keep).length + sum(cells.map((c) => Math.min(c.cents / total, plannedShare(c.group, c.p))));
     if (!best || value > best.value + 1e-6 || (value > best.value - 1e-6 && cells.length > best.cells.length)) best = { ps, gs, test, cells, value };
   };
   for (const ps of subsets(platforms)) { const test = testPlan(ps); for (const gs of subsets(main)) { if (test) consider(ps, gs, test); consider(ps, gs, null); } }
@@ -208,40 +211,41 @@ export interface CostHistory { platform: Platform; spend: number; results: numbe
 export interface ForecastInput {
   spend: readonly { platform: Platform; name: string; amount: number }[];
   benchmarks: readonly CostBenchmark[]; history?: readonly CostHistory[];
-  /** Past results needed on a platform before its own history is used instead of the benchmark. */
+  /** Past results from which a platform's own history stands alone. Before that it is weighed together with the benchmark. */
   minHistoryResults?: number;
+  /** Whose results `history` holds. Made-up example campaigns are never called the brand's own. */
+  historyFrom?: "own" | "examples";
   currency: string; words: { singular: string; plural: string };
 }
 const round = (v: number) => Math.round(v * 100) / 100;
 
 /** A range, never a promise. Null when there is neither history nor a benchmark for any chosen platform. */
 export function forecast(i: ForecastInput): Expectation | null {
-  const minResults = i.minHistoryResults ?? 20;
-  let covered = 0, low = 0, high = 0, fromHistory = 0, fromBenchmarks = 0;
+  let covered = 0, low = 0, high = 0, fromHistory = 0;
   const missing: string[] = [], published = new Set<string>();
   for (const s of i.spend) {
     if (!(s.amount > 0)) continue;
     const past = (i.history ?? []).filter((h) => h.platform === s.platform);
     const spend = sum(past.map((h) => positive(h.spend))), results = sum(past.map((h) => positive(h.results)));
-    const b = i.benchmarks.find((x) => x.platform === s.platform);
-    let cheap: number, dear: number;
-    if (results >= minResults && spend > 0) {
-      // 80% range for the count already seen, plus the usual drift between one campaign and the next
-      const spread = Math.exp(1.28 * Math.sqrt(1 / results + 0.15 ** 2)), cost = spend / results;
-      cheap = cost / spread; dear = cost * spread; fromHistory += s.amount;
-    } else if (b && b.mid > 0) {
-      cheap = Math.min(b.low && b.low > 0 ? b.low : b.mid, b.mid); dear = Math.max(b.high ?? b.mid, b.mid); fromBenchmarks += s.amount;
-      if (b.published) published.add(b.published);
-    } else { missing.push(s.name); continue; }
+    const b = i.benchmarks.find((x) => x.platform === s.platform && x.mid > 0);
+    const { cost, own } = ownCost({ spend, results }, b?.mid ?? null, i.minHistoryResults ?? ENOUGH_RESULTS);
+    if (cost === null) { missing.push(s.name); continue; }
+    // 80% range for the count already seen, plus the usual drift between one campaign and the next; the published range for the rest
+    const seen = Math.exp(1.28 * Math.sqrt(1 / Math.max(1, results) + DRIFT ** 2)), down = b ? b.mid / Math.min(b.low && b.low > 0 ? b.low : b.mid, b.mid) : 1, up = b ? Math.max(b.high ?? b.mid, b.mid) / b.mid : 1;
+    const cheap = cost / (down ** (1 - own) * seen ** own), dear = cost * up ** (1 - own) * seen ** own;
+    fromHistory += s.amount * own;
+    if (b?.published && own < 1) published.add(b.published);
     covered += s.amount; low += s.amount / dear; high += s.amount / cheap;
   }
   if (covered === 0 || high <= 0) return null;
-  const basis = fromHistory > fromBenchmarks ? "your_history" : "benchmarks";
-  const from = [...published].sort();
+  const own = fromHistory / covered, basis = own > 0.5 ? "your_history" : "benchmarks";
+  const from = [...published].sort(), made = i.historyFrom === "examples", whose = made ? "the example campaigns you added" : "your own past campaigns";
+  const averages = `published averages for businesses like yours${from.length ? ` (${from.length === 1 ? from[0] : `${from[0]} to ${from.at(-1)}`})` : ""}`;
   const notes = [
-    basis === "your_history"
-      ? fromBenchmarks > 0 ? "Based mostly on your own past campaigns, with published averages where you have no history yet." : "Based on your own past campaigns."
-      : `Based on published averages for businesses like yours${from.length ? ` (${from.length === 1 ? from[0] : `${from[0]} to ${from.at(-1)}`})` : ""}, not your own results${fromHistory > 0 ? " on most platforms" : ""}, so treat it as a rough range.`,
+    own > 0.95 ? `Based on ${whose}${made ? ", not on ads you ran" : ""}.`
+      : own > 0.5 ? `Based mostly on ${whose}${made ? ", not on ads you ran" : ", with published averages where they say too little"}.`
+      : own >= 0.05 ? `Based on ${averages} and a little on ${whose}, so treat it as a rough range.`
+      : `Based on ${averages}, not your own results, so treat it as a rough range.`,
     "The first week usually costs more while the platforms learn.",
   ];
   if (missing.length) notes.push(`${list(missing)} ${missing.length === 1 ? "is" : "are"} not counted, because there are no figures to go on.`);
@@ -265,6 +269,8 @@ export interface ChooseInput {
   candidates: readonly PlatformCandidate[]; audiences: readonly { ageMin: number; ageMax: number }[]; formats: readonly AdFormat[]; hasApp: boolean;
   /** Platforms the user asked for. They are chosen whenever they can run. */
   requested?: readonly Platform[];
+  /** Whose results each historyIndex comes from, for the words only. */
+  historyFrom?: "own" | "examples";
   /** Platforms scoring below this share of the best one are not picked. */
   keepAbove?: number; max?: number;
 }
@@ -286,7 +292,7 @@ const CONNECTED = new Set(["connected", "active", "ok", "expiring"]);
 export function choosePlatforms(i: ChooseInput): PlatformChoice[] {
   const scored = i.candidates.map((c) => {
     const blocker: PlatformChoice["blocker"] = !c.connection || !CONNECTED.has(c.connection.status) ? { code: "not_connected", message: `Connect ${c.name} to use it.` }
-      : c.needsPixel && (!c.connection.pixelId || c.connection.pixelStatus === "silent" || c.connection.pixelStatus === "missing") ? { code: "needs_pixel", message: `${c.name} needs its pixel working on your site for this goal. Until then, use the goal "visits to my site" there.` }
+      : c.needsPixel && (!c.connection.pixelId || c.connection.pixelStatus === "silent" || c.connection.pixelStatus === "missing") ? { code: "needs_pixel", message: `${c.name} needs its tracking code on the page people go to for this goal. If you cannot add it there, choose "Get more visits" instead.` }
       : c.needsApp && !i.hasApp ? { code: "needs_app", message: `${c.name} needs your app's store link for this goal.` } : null;
     const ages = c.ages ?? null;
     const age = ages && i.audiences.length ? 0.2 + 0.8 * (sum(i.audiences.map((a) => ageFit(ages, a))) / i.audiences.length) : 1;
@@ -304,7 +310,8 @@ export function choosePlatforms(i: ChooseInput): PlatformChoice[] {
     const good = s.score > 0 && s.score >= top * (i.keepAbove ?? 0.35);
     const chosen = !s.blocker && picked < (i.max ?? Infinity) && (asked.size > 0 ? asked.has(s.c.platform) : good);
     if (chosen) picked++;
-    const extra = s.history > 1.1 ? " Your own ads have done well here." : s.history < 0.9 ? " Your own ads have done less well here so far." : "";
+    const who = i.historyFrom === "examples" ? "The example campaigns have" : "Your own ads have";
+    const extra = s.history > 1.1 ? ` ${who} done well here.` : s.history < 0.9 ? ` ${who} done less well here so far.` : "";
     const reason = s.blocker ? s.blocker.message : chosen ? s.c.reason + extra
       : s.age < 0.6 ? `Most people on ${s.c.name} are outside the ages you want to reach.` : s.format < 1 ? `${s.c.name} works best with ${list([...s.c.bestFormats])} ads, which this campaign does not have.` : `${s.c.name} is a weaker fit for this goal than the platforms picked.`;
     return { platform: s.c.platform, name: s.c.name, chosen, score: Math.round(s.score * 1000) / 1000, weight: chosen ? Math.max(s.score, 1e-6) : 0, reason, blocker: s.blocker };

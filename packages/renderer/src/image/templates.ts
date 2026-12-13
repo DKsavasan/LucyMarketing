@@ -1,7 +1,7 @@
 import type { VisualSpec } from "@marketone/core";
 import { displayTracking, fitText } from "../text/typeset.ts";
 import type { Box } from "./analyse.ts";
-import { isCompact, type Backdrop, type Corner, type Fill, type Geometry, type Group, type Placed, type Shape, type Stage } from "./stage.ts";
+import { isCompact, type Backdrop, type Corner, type Fill, type Geometry, type Group, type Placed, type Shape, type Stack, type Stage } from "./stage.ts";
 
 type Layout = (s: Stage) => Geometry;
 
@@ -11,6 +11,12 @@ const group = (backdrop: Backdrop, ...parts: Partial<Pick<Group, "placed" | "but
   placed: parts.flatMap((p) => p.placed ?? []),
   buttons: parts.flatMap((p) => p.buttons ?? []),
 });
+
+/** A column that keeps left of the app's buttons once it reaches down to them. */
+function columnAt(s: Stage, left: number, top: number, build: (width: number) => Stack): Stack {
+  const free = build(s.safe.right - left);
+  return top + free.height > s.safe.buttons ? build(s.safe.lowerRight - left) : free;
+}
 
 /** Logo in the quieter top corner of the picture, or wherever the caller says. */
 function signOnPhoto(s: Stage, photo: Box, corners: Corner[] = ["top-left", "top-right"], height = s.scale.logo) {
@@ -29,32 +35,36 @@ function signOnPhoto(s: Stage, photo: Box, corners: Corner[] = ["top-left", "top
   return { logo: drawn.logo, group: group("photo", drawn) };
 }
 
-/** A solid field along the bottom, photo above it. On vertical it becomes a label that leaves the app's buttons clear. */
+/**
+ * A solid field along the bottom, photo above it, so the words never lie on the product. On vertical the field runs on under the app's own
+ * caption and buttons. Where those take a third of the frame the field moves to the top instead.
+ */
 const bottomPanel: Layout = (s) => {
   const { W, H, scale } = s;
   const m = scale.margin;
   const stacked = () => {
     const vertical = s.aspect === "9:16";
-    const pad = vertical ? 66 : 64;
-    const right = vertical ? s.safe.lowerRight : W;
-    const width = vertical ? right - m - 52 : W - m * 2;
+    const pad = vertical ? 60 : 64;
+    const left = vertical ? s.safe.left : m;
+    const width = (vertical ? s.safe.lowerRight : W - m) - left;
     const mark = s.signature(vertical ? 44 : 42, 230);
     const actions = s.actions(width - mark.width - 48);
     const row = Math.max(actions.height, mark.height);
-    const stack = s.stack({ width, height: (vertical ? 800 : H * 0.5) - pad * 2 - row - 54, headline: s.headlineMax(vertical ? 0.9 : 0.95), lines: vertical ? 4 : 3, actions: false });
-    const foot = pad * 0.92;
+    // Half of a vertical frame stays with the picture
+    const foot = vertical ? H - s.safe.bottom : pad * 0.92;
+    const stack = s.stack({ width, height: H * 0.5 - pad - foot - row - 54 + (vertical ? 0 : pad * -0.08), headline: s.headlineMax(vertical ? 0.9 : 0.95), lines: vertical ? 4 : 3, actions: false });
     const height = Math.max(Math.round(pad + stack.height + 54 + row + foot), s.held.panel ?? 0);
-    const bottom = vertical ? s.safe.bottom : H;
-    const top = bottom - height;
-    const rowY = bottom - foot - row;
-    const signed = mark.at(m + width - mark.width, rowY + (row - mark.height) / 2, "panel");
+    const top = H - height;
+    const rowY = H - foot - row;
+    const signed = mark.at(left + width - mark.width, rowY + (row - mark.height) / 2, "panel");
     return {
-      photo: vertical ? s.full : { x: 0, y: 0, width: W, height: top },
-      shapes: [solid({ x: 0, y: top, width: right, height }, "panel")],
-      groups: [group("panel", stack.place(m, top + pad), actions.place(m, rowY + (row - actions.height) / 2), signed)],
+      photo: { x: 0, y: 0, width: W, height: top },
+      shapes: [solid({ x: 0, y: top, width: W, height }, "panel")],
+      groups: [group("panel", stack.place(left, top + pad), actions.place(left, rowY + (row - actions.height) / 2), signed)],
       logo: signed.logo,
     };
   };
+  if (s.deepFoot) return sideSplit(s);
   if (s.aspect === "9:16" || s.aspect === "4:5") return stacked();
   const wide = s.aspect === "16:9";
   const square = s.aspect === "1:1";
@@ -101,14 +111,16 @@ const topHeadline: Layout = (s) => {
   const m = scale.margin;
   const photo = s.full;
   if (s.aspect === "9:16") {
+    const { left, top } = s.safe;
     const mark = s.signature();
-    const stack = s.stack({ width: W - m * 2, height: 560, headline: s.headlineMax(1.08), lines: 4, actions: false });
-    const signed = mark.at(m, s.safe.top, "photo");
-    const actions = s.actions(s.safe.lowerRight - m);
+    const under = top + mark.height + 62;
+    const stack = columnAt(s, left, under, (width) => s.stack({ width, height: Math.min(560, (s.safe.bottom - top) * 0.46), headline: s.headlineMax(1.08), lines: 4, actions: false }));
+    const signed = mark.at(left, top, "photo");
+    const actions = s.actions(s.safe.lowerRight - left);
     return {
       photo,
       shapes: [],
-      groups: [group("photo", signed, stack.place(m, s.safe.top + mark.height + 62)), group("photo", actions.place(m, s.safe.bottom - actions.height))],
+      groups: [group("photo", signed, stack.place(left, under)), group("photo", actions.place(left, s.safe.bottom - actions.height))],
       logo: signed.logo,
     };
   }
@@ -157,14 +169,19 @@ const sideSplit: Layout = (s) => {
   if (s.aspect === "9:16" || s.aspect === "4:5") {
     const vertical = s.aspect === "9:16";
     const mark = s.signature();
+    const left = vertical ? s.safe.left : m;
     const top = vertical ? s.safe.top : 64;
-    const stack = s.stack({ width: W - m * 2, height: vertical ? 620 : 500, headline: s.headlineMax(vertical ? 1 : 0.98), lines: 4 });
-    const height = Math.max(Math.round(top + mark.height + (vertical ? 66 : 54) + stack.height + 64), s.held.panel ?? 0);
-    const signed = mark.at(m, top, "panel");
+    const under = top + mark.height + (vertical ? 66 : 54);
+    // At least a fifth of a vertical frame between the words and the app's caption is left for the product
+    const room = vertical ? Math.min(620, s.safe.bottom - H * 0.2 - under - 64) : 500;
+    const build = (width: number) => s.stack({ width, height: room, headline: s.headlineMax(vertical ? (s.deepFoot ? 0.86 : 1) : 0.98), lines: 4 });
+    const stack = vertical ? columnAt(s, left, under, build) : build(W - m * 2);
+    const height = Math.max(Math.round(under + stack.height + 64), s.held.panel ?? 0);
+    const signed = mark.at(left, top, "panel");
     return {
       photo: { x: 0, y: height, width: W, height: H - height },
       shapes: [solid({ x: 0, y: 0, width: W, height }, "panel")],
-      groups: [group("panel", signed, stack.place(m, top + mark.height + (vertical ? 66 : 54)))],
+      groups: [group("panel", signed, stack.place(left, under))],
       logo: signed.logo,
     };
   }
@@ -196,7 +213,6 @@ const sideSplit: Layout = (s) => {
 /** The photo does the talking. Small type goes in whichever corner is calmest. */
 const quietCorner: Layout = (s) => {
   const { W, scale } = s;
-  const m = scale.margin;
   const photo = s.full;
   const share = { "9:16": 0.66, "4:5": 0.58, "1:1": 0.54, "1.91:1": 0.44, "16:9": 0.36 }[s.aspect];
   const factor = { "9:16": 0.66, "4:5": 0.64, "1:1": 0.62, "1.91:1": 0.66, "16:9": 0.54 }[s.aspect];
@@ -204,8 +220,8 @@ const quietCorner: Layout = (s) => {
   const spot = (corner: Corner): Box => {
     const top = corner.startsWith("top");
     const y = top ? s.safe.top : s.safe.bottom - stack.height;
-    const right = y + stack.height > s.H * 0.5 ? s.safe.lowerRight : s.safe.right;
-    return { x: corner.endsWith("left") ? m : right - stack.width, y, width: stack.width, height: stack.height };
+    const right = y + stack.height > s.safe.buttons || s.aspect === "9:16" && !top ? s.safe.lowerRight : s.safe.right;
+    return { x: corner.endsWith("left") ? s.safe.left : right - stack.width, y, width: stack.width, height: stack.height };
   };
   const zone = s.overlay.textZone;
   const corners: Corner[] = ["bottom-left", "top-left", "top-right", "bottom-right"];
@@ -217,7 +233,7 @@ const quietCorner: Layout = (s) => {
   const across = (c: Corner): Corner => (c.endsWith("left") ? (c.replace("left", "right") as Corner) : (c.replace("right", "left") as Corner));
   const over = (c: Corner): Corner => (c.startsWith("top") ? (c.replace("top", "bottom") as Corner) : (c.replace("bottom", "top") as Corner));
   const mark = s.signature(scale.logo * 0.9);
-  const clear = W - m * 2 - stack.width >= mark.width + 60;
+  const clear = s.safe.right - s.safe.left - stack.width >= mark.width + 60;
   const sign = signOnPhoto(s, photo, [over(corner), over(across(corner)), ...(clear ? [across(corner)] : [])], scale.logo * 0.9);
   return { photo, shapes: [], groups: [group("photo", stack.place(box.x, box.y)), sign.group], logo: sign.logo };
 };
@@ -286,6 +302,8 @@ const bigNumber: Layout = (s) => {
     return {
       height: big.height + (before ? before.height + gap + rise : 0) + (after ? after.height + gap + drop : 0),
       width: big.width,
+      /** How far a currency sign rises over the digits when nothing stands above them. */
+      over: before ? 0 : Math.max(0, (big.lines[0]?.ascent ?? 0) - big.capHeight),
       gap: Math.max(after ? 0 : big.descent, 0) + scale.sub * 1.15,
       place: (x: number, y: number): { placed: Placed[] } => {
         const placed: Placed[] = [];
@@ -304,7 +322,7 @@ const bigNumber: Layout = (s) => {
   const rest = { headline: parts.headline, sub: s.text.sub };
   const wide = s.aspect === "16:9";
   const pad = { "9:16": 72, "4:5": 64, "1:1": 60, "1.91:1": 48, "16:9": 88 }[s.aspect];
-  const fieldWidth = { "9:16": s.safe.lowerRight + pad, "4:5": W, "1:1": W / 2, "1.91:1": Math.round(W * 0.54), "16:9": W / 2 }[s.aspect];
+  const fieldWidth = { "9:16": s.safe.lowerRight - s.safe.left + pad * 2, "4:5": W, "1:1": W / 2, "1.91:1": Math.round(W * 0.54), "16:9": W / 2 }[s.aspect];
   const button = s.text.button ? s.button(s.text.button, scale.label, fieldWidth - pad * 2) : null;
   const buttonAt = (x: number, y: number): Pick<Group, "placed" | "buttons"> =>
     button
@@ -315,23 +333,27 @@ const bigNumber: Layout = (s) => {
       : { placed: [], buttons: [] };
 
   if (s.aspect === "9:16") {
-    const right = s.safe.lowerRight;
-    const width = right - m;
-    const block = numberBlock(width, 390);
-    const stack = s.stack({ width, height: 330, headline: s.headlineMax(0.62), lines: 3, actions: false }, rest);
-    const inner = block.height + block.gap + stack.height + (button ? 56 + button.height : 0);
-    const top = s.safe.bottom - inner - pad;
-    const photo = { x: 0, y: 0, width: W, height: top };
-    const y = top + pad;
+    const { left, lowerRight: right } = s.safe;
+    const width = right - left;
     const mark = s.signature();
-    const beside = width - block.width >= mark.width + 60;
-    const spot = beside ? mark.at(right - mark.width, y, "field") : null;
-    const sign = spot ? { logo: spot.logo, group: group("field", spot) } : signOnPhoto(s, photo);
+    // The logo shares the last line with the button, on the field, so it never lands on the product
+    const row = Math.max(button?.height ?? 0, mark.height);
+    const fits = !button || button.width + 40 + mark.width <= width;
+    const footer = fits ? row : (button?.height ?? 0) + 40 + mark.height;
+    const most = (s.deepFoot ? s.safe.bottom - s.safe.top - H * 0.2 - pad : H * 0.5 - (H - s.safe.bottom) - pad) - footer - 56;
+    const block = numberBlock(width, most * 0.52);
+    const stack = s.stack({ width, height: most - block.height - block.gap, headline: s.headlineMax(0.62), lines: 3, actions: false }, rest);
+    const inner = block.height + block.gap + stack.height + 56 + footer;
+    const y = s.deepFoot ? s.safe.top + block.over : s.safe.bottom - inner;
+    const end = y + inner;
+    const signed = fits ? mark.at(button ? right - mark.width : left, end - row / 2 - mark.height / 2, "field") : mark.at(left, end - mark.height, "field");
+    const buttonY = fits ? end - row / 2 - (button?.height ?? 0) / 2 : end - footer;
+    const field = s.deepFoot ? { x: 0, y: 0, width: W, height: Math.round(end + pad) } : { x: 0, y: y - pad, width: W, height: H - y + pad };
     return {
-      photo,
-      shapes: [solid({ x: 0, y: top, width: W, height: H - top }, "field")],
-      groups: [group("field", block.place(m, y), stack.place(m, y + block.height + block.gap), buttonAt(m, s.safe.bottom - (button?.height ?? 0))), sign.group],
-      logo: sign.logo,
+      photo: s.deepFoot ? { x: 0, y: field.height, width: W, height: H - field.height } : { x: 0, y: 0, width: W, height: field.y },
+      shapes: [solid(field, "field")],
+      groups: [group("field", block.place(left, y), stack.place(left, y + block.height + block.gap), buttonAt(left, buttonY), signed)],
+      logo: signed.logo,
     };
   }
   if (s.aspect === "4:5") {
@@ -398,9 +420,10 @@ const quoteCard: Layout = (s) => {
   const photo = s.full;
   const typeface = s.type.display;
   const words = { headline: s.text.headline.replace(/^[\s"'“”„«»‘’]+|[\s"'“”„«»‘’]+$/gu, "") || s.text.headline, sub: s.text.sub };
-  const width = { "9:16": s.safe.lowerRight - 56, "4:5": W - 104, "1:1": 720, "1.91:1": 640, "16:9": 900 }[s.aspect];
+  const start = Math.max(56, s.safe.left - 20);
+  const width = { "9:16": s.safe.lowerRight - start, "4:5": W - 104, "1:1": 720, "1.91:1": 640, "16:9": 900 }[s.aspect];
   const pad = { "9:16": 66, "4:5": 64, "1:1": 56, "1.91:1": 44, "16:9": 76 }[s.aspect];
-  const limit = { "9:16": 900, "4:5": 820, "1:1": 900, "1.91:1": H - 72, "16:9": H - 160 }[s.aspect];
+  const limit = { "9:16": Math.min(900, (s.safe.bottom - s.safe.top) * 0.62), "4:5": 820, "1:1": 900, "1.91:1": H - 72, "16:9": H - 160 }[s.aspect];
   const inner = width - pad * 2;
   const mark = s.signature(scale.logo * 0.86, inner * 0.4);
   const actions = s.actions(inner - mark.width - 40, scale.label * 0.9);
@@ -424,8 +447,8 @@ const quoteCard: Layout = (s) => {
         ...(s.aspect === "1:1" ? [{ x: edge, y: top, width, height }, { x: W - edge - width, y: top, width, height }] : []),
       ]
     : [
-        { x: s.aspect === "9:16" ? 56 : edge, y: bottom - height, width, height },
-        { x: s.aspect === "9:16" ? (W - width) / 2 : edge, y: top, width, height },
+        { x: s.aspect === "9:16" ? start : edge, y: bottom - height, width, height },
+        { x: s.aspect === "9:16" ? Math.min((W - width) / 2, s.safe.right - width + 20) : edge, y: top, width, height },
       ];
   const zone = s.overlay.textZone;
   const hint = (b: Box) => (zone === "left" && b.x < W / 4 ? 0.03 : zone === "right" && b.x + b.width > W * 0.75 ? 0.03 : zone === "top" && b.y < H / 4 ? 0.03 : zone === "bottom" && b.y + b.height > H * 0.75 ? 0.03 : 0);

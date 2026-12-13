@@ -37,6 +37,11 @@ export const GenerationSettings = z.object({
   judgeWaitSeconds: z.number().int().min(30).max(900).default(180),
   imageWaitSeconds: z.number().int().min(30).max(900).default(240),
   videoWaitSeconds: z.number().int().min(60).max(900).default(600),
+  /** Longest one ad, or one film, may take before its campaign goes on without it. */
+  adMinutes: z.number().int().min(5).max(60).default(15),
+  filmMinutes: z.number().int().min(5).max(60).default(20),
+  /** A campaign with no sign of work for this long is closed with what it has. Longer than the longest quiet wait, which is a video. */
+  stalledMinutes: z.number().int().min(11).max(120).default(15),
   campaignCapUsd: z.number().positive().default(15),
 });
 export type GenerationSettings = z.infer<typeof GenerationSettings>;

@@ -11,6 +11,7 @@ import { targetOf } from "@/server/results/input.ts";
 import { benchmarkRows, industryRows, insightRuleRows, platformRows, rateOn } from "@/server/results/reference.ts";
 import { pages } from "@/server/results/rpc.ts";
 import { asObject, groupBy } from "@/server/results/util.ts";
+import { branchOf } from "./branch.ts";
 
 /** How far back a brand's own average looks. Older prices say little about today's. */
 const BASELINE_DAYS = 365;
@@ -31,7 +32,7 @@ export async function campaignFacts(workspaceId: string, campaignId: string, now
   const c = ok(await db.from("campaigns").select("id, brand_id, name, goal, status, currency, target_cost, launched_at, ended_at, request_text, success:plan->successTarget").eq("workspace_id", workspaceId).eq("id", campaignId).maybeSingle());
   if (!c?.launched_at) return null;
   const [workspace, source, platforms, rules, ads, entities] = await Promise.all([
-    db.from("workspaces").select("currency, timezone, memory_branch").eq("id", workspaceId).single().then(must), sourceFor(workspaceId), platformRows(), insightRuleRows(),
+    db.from("workspaces").select("currency, timezone").eq("id", workspaceId).single().then(must), sourceFor(workspaceId), platformRows(), insightRuleRows(),
     db.from("ads").select("id, name, group_id, format, traits, concept_id, judge_score, judge_rank, explores").eq("campaign_id", campaignId).then(must),
     db.from("platform_entities").select("platform, ad_connections (timezone)").eq("campaign_id", campaignId).eq("level", "campaign").then(must),
   ]);
@@ -41,7 +42,7 @@ export async function campaignFacts(workspaceId: string, campaignId: string, now
   const silent = await neverReported(campaignId, source, rows);
   const zoneOf = (p: string) => (entities.find((e) => e.platform === p)?.ad_connections as { timezone: string | null } | null)?.timezone || workspace.timezone;
   return {
-    workspaceId, source, branch: workspace.memory_branch as "demo" | "main", currency: workspace.currency, timezone: workspace.timezone, now, today,
+    workspaceId, source, branch: branchOf(source), currency: workspace.currency, timezone: workspace.timezone, now, today,
     campaign: { id: c.id, brandId: c.brand_id, name: c.name, goal: c.goal as Goal, ended: c.status === "ended" || (!!c.ended_at && new Date(c.ended_at) <= now), launchedAt: c.launched_at, request: c.request_text },
     ads: new Map(ads.map((a) => [a.id, {
       id: a.id, name: a.name, groupId: a.group_id, format: a.format as AdFormat, traits: a.traits as Partial<AdTraits> | null, conceptId: a.concept_id,

@@ -14,6 +14,8 @@ const SHAPES = 2;
 const CAROUSEL = 3;
 
 interface Past { workspaceId: string; campaignId: string }
+/** Examples can be removed while the last parts about them are still on their way. */
+export const stillThere = async (i: Past): Promise<boolean> => must(await serviceDb().from("campaigns").select("id").eq("workspace_id", i.workspaceId).eq("id", i.campaignId).limit(1)).length > 0;
 async function open(i: Past): Promise<{ deps: GenDeps; ctx: GenContext; ads: { id: string; format: string; name: string }[] }> {
   const deps = await genDeps(i.workspaceId);
   forgetContext(i.campaignId);
@@ -22,12 +24,14 @@ async function open(i: Past): Promise<{ deps: GenDeps; ctx: GenContext; ads: { i
 
 /** Tells the memory how every past ad was made, so its results have something to belong to. */
 export async function rememberHistory(i: Past): Promise<void> {
+  if (!(await stillThere(i))) return;
   const { deps, ctx, ads } = await open(i);
   await mapLimit(ads, AT_ONCE * 2, (ad) => recordLineage(deps, ctx, ad.id));
 }
 
 /** Sets the past ads on the brand's own photos. No image model is called. An ad whose picture fails keeps its words and results. */
 export async function pictureHistory(i: Past): Promise<number> {
+  if (!(await stillThere(i))) return 0;
   const { deps, ctx, ads } = await open(i);
   const done = new Set(must(await serviceDb().from("assets").select("ad_id").eq("campaign_id", i.campaignId).in("kind", ["image", "carousel_frame"]).eq("status", "ready")).map((a) => a.ad_id));
   const made = await mapLimit(ads, AT_ONCE, async (ad, n) => {

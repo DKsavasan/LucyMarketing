@@ -3,8 +3,20 @@ import { CampaignPlan } from "@marketone/core";
 import { applyLimits } from "../../src/server/plan/categories.ts";
 import { PlanChange, previewPlan } from "../../src/server/plan/change.ts";
 import { budgetGuide, computePlan, daysFor, nowhereToRun, suggestTotal, toDraft } from "../../src/server/plan/compute.ts";
+import { stateOf, type SavedPlan } from "../../src/server/plan/save.ts";
 import type { PlanState } from "../../src/server/plan/types.ts";
 import { draft, group, inputs, pick, platform } from "./fixtures.ts";
+
+describe("a plan that is already running", () => {
+  it("keeps adding up after its budgets were changed", () => {
+    const made = computePlan(draft(), inputs());
+    const saved: SavedPlan = { campaign: { advanced: {} } as SavedPlan["campaign"], plan: made.plan, groupIds: made.groupIds, split: made.split.map((a) => ({ ...a, dailyBudget: a.dailyBudget * 2, total: a.total * 2 })) };
+    const shown = stateOf(saved);
+    expect(shown.byPlatform.map((b) => b.platform)).toEqual(made.byPlatform.map((b) => b.platform));
+    expect(Math.abs(shown.byPlatform.reduce((t, b) => t + b.total, 0) - made.plan.totalBudget)).toBeLessThan(1);
+    expect(shown.byPlatform.reduce((t, b) => t + b.share, 0)).toBeCloseTo(1);
+  });
+});
 
 const codes = (s: PlanState) => s.plan.warnings.map((w) => w.code);
 const spend = (s: PlanState) => Math.round(s.split.reduce((t, a) => t + a.total, 0) * 100) / 100;
@@ -30,6 +42,14 @@ describe("computePlan", () => {
     expect(s.plan.expect.note).toContain("not your own results");
     expect(s.plan.successTarget.label).toMatch(/^sales under \$\d/);
     expect(s.leftOut.find((l) => l.platform === "tiktok")).toMatchObject({ code: "not_picked" });
+  });
+
+  it("says so when nobody knows where the ads should run, until there is a country", () => {
+    const nowhere = group(1, { targeting: { ...group(1).targeting, countries: [] } }), s = computePlan(draft({ groups: [nowhere, group(2)] }), inputs());
+    expect(s.plan.warnings.find((w) => w.code === "no_country")?.message).toBe("No country is set for Audience 1 yet, and nobody sees an ad without one. Where are the people you want to reach?");
+    const alone = computePlan(draft({ groups: [nowhere] }), inputs());
+    expect(alone.plan.warnings.find((w) => w.code === "no_country")?.message).toMatch(/^No country is set for these ads yet/);
+    expect(codes(previewPlan(alone, { groups: [{ id: nowhere.id, targeting: { countries: ["GB"] } }] }, inputs()))).not.toContain("no_country");
   });
 
   it("uses the brand's own costs once there are enough results", () => {
@@ -149,6 +169,14 @@ describe("previewPlan", () => {
   it("changes nothing when nothing changes", () => {
     expect(previewPlan(start, {}, inp)).toEqual(start);
     expect(computePlan(toDraft(start), inp)).toEqual(start);
+  });
+
+  it("drops the planner's reason for the platforms once the person picks them, and keeps the rest", () => {
+    const note = (message: string) => ({ code: "assumption" as const, message });
+    const said = ["It runs on Meta only, because a short run learns best in one place.", "One platform is enough for a week.", "Ads aim at people who buy for themselves."];
+    const s = computePlan(draft({ platforms: [pick("meta")], totalBudget: 6000, notes: said.map(note) }), inp), kept = (x: PlanState) => x.plan.warnings.filter((w) => w.code === "assumption").map((w) => w.message);
+    expect(kept(previewPlan(s, { totalBudget: 7000 }, inp))).toEqual(said);
+    expect(kept(previewPlan(s, { platforms: ["meta", "reddit"] }, inp))).toEqual([said[2]]);
   });
 
   it("moves the other platforms in proportion when one slider moves, and goes back again", () => {

@@ -253,6 +253,30 @@ describe.skipIf(!hasLocalDb)("from a sentence to a saved plan", () => {
     expect(next.inputs.platforms.find((p) => p.platform === "meta")!.historyIndex).toBeGreaterThan(1);
   });
 
+  it("says what the budget is now once it was changed while the campaign ran", async () => {
+    const id = await planned(), ws = await workspace(), read = () => planScreenFor(ws, id);
+    expect(await read()).toMatchObject({ editable: "all", budgetNow: null });
+    await admin.from("campaigns").update({ status: "live", launched_at: "2026-12-01T00:00:00Z" }).eq("id", id);
+    expect((await read()).budgetNow).toBeNull();
+    const { advanced } = await row(id);
+    await admin.from("campaigns").update({ total_budget: 1400, advanced: { ...(advanced as object), budgetFrom: { at: "2026-12-05T23:30:00Z", spent: 120 } } }).eq("id", id);
+    const double = async () => { for (const b of await budgetsOf(id)) await admin.from("budget_allocations").update({ daily_budget: Number(b.daily_budget) * 2 }).eq("group_id", b.group_id).eq("platform", b.platform); };
+    const before = (await budgetsOf(id)).reduce((n, b) => n + Number(b.daily_budget), 0), daily = (s: { plan: { state: { split: { dailyBudget: number }[] } } | null }) => s.plan!.state.split.reduce((n, x) => n + x.dailyBudget, 0);
+    await double();
+    const after = await read();
+    expect(after.budgetNow).toEqual({ total: 1400, perDay: expect.closeTo(before * 2, 2), changedOn: "2026-12-05" });
+    expect(after.plan!.state.plan.totalBudget).toBe(900);
+    // Everything about the plan itself is in the plan's own amounts, so one page never gives two daily budgets for it
+    expect(daily(after)).toBeCloseTo(before, 1);
+    expect(daily(after)).toBeCloseTo(after.plan!.state.dailyTotal, 5);
+    // A suggestion can raise the daily budget and leave the amount in all as it is
+    await admin.from("campaigns").update({ total_budget: 900 }).eq("id", id);
+    expect((await read()).budgetNow).toEqual({ total: 900, perDay: expect.closeTo(before * 2, 2), changedOn: "2026-12-05" });
+    // What making the ads costs is in US dollars; one dollar in the campaign's own currency says roughly what that is here
+    expect(after.plan!.usdRate).toBeGreaterThan(0.4);
+    expect(after.plan!.usdRate).toBeLessThan(1.2);
+  });
+
   it("keeps the save function away from signed-in users and other workspaces", async () => {
     const id = await planned();
     const call = (db: typeof admin, p_workspace: string) => (db.rpc.bind(db) as unknown as (n: string, a: object) => PromiseLike<{ data: { ok: boolean; reason?: string } | null; error: object | null }>)("save_campaign_plan", {

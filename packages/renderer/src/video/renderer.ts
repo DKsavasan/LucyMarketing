@@ -10,7 +10,7 @@ import { readLogos } from "../image/logo.ts";
 import { paint } from "../image/paint.ts";
 import { buildPalette } from "../image/palette.ts";
 import { resolveBrandType } from "../text/typeface.ts";
-import type { VideoRenderer } from "../types.ts";
+import type { PlacedVideoRenderer } from "../safe-area.ts";
 import { drawCaptions, spreadCaption, toPhrases, type CaptionTrack, type Phrase, type Word } from "./captions.ts";
 import { createFfmpeg, inTempFolder, parseLoudness, type Ffmpeg } from "./ffmpeg.ts";
 import { strongestFrame } from "./poster.ts";
@@ -161,7 +161,7 @@ async function grabFrame(ffmpeg: Ffmpeg, video: string, at: number, output: stri
   return readFile(output);
 }
 
-export function createVideoRenderer(options: VideoRendererOptions = {}): VideoRenderer {
+export function createVideoRenderer(options: VideoRendererOptions = {}): PlacedVideoRenderer {
   const ffmpeg = createFfmpeg(options.ffmpegPath);
   const fonts = options.fonts ?? createFontLoader();
 
@@ -193,9 +193,9 @@ export function createVideoRenderer(options: VideoRendererOptions = {}): VideoRe
           readLogos(i.brand),
         ]);
         const palette = buildPalette(i.brand, PLAIN_OVERLAY);
-        const track = await drawCaptions({ phrases, seconds: total, aspect: i.aspect, width, height, type, palette });
+        const track = await drawCaptions({ phrases, seconds: total, aspect: i.aspect, width, height, type, palette, safeArea: i.safeArea ?? null });
 
-        const geometry = closingGeometry({ aspect: i.aspect, overlay: PLAIN_OVERLAY, type, logo, name: i.brand.name, safeZones: true }, i.endCard, false);
+        const geometry = closingGeometry({ aspect: i.aspect, overlay: PLAIN_OVERLAY, type, logo, name: i.brand.name, safeZones: true, safeArea: i.safeArea ?? null }, i.endCard, false);
         const card = join(folder, "card.png");
         await writeFile(card, (await paint({ geometry, width, height, photo: null, palette, overlay: PLAIN_OVERLAY, logo, lossless: true })).bytes);
 

@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
-import { cn, DemoBadge, formatRange, Measure, ToneShape } from "@marketone/ui";
+import { cn, DayRange, DemoBadge, Measure, ToneShape } from "@marketone/ui";
+import type { AheadOffer } from "@/server/demo/ahead.ts";
 import type { ResultsView } from "@/server/results/types.ts";
+import { Ahead } from "./ahead.tsx";
 import { changeWords, numberOf, roundMoney, VERDICT_TONE, type Units } from "./words.ts";
 import { Updated } from "./updated.tsx";
 
-type VerdictView = Pick<ResultsView, "verdict" | "source" | "range" | "target" | "judgeAfter" | "freshness" | "billed" | "currency" | "state" | "level" | "filters" | "trend" | "totals" | "previousTotals" | "previousRange" | "goal">;
+type VerdictView = Pick<ResultsView, "verdict" | "source" | "examples" | "range" | "target" | "judgeAfter" | "freshness" | "billed" | "currency" | "state" | "level" | "filters" | "trend" | "totals" | "previousTotals" | "previousRange" | "goal">;
 
 /** Is it working? One sentence, as large as anything on the page, then the two lines that back it up. */
-export function VerdictBlock({ view, units, aside, below }: { view: VerdictView; units: Units; aside?: ReactNode; below?: ReactNode }) {
+export function VerdictBlock({ view, units, ahead, aside, below }: { view: VerdictView; units: Units; ahead: AheadOffer | null; aside?: ReactNode; below?: ReactNode }) {
   const { verdict } = view, tone = VERDICT_TONE[verdict.state];
   const measures = measuresOf(view, units);
   return (
@@ -17,7 +19,8 @@ export function VerdictBlock({ view, units, aside, below }: { view: VerdictView;
           <ToneShape tone={tone} className="mr-[0.3em] size-[0.62em] align-[0.02em]" />
           {verdict.sentence}
         </h1>
-        <Updated lead={<>{formatRange({ from: view.range.since, to: view.range.until })}{view.source === "demo" && <DemoBadge className="max-md:hidden" />}</>} freshness={view.freshness} firstOpenDay={view.trend.firstOpenDay} campaignId={view.state.campaign} className="mt-4" />
+        <Updated lead={<><DayRange from={view.range.since} to={view.range.until} />{view.source === "demo" && (view.examples || !ahead) && <DemoBadge className={view.examples ? undefined : "max-md:hidden"}>{view.examples ? "Example" : undefined}</DemoBadge>}</>} freshness={view.freshness} firstOpenDay={view.trend.firstOpenDay} campaignId={view.state.campaign} className="mt-4" />
+        {ahead && <Ahead offer={ahead} look="line" className="mt-3" />}
         <Compared view={view} units={units} />
         {below && <div className="mt-9 flex flex-col gap-9">{below}</div>}
       </div>
@@ -32,7 +35,7 @@ function Compared({ view, units }: { view: VerdictView; units: Units }) {
   if (!before || !then) return null;
   const count = changeWords(numberOf(now, "results"), numberOf(then, "results")), cost = changeWords(numberOf(now, units.costKey), numberOf(then, units.costKey));
   const fewer = count && `${count.text.replace(/less$/, "fewer")} ${count.text === "No change" ? `in ${view.goal.plural}` : view.goal.plural}`, each = cost && `${cost.text.toLowerCase()} per ${view.goal.singular}`;
-  return <p className="mt-2 text-ink-2">Against {formatRange({ from: before.since, to: before.until })}: {[fewer, each].filter(Boolean).join(", ") || "nothing ran then, so there is nothing to compare"}.</p>;
+  return <p className="mt-2 text-ink-2">Against <DayRange from={before.since} to={before.until} />: {[fewer, each].filter(Boolean).join(", ") || "nothing ran then, so there is nothing to compare"}.</p>;
 }
 
 export function measuresOf(view: VerdictView, units: Units): ReactNode {

@@ -9,6 +9,7 @@ vi.mock("@/inngest/client.ts", async (original) => ({ ...(await original<object>
 const actions = await import("@/server/publish/actions.ts");
 const { loadPublish } = await import("@/server/publish/load.ts");
 const { checkHealth } = await import("@/server/publish/health.ts");
+const { waitingLaunch } = await import("@/server/publish/waiting.ts");
 
 /** A page that does not exist for this person, or an action that says no. */
 const refused = async (run: () => Promise<unknown>): Promise<boolean> => {
@@ -29,9 +30,10 @@ describe.skipIf(!hasLocalDb)("who may publish", () => {
     const campaignId = m.campaignId, adId = m.ads[0]!.id, runId = crypto.randomUUID();
     for (const run of [
       () => loadPublish(campaignId), () => actions.preflight({ campaignId }), () => actions.startPublish({ campaignId }), () => actions.answerQuestion({ campaignId, runId, questionId: "meta|budget", value: "raise" }),
-      () => actions.retryPlatform({ campaignId, platform: "meta" }), () => actions.acceptFix({ campaignId, runId, platform: "meta", adId }), () => actions.pauseCampaign({ campaignId, paused: true }),
+      () => actions.retryPlatform({ campaignId, platform: "meta" }), () => actions.acceptFix({ campaignId, runId, platform: "meta", adId }), () => actions.leavePlatformOut({ campaignId, platform: "meta" }), () => actions.pauseCampaign({ campaignId, paused: true }),
       () => actions.finishCampaign({ campaignId }), () => actions.pauseAd({ adId, platforms: null, paused: true }), () => actions.changeBudget({ campaignId, platform: "meta", groupId: null, dailyBudget: 900 }), () => actions.addAd({ adId }),
     ]) expect(await refused(run), run.toString()).toBe(true);
+    expect(await waitingLaunch(campaignId)).toBeNull();
     expect((await admin.from("publish_runs").select("id").eq("campaign_id", campaignId)).data).toEqual([]);
     expect((await admin.from("budget_allocations").select("daily_budget").eq("campaign_id", campaignId)).data!.every((b) => Number(b.daily_budget) === 50)).toBe(true);
     expect(sent).toEqual([]);
@@ -49,6 +51,8 @@ describe.skipIf(!hasLocalDb)("who may publish", () => {
 
   it("takes an editor through the check and one launch, whatever the number of clicks", async () => {
     await browser.signIn(owner);
+    expect(await waitingLaunch(m.campaignId)).toEqual({ name: "Spring bowls", href: `/campaigns/${m.campaignId}/publish` });
+    expect(await waitingLaunch("not-a-campaign")).toBeNull();
     const check = await actions.preflight({ campaignId: m.campaignId });
     expect(check).toMatchObject({ ok: true, data: { ready: true } });
     const clicks = await Promise.all([actions.startPublish({ campaignId: m.campaignId }), actions.startPublish({ campaignId: m.campaignId })]);
